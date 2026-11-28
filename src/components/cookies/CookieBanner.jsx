@@ -61,7 +61,7 @@ const CookieBanner = ({ onAcceptAll, onRejectAll, onCustomise }) => {
         </div>
 
         <p className="mt-2.5 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-400">
-          We use cookies that are necessary to run Bill Munshi and keep it
+          We use cookies that are necessary to run Billmunshi and keep it
           secure. With your permission we&rsquo;d also like to remember your
           preferences and measure how the site is used.{" "}
           <Link

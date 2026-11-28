@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "@/utils/apiClient";
 import { BTN_PRIMARY, BTN_SECONDARY } from "@/constants/ui";
+import { BrandWordmark } from "@/components/BrandMark";
 
 /**
  * VerifyEmail landing page — user arrives here via the link in the
@@ -68,9 +69,7 @@ const VerifyEmail = ({ mode = "account" }) => {
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-md ring-1 ring-blue-700/20">
               <span className="text-white font-semibold text-sm">BM</span>
             </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
         </div>
 
@@ -100,7 +99,7 @@ const VerifyEmail = ({ mode = "account" }) => {
               {isDemo
                 ? successMsg ||
                   "Thanks! Our team will contact you shortly to schedule your demo."
-                : "Your Bill Munshi account is fully set up. You can sign in and start scanning bills right away."}
+                : "Your Billmunshi account is fully set up. You can sign in and start scanning bills right away."}
             </p>
             <Link
               to={isDemo ? "/" : "/auth/login"}

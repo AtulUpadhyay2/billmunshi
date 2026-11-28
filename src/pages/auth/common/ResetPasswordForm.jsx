@@ -23,7 +23,7 @@ const schema = yup
   .required();
 
 const inputBase =
-  `${CONTROL_SEARCH_VALIDATED} border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-500 focus:ring-blue-500/20`;
+  `${CONTROL_SEARCH_VALIDATED} border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-[var(--brand)] focus:ring-[var(--brand)]/20`;
 
 const inputError =
   `${CONTROL_SEARCH_VALIDATED} border-rose-400 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/20`;

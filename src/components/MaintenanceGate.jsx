@@ -148,7 +148,7 @@ const MaintenanceGate = ({ children }) => {
 
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               {state?.message ||
-                "Bill Munshi is briefly down for scheduled maintenance."}
+                "Billmunshi is briefly down for scheduled maintenance."}
             </p>
 
             {/* Said plainly and first, because it is the only question a

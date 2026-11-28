@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import ForgotPass from "./common/ForgotPasswordForm";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 
 const forgotPass = () => {
   return (
@@ -11,12 +12,8 @@ const forgotPass = () => {
         {/* Top brand */}
         <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon icon="heroicons:document-text" className="text-lg text-white" />
-            </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandMark className="h-9 w-9" />
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
           <Link
             to="/auth/login"
@@ -64,7 +61,7 @@ const forgotPass = () => {
 
         {/* Footer */}
         <div className="text-center text-xs text-slate-500 dark:text-slate-500">
-          © {new Date().getFullYear()} BillMunshi · All rights reserved
+          © {new Date().getFullYear()} Billmunshi · All rights reserved
         </div>
       </div>
 

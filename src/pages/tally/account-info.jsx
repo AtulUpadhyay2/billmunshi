@@ -452,7 +452,7 @@ const TallyAccountInfo = () => {
                     Tally setup guide
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Step-by-step walkthrough to connect Tally with BillMunshi.
+                    Step-by-step walkthrough to connect Tally with Billmunshi.
                   </p>
                 </div>
               </div>

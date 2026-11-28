@@ -72,7 +72,7 @@ export const useQuickCreateCustomer = () => {
  *
  * Seeding first and invalidating after means the row is pickable on the
  * next render and the refetch quietly reconciles it. Both quick-create
- * endpoints write to Bill Munshi's own tables before queueing the Tally
+ * endpoints write to Billmunshi's own tables before queueing the Tally
  * sync, so the refetch returns the row too and never takes it away.
  */
 const seedLedgerCaches = (qc, orgId, ledger, keys) => {

@@ -50,14 +50,14 @@ export const COOKIE_CATEGORIES = [
       {
         name: "access_token, refresh_token",
         type: "Local storage",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose: "Keeps you signed in and refreshes your session securely.",
         duration: "Until you sign out",
       },
       {
         name: "user, selected_org",
         type: "Local storage",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose:
           "Remembers who is signed in and which organisation's data to show.",
         duration: "Until you sign out",
@@ -65,7 +65,7 @@ export const COOKIE_CATEGORIES = [
       {
         name: CONSENT_STORAGE_KEY,
         type: "Local storage",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose:
           "Stores the cookie choices you made here, so we don't ask again on every page.",
         duration: `${CONSENT_MAX_AGE_DAYS} days`,
@@ -81,7 +81,7 @@ export const COOKIE_CATEGORIES = [
       {
         name: "csrftoken",
         type: "Cookie",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose:
           "Protects form submissions against cross-site request forgery.",
         duration: "1 year",
@@ -98,14 +98,14 @@ export const COOKIE_CATEGORIES = [
       {
         name: "darkMode, semiDarkMode, skin, monochrome",
         type: "Local storage",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose: "Remembers your theme and colour choices.",
         duration: "Until you clear your browser storage",
       },
       {
         name: "sidebarCollapsed, type, direction",
         type: "Local storage",
-        provider: "Bill Munshi",
+        provider: "Billmunshi",
         purpose:
           "Remembers your sidebar, layout and text-direction settings.",
         duration: "Until you clear your browser storage",

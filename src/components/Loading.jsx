@@ -1,14 +1,13 @@
 import React from "react";
 import { useSelector } from "react-redux";
+import { BrandWordmark } from "@/components/BrandMark";
 const Loading = () => {
   const { isAuth } = useSelector((state) => state.auth);
   return (
     <div className="flex flex-col items-center justify-center app_height">
       {!isAuth && (
         <div className="mb-3">
-          <h1 className="text-3xl font-bold text-slate-800 dark:text-slate-200">
-            BillMunshi
-          </h1>
+          <BrandWordmark className="text-3xl text-slate-800 dark:text-slate-200" />
         </div>
       )}
       <svg

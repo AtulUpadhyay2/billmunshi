@@ -292,9 +292,10 @@ export const BTN_DANGER =
  * the four auth forms at `BTN_PRIMARY` and delete this.
  */
 export const BTN_PRIMARY_CTA =
-  `${BTN_BASE} h-10 px-4 text-xs text-white bg-blue-600 hover:bg-blue-700 ` +
-  "shadow-md shadow-blue-600/20 hover:shadow-lg hover:shadow-blue-600/25 " +
-  "ring-1 ring-blue-700/20";
+  // Only the four auth forms use this, and those sit next to the landing
+  // page, so they carry the public green rather than the app's blue.
+  `${BTN_BASE} h-10 px-4 text-xs text-[var(--brand-ink)] ` +
+  "bg-[var(--brand)] hover:bg-[var(--brand-hi)] shadow-md shadow-black/10";
 
 /** Icon-only button on the 32px tier — square, so it stays a circle-ish box. */
 export const BTN_ICON =

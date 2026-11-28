@@ -1642,7 +1642,7 @@ const ZohoExpenseBillDetail = () => {
                         analysedData?.from?.name ||
                         zohoBillData?.vendor_name ||
                         "Vendor"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/expense-bill/${billId}\n\n`
                     }

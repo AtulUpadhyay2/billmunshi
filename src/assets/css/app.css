@@ -177,6 +177,25 @@ html, body {
   --color-gray-950: #000000;
 }
 
+/*
+  The public surface — landing, login, register — runs on one green
+  accent rather than the app's blue. These are the same two values the
+  landing page uses, lifted here so the auth screens cannot drift from
+  it. The signed-in app keeps blue; nothing below this touches it.
+*/
+:root {
+  --brand: #00a866;
+  --brand-hi: #009459;
+  --brand-ink: #ffffff;
+  --brand-wash: rgba(0, 168, 102, 0.10);
+}
+.dark {
+  --brand: #00c87a;
+  --brand-hi: #2ee295;
+  --brand-ink: #06231a;
+  --brand-wash: rgba(0, 200, 122, 0.12);
+}
+
 :root {
   --primary-50: hsl(228, 100%, 97%);
   --primary-100: hsl(228, 100%, 95%);

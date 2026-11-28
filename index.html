@@ -3,13 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#2563EB" />
+    <meta name="theme-color" content="#0b1e3d" />
     <!-- Google Consent Mode v2 defaults. External rather than inline so
          the CSP below can stay `script-src 'self'`. Keep it before any
          Google tag. -->
     <script src="/consent-default.js"></script>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
-    <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
+    <!-- The mascot, on the brand navy. Several sizes rather than one
+         scaled file: at 16px the browser's own downscale turned the
+         face to mush, so each tab size gets artwork drawn for it. -->
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=4" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png?v=4" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -21,25 +27,25 @@
          LinkedIn, WhatsApp and X do not execute JavaScript, so they never
          see the per-route tags applied by <Seo>. Treat this block as the
          site-wide fallback for link previews on every route. -->
-    <title>Bill Munshi — AI Bill Processing with Tally &amp; Zoho Books Sync</title>
+    <title>Billmunshi — AI Bill Processing with Tally &amp; Zoho Books Sync</title>
     <meta
       name="description"
-      content="Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
+      content="Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
-    <meta name="author" content="Bill Munshi" />
+    <meta name="author" content="Billmunshi" />
     <link rel="canonical" href="https://billmunshi.com/" />
 
     <!-- Open Graph -->
-    <meta property="og:site_name" content="Bill Munshi" />
+    <meta property="og:site_name" content="Billmunshi" />
     <meta property="og:type" content="website" />
     <meta
       property="og:title"
-      content="Bill Munshi — AI Bill Processing with Tally &amp; Zoho Books Sync"
+      content="Billmunshi — AI Bill Processing with Tally &amp; Zoho Books Sync"
     />
     <meta
       property="og:description"
-      content="Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
+      content="Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
     />
     <meta property="og:url" content="https://billmunshi.com/" />
     <meta property="og:image" content="https://billmunshi.com/og-image.png" />
@@ -47,7 +53,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Bill Munshi — automated bill processing for Tally and Zoho Books"
+      content="Billmunshi — automated bill processing for Tally and Zoho Books"
     />
     <meta property="og:locale" content="en_IN" />
 
@@ -55,11 +61,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="Bill Munshi — AI Bill Processing with Tally &amp; Zoho Books Sync"
+      content="Billmunshi — AI Bill Processing with Tally &amp; Zoho Books Sync"
     />
     <meta
       name="twitter:description"
-      content="Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
+      content="Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books."
     />
     <meta name="twitter:image" content="https://billmunshi.com/og-image.png" />
 
@@ -70,11 +76,11 @@
       {
         "@context": "https://schema.org",
         "@type": "Organization",
-        "name": "Bill Munshi",
+        "name": "Billmunshi",
         "url": "https://billmunshi.com",
-        "logo": "https://billmunshi.com/favicon.svg",
+        "logo": "https://billmunshi.com/favicon-512.png",
         "email": "support@billmunshi.com",
-        "description": "Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
+        "description": "Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
         "contactPoint": {
           "@type": "ContactPoint",
           "contactType": "customer support",
@@ -87,12 +93,12 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "Bill Munshi",
+        "name": "Billmunshi",
         "applicationCategory": "BusinessApplication",
         "applicationSubCategory": "Accounting Software",
         "operatingSystem": "Web",
         "url": "https://billmunshi.com",
-        "description": "Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
+        "description": "Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
         "featureList": [
           "AI-powered OCR bill capture",
           "Line item, tax and GST extraction",

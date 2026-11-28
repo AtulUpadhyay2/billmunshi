@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 import RegForm from "./common/RegisterForm";
 
 const register = () => {
@@ -11,19 +12,15 @@ const register = () => {
         {/* Top brand */}
         <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon icon="heroicons:document-text" className="text-lg text-white" />
-            </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandMark className="h-10 w-10" />
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
           <Link
             to="/auth/login"
-            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-[var(--brand)] transition-colors"
           >
             Already a member?
-            <span className="font-semibold text-blue-700 dark:text-blue-400">Sign in</span>
+            <span className="font-semibold text-[var(--brand-hi)]">Sign in</span>
           </Link>
         </div>
 
@@ -31,7 +28,7 @@ const register = () => {
         <div className="flex-1 flex items-center justify-center py-6">
           <div className="w-full max-w-xl">
             {/* Eyebrow offer pill */}
-            <span className="inline-flex items-center gap-2 px-3 py-1 bg-blue-50 dark:bg-blue-950/50 border border-blue-100 dark:border-blue-900/60 rounded-full text-[11px] font-semibold text-blue-700 dark:text-blue-400 mb-3">
+            <span className="inline-flex items-center gap-2 px-3 py-1 bg-[var(--brand-wash)] border border-[var(--brand)]/25 rounded-full text-[11px] font-semibold text-[var(--brand-hi)] mb-3">
               <Icon icon="heroicons:gift" className="text-xs" />
               First 100 users get 50 bills/mo + 1GB free
             </span>
@@ -47,7 +44,7 @@ const register = () => {
 
             <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400 sm:hidden">
               Already a member?{" "}
-              <Link to="/auth/login" className="font-semibold text-blue-700 dark:text-blue-400">
+              <Link to="/auth/login" className="font-semibold text-[var(--brand-hi)]">
                 Sign in
               </Link>
             </p>
@@ -56,12 +53,12 @@ const register = () => {
 
         {/* Footer */}
         <div className="text-center text-[11px] text-slate-500 dark:text-slate-500">
-          © {new Date().getFullYear()} BillMunshi · All rights reserved
+          © {new Date().getFullYear()} Billmunshi · All rights reserved
         </div>
       </div>
 
       {/* Right: brand showcase */}
-      <div className="hidden lg:flex lg:w-[44%] xl:w-[48%] relative overflow-hidden bg-slate-950">
+      <div className="hidden lg:flex lg:w-[44%] xl:w-[48%] relative overflow-hidden bg-[#0a0a0a] border-l border-slate-200 dark:border-white/10">
         <div
           aria-hidden="true"
           className="absolute inset-0 opacity-[0.08]"
@@ -74,7 +71,7 @@ const register = () => {
 
         <div className="relative z-10 flex flex-col justify-center w-full px-12 xl:px-16 text-white">
           <span className="self-start inline-flex items-center gap-2 px-3 py-1.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-full text-xs font-semibold">
-            <Icon icon="heroicons:rocket-launch" className="text-sm text-blue-300" />
+            <Icon icon="heroicons:rocket-launch" className="text-sm text-[#2ee295]" />
             Get started today
           </span>
 
@@ -97,7 +94,7 @@ const register = () => {
             ].map((b, i) => (
               <li key={i} className="flex gap-4 items-start">
                 <span className="shrink-0 w-10 h-10 rounded-lg bg-white/10 backdrop-blur-md border border-white/10 flex items-center justify-center">
-                  <Icon icon={b.icon} className="text-lg text-blue-300" />
+                  <Icon icon={b.icon} className="text-lg text-[#2ee295]" />
                 </span>
                 <div>
                   <div className="font-semibold text-white">{b.t}</div>

@@ -1950,7 +1950,7 @@ const ZohoJournalEntryDetail = () => {
                         analysedData?.from?.name ||
                         zohoJournalData?.vendor_name ||
                         "Vendor"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/journal-entry/${journalEntryId}\n\n`
                     }

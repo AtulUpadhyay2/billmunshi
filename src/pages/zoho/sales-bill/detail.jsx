@@ -1929,7 +1929,7 @@ const ZohoSalesBillDetail = () => {
                         customerForm.selectedCustomer?.companyName ||
                         analysedData?.to?.name ||
                         "Customer"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/sales-bill/${billId}\n\n`
                     }

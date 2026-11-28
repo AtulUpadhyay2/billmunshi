@@ -13,17 +13,17 @@
  */
 
 export const SITE = {
-  name: "Bill Munshi",
+  name: "Billmunshi",
   url: "https://billmunshi.com",
   email: "support@billmunshi.com",
   locale: "en_IN",
   // 1200x630 — the size Facebook/LinkedIn/X expect.
   ogImage: "/og-image.png",
-  logo: "/favicon.svg",
+  logo: "/favicon-512.png",
   defaultTitle:
-    "Bill Munshi — AI Bill Processing with Tally & Zoho Books Sync",
+    "Billmunshi — AI Bill Processing with Tally & Zoho Books Sync",
   defaultDescription:
-    "Automate bill and expense data entry with AI-powered OCR. Bill Munshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
+    "Automate bill and expense data entry with AI-powered OCR. Billmunshi extracts line items, taxes and GST, then syncs directly to Tally ERP and Zoho Books.",
 };
 
 /** Turn a route path into an absolute canonical URL. */
@@ -43,31 +43,31 @@ export const PAGE_SEO = {
   home: {
     title: "AI Bill Processing with Tally & Zoho Books Sync",
     description:
-      "Save hours each week on purchase and expense entry. Bill Munshi reads bills with AI-powered OCR, captures line items and GST, and syncs to Tally ERP or Zoho Books.",
+      "Save hours each week on purchase and expense entry. Billmunshi reads bills with AI-powered OCR, captures line items and GST, and syncs to Tally ERP or Zoho Books.",
     path: "/",
   },
   bookDemo: {
     title: "Book a Live Demo",
     description:
-      "See Bill Munshi in action in a 30-minute walkthrough. A product expert shows you AI bill capture, Tally and Zoho sync, and answers your questions live.",
+      "See Billmunshi in action in a 30-minute walkthrough. A product expert shows you AI bill capture, Tally and Zoho sync, and answers your questions live.",
     path: "/book-demo",
   },
   terms: {
     title: "Terms of Service",
     description:
-      "The terms and conditions governing your use of the Bill Munshi bill processing and accounting automation platform.",
+      "The terms and conditions governing your use of the Billmunshi bill processing and accounting automation platform.",
     path: "/terms",
   },
   privacy: {
     title: "Privacy Policy",
     description:
-      "How Bill Munshi collects, stores, encrypts and protects your financial data, and the choices you have over your information.",
+      "How Billmunshi collects, stores, encrypts and protects your financial data, and the choices you have over your information.",
     path: "/privacy-policy",
   },
   cookies: {
     title: "Cookie Policy",
     description:
-      "Every cookie and storage key Bill Munshi uses, what each one is for, how long it lasts, and how to change or withdraw your consent at any time.",
+      "Every cookie and storage key Billmunshi uses, what each one is for, how long it lasts, and how to change or withdraw your consent at any time.",
     path: "/cookie-policy",
   },
 };

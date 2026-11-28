@@ -10,6 +10,7 @@ import { useGetOrganizationModulesQuery } from "@/store/api/modules/modulesSlice
 import { getFilteredMenuItems } from "@/utils/menuUtils";
 import { ACTIONS, useOrgPermissions } from "@/services/approvalService";
 import Navmenu from "./Navmenu";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 
 const Sidebar = () => {
   const scrollableNodeRef = useRef();
@@ -53,13 +54,9 @@ const Sidebar = () => {
             the sidebar collapses, so re-expanding would depend on hovering. */}
         <div className="h-14 flex items-center px-3.5 border-b border-slate-200 dark:border-slate-800">
           <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 group">
-            <div className="shrink-0 w-8 h-8 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon icon="heroicons:document-text" className="text-base text-white" />
-            </div>
+            <BrandMark className="shrink-0 h-8 w-8" />
             {isExpanded && (
-              <span className="text-sm font-bold text-slate-900 dark:text-white tracking-tight truncate">
-                Bill Munshi
-              </span>
+              <BrandWordmark className="text-sm text-slate-900 dark:text-white tracking-tight truncate" />
             )}
           </Link>
         </div>

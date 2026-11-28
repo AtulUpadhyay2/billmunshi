@@ -1,6 +1,6 @@
 const themeConfig = {
   app: {
-    name: "Bill Munshi",
+    name: "Billmunshi",
   },
   // layout
   layout: {

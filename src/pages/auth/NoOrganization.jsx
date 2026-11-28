@@ -119,7 +119,7 @@ const NoOrganization = () => {
                     <div className="inner-content h-full flex flex-col bg-white dark:bg-slate-800">
                         <div className="auth-box h-full flex flex-col justify-center">
                             <div className="mobile-logo text-center mb-6 lg:hidden block">
-                                <Link to="/" aria-label="Bill Munshi home">
+                                <Link to="/" aria-label="Billmunshi home">
                                     <BrandLogo className="justify-center" />
                                 </Link>
                             </div>
@@ -192,7 +192,7 @@ const NoOrganization = () => {
                             </div>
                         </div>
                         <div className="auth-footer text-center">
-                            Copyright {new Date().getFullYear()}, BillMunshi All Rights Reserved.
+                            Copyright {new Date().getFullYear()}, Billmunshi All Rights Reserved.
                         </div>
                     </div>
                 </div>

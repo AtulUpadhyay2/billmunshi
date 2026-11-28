@@ -170,7 +170,7 @@ const SupportAccessBanner = () => {
           />
 
           <p className="min-w-0 text-[13px] font-bold leading-snug text-amber-950">
-            Bill Munshi support is in this account — {who}
+            Billmunshi support is in this account — {who}
           </p>
 
           <span

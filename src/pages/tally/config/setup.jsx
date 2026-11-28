@@ -793,7 +793,7 @@ const TallySetup = () => {
             Tally integration
           </h1>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Map Tally parent ledgers to BillMunshi categories so vouchers post correctly.
+            Map Tally parent ledgers to Billmunshi categories so vouchers post correctly.
           </p>
         </div>
         <div className="flex items-center gap-1.5">

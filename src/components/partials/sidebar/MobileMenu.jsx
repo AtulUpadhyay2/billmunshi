@@ -14,6 +14,7 @@ import { ACTIONS, useOrgPermissions } from "@/services/approvalService";
 
 // import images
 import BrandLogo from "@/components/BrandLogo";
+import { BrandWordmark } from "@/components/BrandMark";
 import svgRabitImage from "@/assets/images/svg/rabit.svg";
 
 const MobileMenu = ({ className = "custom-class" }) => {
@@ -63,9 +64,7 @@ const MobileMenu = ({ className = "custom-class" }) => {
               <BrandLogo variant="mark" />
             </div>
             <div>
-              <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
-                Bill Munshi
-              </h1>
+              <BrandWordmark className="text-xl text-slate-900 dark:text-slate-100" />
             </div>
           </div>
         </Link>

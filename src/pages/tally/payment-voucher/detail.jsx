@@ -4591,7 +4591,7 @@ const TallyPaymentVoucherDetail = () => {
                         analysedData?.from?.name ||
                         tallyAnalysedData?.vendor_name ||
                         "Vendor"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/tally/payment-voucher/${billId}\n\n`
                     }

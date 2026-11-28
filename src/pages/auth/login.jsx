@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 import LoginForm from "./common/LoginForm";
 
 const login = () => {
@@ -11,16 +12,12 @@ const login = () => {
         {/* Top brand */}
         <div className="flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon icon="heroicons:document-text" className="text-lg text-white" />
-            </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandMark className="h-10 w-10" />
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
           <Link
             to="/"
-            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-[var(--brand)] transition-colors"
           >
             <Icon icon="heroicons:arrow-left" className="text-base" />
             Back to home
@@ -35,7 +32,7 @@ const login = () => {
                 Welcome back
               </h1>
               <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-                Sign in to your account to continue managing bills with Bill Munshi.
+                Sign in to your account to continue managing bills with Billmunshi.
               </p>
             </div>
 
@@ -45,7 +42,7 @@ const login = () => {
               Don't have an account?{" "}
               <Link
                 to="/auth/register"
-                className="font-semibold text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors"
+                className="font-semibold text-[var(--brand-hi)] hover:text-[var(--brand)] transition-colors"
               >
                 Create one
               </Link>
@@ -55,12 +52,12 @@ const login = () => {
 
         {/* Footer */}
         <div className="text-center text-xs text-slate-500 dark:text-slate-500">
-          © {new Date().getFullYear()} BillMunshi · All rights reserved
+          © {new Date().getFullYear()} Billmunshi · All rights reserved
         </div>
       </div>
 
       {/* Right: brand showcase */}
-      <div className="hidden lg:flex lg:w-[44%] xl:w-[48%] relative overflow-hidden bg-slate-950">
+      <div className="hidden lg:flex lg:w-[44%] xl:w-[48%] relative overflow-hidden bg-[#0a0a0a] border-l border-slate-200 dark:border-white/10">
         {/* Grid pattern */}
         <div
           aria-hidden="true"
@@ -77,8 +74,8 @@ const login = () => {
           {/* Pill */}
           <span className="self-start inline-flex items-center gap-2 px-3 py-1.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-full text-xs font-semibold">
             <span className="relative inline-flex h-1.5 w-1.5">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-60 animate-ping"></span>
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+              <span className="absolute inline-flex h-full w-full rounded-full bg-[#2ee295] opacity-60 animate-ping"></span>
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#2ee295]"></span>
             </span>
             Trusted by accounting teams
           </span>
@@ -117,7 +114,7 @@ const login = () => {
                   </div>
                   <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full
                     ${row.tone === 'success' ? 'bg-white/10 text-slate-300' : ''}
-                    ${row.tone === 'info' ? 'bg-blue-500/20 text-blue-300' : ''}
+                    ${row.tone === 'info' ? 'bg-[#2ee295]/15 text-[#2ee295]' : ''}
                     ${row.tone === 'warn' ? 'bg-white/10 text-slate-300' : ''}`}>
                     {row.tone === 'success' ? 'Synced' : row.tone === 'info' ? 'Approved' : 'Review'}
                   </span>

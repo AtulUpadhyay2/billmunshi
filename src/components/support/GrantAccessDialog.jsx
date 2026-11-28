@@ -387,7 +387,7 @@ const GrantAccessDialog = ({
               />
               <span>
                 Only give it to the agent you are speaking to, on a call you
-                started. Nobody from Bill Munshi will ever ask for it by
+                started. Nobody from Billmunshi will ever ask for it by
                 email or message.
               </span>
             </li>
@@ -421,7 +421,7 @@ const GrantAccessDialog = ({
       ) : (
         <div className="space-y-4">
           <p className="text-[12px] leading-relaxed text-slate-600 dark:text-slate-400">
-            You are about to let a Bill Munshi support agent into this
+            You are about to let a Billmunshi support agent into this
             account. Nobody gets in unless you create a code here and read it
             to them, and nothing you choose below can be changed by them
             afterwards.

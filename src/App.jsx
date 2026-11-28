@@ -116,6 +116,12 @@ const SupportDeskQueue = lazy(() => import("./pages/support-desk"));
 const SupportDeskTicket = lazy(() => import("./pages/support-desk/detail"));
 
 import Loading from "@/components/Loading";
+// The theme used to be applied only by components that happened to call
+// useDarkmode — the header switch, the settings panel. None of those
+// mount on /auth/login, /auth/register or the landing page, so those
+// screens rendered light whatever the saved choice was. Applying it once
+// at the root makes the setting hold on every route.
+import useDarkmode from "@/hooks/useDarkMode";
 // The CLIENT-side live-session bar: what an account member sees while a
 // support agent is inside their books. Not lazy, and deliberately outside
 // <Routes>, so it is not tied to a route and does not remount — and restart
@@ -147,6 +153,7 @@ const RequireSupportAgent = () => {
 };
 
 function App() {
+  useDarkmode();
   return (
     <main className="App  relative">
       {/* Two banners, two audiences, both outside the route tree so

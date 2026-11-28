@@ -1,8 +1,8 @@
 import React from "react";
-import { Icon } from "@iconify/react";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 
 /**
- * The Bill Munshi mark.
+ * The Billmunshi mark.
  *
  * Four SVG files used to carry this — logo.svg, logo-white.svg and two
  * "-c" variants — and all four were the DashCode template's "DC"
@@ -10,9 +10,9 @@ import { Icon } from "@iconify/react";
  * They also had to be swapped by hand on every theme change, and the
  * light and dark files had drifted apart.
  *
- * Rendering the mark instead of shipping it means one definition, it
- * follows the theme through `dark:` like everything else, and it is the
- * same treatment the marketing page already uses for the same brand.
+ * It now renders the mascot, shared with the landing page and the auth
+ * screens through `BrandMark`, so there is one definition of the mark
+ * and it follows the theme through `dark:` like everything else.
  *
  * `variant="mark"` drops the wordmark, for a collapsed sidebar or a
  * narrow header where there is no room for it.
@@ -27,13 +27,9 @@ const BrandLogo = ({ variant = "full", tone = "auto", className = "" }) => {
 
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
-      <span className="shrink-0 w-8 h-8 rounded-lg bg-linear-to-br from-blue-600 to-blue-700 ring-1 ring-blue-700/20 flex items-center justify-center shadow-sm">
-        <Icon icon="heroicons:document-text" className="text-base text-white" />
-      </span>
+      <BrandMark className="shrink-0 h-8 w-8" />
       {variant === "full" && (
-        <span className={`text-base font-bold tracking-tight whitespace-nowrap ${wordmark}`}>
-          Bill Munshi
-        </span>
+        <BrandWordmark className={`text-base tracking-tight ${wordmark}`} />
       )}
     </span>
   );

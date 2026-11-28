@@ -243,7 +243,7 @@ export const SupportChatLauncher = () => {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Chat with support"
-          className="fixed z-[99990] bottom-5 right-5 inline-flex items-center gap-2 h-12 pl-4 pr-5 rounded-full text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/25 ring-1 ring-blue-700/20 cursor-pointer"
+          className="fixed z-[99990] bottom-5 right-5 inline-flex items-center gap-2 h-12 pl-4 pr-5 rounded-full text-sm font-semibold text-[var(--brand-ink)] bg-[var(--brand)] hover:bg-[var(--brand-hi)] shadow-lg shadow-black/20 cursor-pointer transition-colors"
         >
           <Icon icon="heroicons:chat-bubble-left-right" className="text-xl" />
           Chat with us

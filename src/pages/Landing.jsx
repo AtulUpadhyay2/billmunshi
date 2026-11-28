@@ -1,30 +1,61 @@
-import React, { useState, useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { handleDarkMode } from '@/store/layout';
 import { Icon } from '@iconify/react';
 import Seo from '@/components/Seo';
+import BrandMark, { BrandWordmark } from '@/components/BrandMark';
 import { CookieSettingsLink } from '@/components/cookies';
 import { PAGE_SEO, buildFaqSchema } from '@/config/seo';
 import { SupportChatLauncher } from '@/components/support/SupportChat';
 
-// Sections fade up as they come into view.
-//
-// The page is long and every block arrived at once, fully formed, which
-// is what made it read as a static brochure. Observing rather than
-// listening to scroll keeps this off the main thread, and the observer
-// unsubscribes each element after its one reveal so a long page does not
-// carry dozens of live callbacks.
-//
-// Anything already on screen at mount is revealed immediately, so the
-// hero never animates under the reader. If the browser reports a
-// motion preference, or IntersectionObserver is missing, every element
-// is simply shown.
+// The marketing page is a fixed dark canvas. It does not follow the app's
+// light/dark class, so an unauthenticated visit still reads as one theme.
+/* The headline types its way between the two ledgers it posts to.
+   The visitor's own system is one of the two words, so the sentence is
+   about them within a second of landing.
+
+   Timings are deliberately slow enough to read: a word that erases
+   before it has been taken in is just movement. Reduced motion gets the
+   first word, held still — the hook stops scheduling anything at all,
+   so nothing animates in the background either. */
+const TYPED_WORDS = ['Tally.', 'Zoho Books.'];
+
+const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+const useTypedWord = (words) => {
+    const [reduced] = useState(prefersReducedMotion);
+    const [wordIndex, setWordIndex] = useState(0);
+    const [length, setLength] = useState(words[0].length);
+    const [erasing, setErasing] = useState(false);
+
+    useEffect(() => {
+        if (reduced) return undefined;
+        const word = words[wordIndex];
+        let delay;
+        if (!erasing && length < word.length) delay = 85;
+        else if (!erasing) delay = 2200;
+        else if (length > 0) delay = 45;
+        else delay = 320;
+
+        const timer = setTimeout(() => {
+            if (!erasing && length < word.length) setLength(length + 1);
+            else if (!erasing) setErasing(true);
+            else if (length > 0) setLength(length - 1);
+            else {
+                setErasing(false);
+                setWordIndex((wordIndex + 1) % words.length);
+            }
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [reduced, words, wordIndex, length, erasing]);
+
+    return reduced ? words[0] : words[wordIndex].slice(0, length);
+};
+
 const useRevealOnScroll = () => {
-    // The hidden state is gated behind a class this effect adds, so a
-    // page whose JavaScript never runs still shows every section rather
-    // than a column of blank space. useLayoutEffect rather than
-    // useEffect because it lands before the first paint: the class and
-    // the content arrive together, with no flash of visible sections
-    // that then disappear.
     useLayoutEffect(() => {
         const nodes = Array.from(document.querySelectorAll('[data-reveal]'));
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -41,7 +72,7 @@ const useRevealOnScroll = () => {
                     observer.unobserve(entry.target);
                 });
             },
-            { rootMargin: '0px 0px -10% 0px', threshold: 0.05 },
+            { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
         );
 
         nodes.forEach((el) => observer.observe(el));
@@ -52,789 +83,820 @@ const useRevealOnScroll = () => {
     }, []);
 };
 
-const revealStyles = `
+const pageStyles = `
+/* One accent, green, on a near-black ground. The client picked a finance
+   theme whose energy comes from a single saturated green against a calm
+   page; this keeps that idea and drops the stock photography for the
+   product itself. */
+.lp {
+    --green: #00a866; --green-hi: #009459; --green-dim: #00794a;
+    --green-wash: rgba(0,168,102,.10);
+    --lp-bg: #ffffff; --lp-panel: #fafafa; --lp-raised: #f4f4f5;
+    --lp-fg: #0a0a0a; --lp-muted: #5c5c5c; --lp-muted-2: #3f3f3f;
+    --lp-line: rgba(10,10,10,.10); --lp-line-2: rgba(10,10,10,.16);
+    --lp-ink-on-green: #ffffff;
+    color-scheme: light;
+}
+.lp[data-lp-theme="dark"] {
+    --green: #00c87a; --green-hi: #2ee295; --green-dim: #00a866;
+    --green-wash: rgba(0,200,122,.12);
+    --lp-bg: #0a0a0a; --lp-panel: #0e0e0e; --lp-raised: #141414;
+    --lp-fg: #ffffff; --lp-muted: #888888; --lp-muted-2: #a1a1a1;
+    --lp-line: rgba(255,255,255,.10); --lp-line-2: rgba(255,255,255,.16);
+    --lp-ink-on-green: #06231a;
+    color-scheme: dark;
+}
+
+/* A hairline grid, barely there — it gives the ground a surface.
+   The accent pool that used to sit behind the hero is gone: the client
+   asked for less gradient, and the product shot is the thing to look at. */
+.lp-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(var(--lp-line) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--lp-line) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(70% 55% at 50% 0%, #000 0%, transparent 100%);
+}
+.lp-frame {
+    background: var(--lp-panel);
+    box-shadow: 0 30px 70px -45px rgba(0,0,0,.5), 0 0 0 1px var(--lp-line);
+}
+.lp[data-lp-theme="dark"] .lp-frame { box-shadow: 0 30px 70px -40px rgba(0,0,0,.9), 0 0 0 1px var(--lp-line); }
+.lp-row { border-top: 1px solid var(--lp-line); }
+.lp-bar { background: var(--green); }
+
+/* Product screenshots. The image is the real interface, so the frame
+   around it stays quiet: one hairline, one window bar, no glow. */
+.lp-shot img { display: block; width: 100%; height: auto; }
+
 .reveal-ready [data-reveal] { opacity: 0; transform: translateY(16px); }
 .reveal-ready [data-reveal="shown"] {
     opacity: 1;
     transform: none;
-    transition: opacity .5s ease-out, transform .5s ease-out;
+    transition: opacity .7s cubic-bezier(.16,1,.3,1), transform .7s cubic-bezier(.16,1,.3,1);
+}
+@keyframes lp-caret { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
+.lp-caret {
+    display: inline-block; width: 2px; margin-left: 2px;
+    background: var(--green); border-radius: 1px;
+    height: 0.82em; vertical-align: -0.06em;
+    animation: lp-caret 1.05s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) { .lp-caret { display: none; } }
+
+@keyframes hero-in {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .hero-in { animation: hero-in .7s cubic-bezier(.16,1,.3,1) both; }
 }
 @media (prefers-reduced-motion: reduce) {
     .reveal-ready [data-reveal] { opacity: 1; transform: none; transition: none; }
 }
 `;
 
+const focusRing =
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2ee295] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--lp-bg)]';
+
+const primaryBtn = `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[var(--green)] px-5 py-2.5 text-sm font-semibold text-[#06231a] shadow-[0_8px_26px_-10px_rgba(0,200,122,.7)] transition duration-200 hover:bg-[var(--green-hi)] active:scale-[0.98] ${focusRing}`;
+
+const secondaryBtn = `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[var(--lp-line-2)] bg-transparent px-5 py-2.5 text-sm font-medium text-[var(--lp-fg)] transition duration-200 hover:border-[var(--green)]/50 hover:bg-[var(--lp-line)] active:scale-[0.98] ${focusRing}`;
+
+/* A screenshot of the real product, in the theme the visitor is reading
+   in — a dark console dropped onto a white page reads as a stock image,
+   which is the opposite of the point. */
+const AppShot = ({ base, theme, alt, priority = false, className = '' }) => {
+    const file = `/shots/${base}${theme === 'light' ? '-light' : ''}`;
+    return (
+        <picture className={`lp-shot block ${className}`}>
+            <source srcSet={`${file}.webp`} type="image/webp" />
+            <img
+                src={`${file}.png`}
+                alt={alt}
+                loading={priority ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={priority ? 'high' : 'auto'}
+            />
+        </picture>
+    );
+};
+
+/* Window chrome, so a flat screenshot reads as an application rather
+   than a picture pasted into the page. */
+const BrowserFrame = ({ label, badge, children }) => (
+    <figure className="lp-frame relative overflow-hidden rounded-xl">
+        <div className="flex items-center gap-1.5 border-b border-[var(--lp-line)] px-4 py-3">
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line-2)]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line-2)]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[var(--lp-line-2)]" />
+            <span className="ml-3 truncate text-[11px] font-medium tracking-[0.08em] text-[var(--lp-muted)]">
+                {label}
+            </span>
+            {badge ? (
+                <span className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-full bg-[var(--green-wash)] px-2 py-0.5 text-[10px] font-semibold text-[var(--green-hi)] sm:inline-flex">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" />
+                    {badge}
+                </span>
+            ) : null}
+        </div>
+        {children}
+    </figure>
+);
+
+/* Zoho ships a mark; Tally does not publish one for third parties, so
+   its tile carries the wordmark in the brand red instead of a guess at
+   the logo. */
+/* Both marks sit on the same white plate at the same optical size, so
+   the pair reads as one row of logos rather than two mismatched chips.
+   Brand colour survives on a white ground in either theme. */
+const markPlate =
+    'inline-flex h-14 items-center justify-center overflow-hidden rounded-lg border border-[var(--lp-line-2)] bg-white px-4';
+
+const ZohoMark = ({ className = '' }) => (
+    <span className={`${markPlate} ${className}`} aria-hidden="true">
+        <Icon icon="simple-icons:zoho" className="text-[#E42527]" style={{ fontSize: '54px' }} />
+    </span>
+);
+
+const TallyMark = ({ className = '' }) => (
+    <span className={`${markPlate} ${className}`} aria-hidden="true">
+        <span className="text-[23px] font-bold leading-none tracking-[-0.045em] text-[#CE1D23]">Tally</span>
+    </span>
+);
+
+const NAV_LINKS = [
+    { href: '#how-it-helps', label: 'Why Billmunshi' },
+    { href: '#how-it-works', label: 'How it works' },
+    { href: '#integrations', label: 'Integrations' },
+    { href: '#faq', label: 'FAQ' },
+];
+
+const ThemeToggle = ({ theme, onToggle, className = '' }) => (
+    <button
+        type="button"
+        onClick={onToggle}
+        aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+        className={`inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--lp-line-2)] text-[var(--lp-muted)] transition hover:border-[var(--green)] hover:text-[var(--lp-fg)] ${focusRing} ${className}`}
+    >
+        <Icon icon={theme === 'dark' ? 'heroicons:sun' : 'heroicons:moon'} className="text-base" />
+    </button>
+);
+
 const Landing = () => {
+    const sentinelRef = useRef(null);
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const [openFaq, setOpenFaq] = useState(null);
+    const [openFaq, setOpenFaq] = useState(0);
+    /* One switch for the whole product. The landing page used to keep its
+       own `lp-theme` key, so turning the page dark here and then signing
+       in landed you on a light app. It now reads and writes the same
+       store the rest of the application does. */
+    const dispatch = useDispatch();
+    const isDark = useSelector((state) => state.layout.darkMode);
+    const theme = isDark ? 'dark' : 'light';
+    const toggleTheme = () => dispatch(handleDarkMode(!isDark));
 
     useEffect(() => {
-        const handleScroll = () => {
-            setScrolled(window.scrollY > 20);
-        };
-        window.addEventListener('scroll', handleScroll);
-        return () => window.removeEventListener('scroll', handleScroll);
+        const node = sentinelRef.current;
+        if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+        const observer = new IntersectionObserver(
+            ([entry]) => setScrolled(!entry.isIntersecting),
+            { threshold: 0 },
+        );
+        observer.observe(node);
+        return () => observer.disconnect();
     }, []);
 
     useRevealOnScroll();
+    const typedWord = useTypedWord(TYPED_WORDS);
 
     const stats = [
-        { value: '70%', label: 'Hours saved in bill processing', icon: 'heroicons:clock' },
-        { value: '90%', label: 'Improved tax compliance', icon: 'heroicons:shield-check' },
-        { value: '99%', label: 'OCR accuracy', icon: 'heroicons:eye' },
-        { value: '24/7', label: 'Support', icon: 'heroicons:chat-bubble-left-right' },
+        { value: '70%', label: 'Hours saved in bill processing' },
+        { value: '90%', label: 'Improved tax compliance' },
+        { value: '99%', label: 'OCR accuracy' },
+        { value: '24/7', label: 'Support' },
     ];
 
     const accountantPoints = [
-        'Manage all clients from a single dashboard with secure & controlled access.',
-        'Fewer errors & less processing time saves cost.',
-        'Enhance your practice with accounting automation free up your time.',
-        'Deliver more with less efforts.',
+        'Manage every client from one dashboard, with access you control.',
+        'Fewer errors and less processing time, at a lower cost.',
+        'Automation returns hours to the practice each week.',
+        'Deliver more of the work, with less effort.',
     ];
 
     const ownerPoints = [
-        'Share bills / expense receipts with auditors',
-        'Save money & environment by avoiding storing & printing e-bills',
-        "Don't lose your receipts with option to real-time upload",
-        'Access reports & stay on top of your business expenses.',
+        'Share bills and expense receipts with your auditor.',
+        'Keep e-bills on file, and print less paper.',
+        'Upload a receipt as it arrives, so it does not go missing.',
+        'Open the reports and stay on top of expenses.',
     ];
 
-    const aboutCards = [
-        {
-            icon: 'heroicons:eye',
-            title: 'Best-in-class AI-powered OCR',
-            description: 'Extracts all bill details including line items with exceptional accuracy.',
-        },
-        {
-            icon: 'heroicons:key',
-            title: 'Secure API key management',
-            description: 'For seamless third-party integrations and automation.',
-        },
-        {
-            icon: 'heroicons:shield-check',
-            title: 'Enterprise-grade security',
-            description: 'With role-based access control and data encryption.',
-        },
+    const features = [
+        { title: 'Best-in-class AI-powered OCR', description: 'Reads the vendor, the tax, and every line item on the bill.' },
+        { title: 'Enterprise-grade security', description: 'Role-based access and encryption on the documents you upload.' },
+        { title: 'Secure API key management', description: 'Keys for the tools you connect, kept in one place.' },
+        { title: 'Save time', description: 'Cut manual data entry by up to 80%.' },
+        { title: 'Reduce costs', description: 'Shorter workflows, and a lower cost to process each bill.' },
+        { title: 'Better insights', description: 'Reports you can open while the month is still in progress.' },
     ];
 
-    const benefits = [
+    const steps = [
+        { title: 'Upload', description: 'Drop a PDF, a photo, or an email attachment. We take it from there.' },
+        { title: 'Verify', description: 'AI reads the vendor, the amounts, GST, and line items. You confirm before anything posts.' },
+        { title: 'Sync', description: 'Send the voucher to Tally or Zoho Books, with a full audit trail.' },
+    ];
+
+    const integrations = [
         {
-            icon: 'heroicons:clock',
-            title: 'Save Time',
-            description: 'Automate repetitive tasks and reduce manual data entry by up to 80%',
+            name: 'Tally Prime & ERP 9',
+            connector: 'Native XML connector',
+            mark: <TallyMark />,
+            points: [
+                'Vouchers post over the Tally connector, not an import file',
+                'Ledgers, stock items and cost centres matched to your masters',
+                'TDS, reverse charge and round-off land on the correct side',
+            ],
+            footIcon: 'heroicons:computer-desktop',
+            foot: 'Runs against the Tally on your own machine or server. Nothing is exported, and the company data never leaves your network.',
         },
         {
-            icon: 'heroicons:currency-rupee',
-            title: 'Reduce Costs',
-            description: 'Cut operational costs with streamlined workflows and automation',
-        },
-        {
-            icon: 'heroicons:chart-bar-square',
-            title: 'Better Insights',
-            description: 'Get real-time analytics and reports for informed decision making',
+            name: 'Zoho Books',
+            connector: 'Official API',
+            mark: <ZohoMark />,
+            points: [
+                'Bills and expenses created straight in your organisation',
+                'Chart of accounts and contacts stay in sync',
+                'Tax rates and GST treatment carried over as entered',
+            ],
+            footIcon: 'heroicons:cloud',
+            foot: 'Connect your Zoho organisation once. Bills appear there under the same contact and account you already use.',
         },
     ];
 
     const faqs = [
         {
-            q: 'What is Bill Munshi?',
+            q: 'What is Billmunshi?',
             a: 'BM is a platform that helps automate bookkeeping tasks by capturing, processing and organising financial documents. It uses AI to extract data from receipts and bills, reducing the need for manual entry. BM integrates with widely used accounting software in India by both accountants and small businesses.',
         },
         {
-            q: 'What kind of businesses uses Bill Munshi?',
-            a: "Bill Munshi is designed for businesses of all sizes and industries. It's commonly used by retail, wholesale, hospitality, construction, and professional service businesses. Whether you handle a few transactions or thousands every month, Bill Munshi grows with your business and adapts to your workload.",
+            q: 'What kinds of businesses use Billmunshi?',
+            a: "Billmunshi is designed for businesses of all sizes and industries. It's commonly used by retail, wholesale, hospitality, construction, and professional service businesses. Whether you handle a few transactions or thousands every month, Billmunshi grows with your business and adapts to your workload.",
         },
         {
-            q: 'Which accounting software Bill Munshi can integrate with?',
+            q: 'Which accounting software can Billmunshi integrate with?',
             a: 'Presently, BM integrates with Zoho Books and Tally.',
         },
         {
-            q: 'What are the benefits of using Bill Munshi for accounting firms?',
-            a: 'Bill Munshi helps accountants save time and work more efficiently. By automating routine admin and reducing manual data entry, it frees up your time to serve more clients, focus on higher-value advisory work, or simply enjoy better work-life balance—with fewer late nights.',
+            q: 'What are the benefits of using Billmunshi for accounting firms?',
+            a: 'Billmunshi helps accountants save time and work more efficiently. By automating routine admin and reducing manual data entry, it frees up your time to serve more clients, focus on higher-value advisory work, or simply enjoy a better work-life balance, with fewer late nights.',
         },
         {
-            q: 'How secure is the financial data on Bill Munshi?',
-            a: 'Your financial data is safe with Bill Munshi. We use strong encryption to protect your information and follow industry best practices for data security. All documents on Bill Munshi are handled in line with GDPR and ISO standards, so your data remains secure and compliant at all times.',
+            q: 'How secure is the financial data on Billmunshi?',
+            a: 'Your financial data is safe with Billmunshi. We use strong encryption to protect your information and follow industry best practices for data security. All documents on Billmunshi are handled in line with GDPR and ISO standards, so your data remains secure and compliant at all times.',
         },
         {
             q: 'How do I get started?',
             a: 'You just need to submit a request here and our team will happily help you set up your account, and get your team up to speed.',
+            link: { href: '/book-demo', label: 'here' },
         },
         {
-            q: 'Can I grant access of my Bill Munshi account to people outside my organization?',
-            a: 'Yes. You can securely invite people outside your organization such as your accountant, consultant, or business partner to your Bill Munshi account. You stay in control by choosing what they can see or edit through customizable access levels.',
+            q: 'Can I grant access of my Billmunshi account to people outside my organization?',
+            a: 'Yes. You can securely invite people outside your organization such as your accountant, consultant, or business partner to your Billmunshi account. You stay in control by choosing what they can see or edit through customizable access levels.',
         },
         {
             q: 'Can I manage my clients from my account?',
-            a: "Yes. You can manage multiple clients from a single Bill Munshi account. Easily keep each client's documents and data separate, control user access, and monitor activity—all from one dashboard.",
+            a: "Yes. You can manage multiple clients from a single Billmunshi account. Easily keep each client's documents and data separate, control user access, and monitor activity, all from one dashboard.",
         },
         {
-            q: 'Is Bill Munshi suitable for multi-user environment?',
-            a: "Yes, Bill Munshi works well for teams. Multiple users can upload and manage documents at the same time. You can easily control each user's access and keep track of who has submitted what.",
+            q: 'Is Billmunshi suitable for multi-user environment?',
+            a: "Yes, Billmunshi works well for teams. Multiple users can upload and manage documents at the same time. You can easily control each user's access and keep track of who has submitted what.",
         },
     ];
 
     return (
-        <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 antialiased">
-            {/* The FAQ list below is also emitted as FAQPage structured data.
-                Note: since Aug 2023 Google only renders FAQ rich results for
-                government and health sites, so treat this as machine-readable
-                context (and Bing/LLM crawlers), not a rich-snippet win. */}
+        <div data-lp-theme={theme} className="lp min-h-screen bg-[var(--lp-bg)] text-[var(--lp-fg)] antialiased [font-family:Geist,ui-sans-serif,system-ui,sans-serif]">
             <Seo {...PAGE_SEO.home} schemas={[buildFaqSchema(faqs)]} />
-            <style>{revealStyles}</style>
+            <style>{pageStyles}</style>
 
-            {/* Top trust bar */}
-            <div className="bg-slate-950 text-slate-300 text-[13px]">
-                <div className="container mx-auto px-4 sm:px-6 py-2 flex items-center justify-center gap-2 text-center">
-                    <span className="relative inline-flex h-2 w-2">
-                        <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-60 animate-ping"></span>
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-500"></span>
-                    </span>
-                    <span className="text-slate-400">All systems operational</span>
-                    <span className="text-slate-700 hidden sm:inline">·</span>
-                    <span className="hidden sm:inline text-white font-medium">Enterprise-grade security</span>
-                    <span className="text-slate-700 hidden sm:inline">·</span>
-                    <span className="hidden sm:inline">Hosted in India</span>
-                </div>
-            </div>
+            <a
+                href="#content"
+                className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[80] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--lp-ink-on-green)] ${focusRing}`}
+            >
+                Skip to content
+            </a>
 
-            {/* Navigation */}
-            <nav className={`sticky top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-                ? 'bg-white/85 dark:bg-slate-950/85 backdrop-blur-md shadow-sm border-b border-slate-200/80 dark:border-slate-800/80'
-                : 'bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800'}`}>
-                <div className="container mx-auto px-4 sm:px-6 py-3.5">
-                    <div className="flex items-center justify-between">
-                        <Link to="/" className="flex items-center gap-2.5 group">
-                            <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all duration-300">
-                                <Icon icon="heroicons:document-text" className="text-lg text-white" />
-                            </div>
-                            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                                Bill Munshi
-                            </span>
-                        </Link>
+            <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
 
-                        {/* Desktop Menu */}
-                        <div className="hidden md:flex items-center gap-2">
-                            <Link
-                                to="/book-demo"
-                                className="px-4 py-2 text-sm font-medium text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-all duration-200 shadow-xs"
+            <header
+                className={`sticky top-0 z-40 border-b border-[var(--lp-line)] backdrop-blur-md transition-colors duration-200 ${
+                    scrolled ? 'bg-[var(--lp-bg)]' : 'bg-[var(--lp-bg)]/80'
+                }`}
+            >
+                <nav aria-label="Primary" className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+                    <Link to="/" className={`flex items-center gap-2.5 rounded-full ${focusRing}`}>
+                        <BrandMark className="h-9 w-9" />
+                        <BrandWordmark className="text-[15px] tracking-[-0.03em] text-[var(--lp-fg)]" />
+                    </Link>
+
+                    <div className="hidden items-center gap-1 lg:flex">
+                        {NAV_LINKS.map((item) => (
+                            <a
+                                key={item.href}
+                                href={item.href}
+                                className={`rounded-full px-3 py-2 text-sm text-[var(--lp-muted)] transition hover:text-[var(--lp-fg)] ${focusRing}`}
                             >
+                                {item.label}
+                            </a>
+                        ))}
+                        <span className="mx-2 h-5 w-px bg-[var(--lp-line)]" aria-hidden="true" />
+                        <ThemeToggle theme={theme} onToggle={toggleTheme} />
+                        <Link to="/auth/login" className={`rounded-full px-3 py-2 text-sm text-[var(--lp-muted)] transition hover:text-[var(--lp-fg)] ${focusRing}`}>
+                            Sign In
+                        </Link>
+                        <Link to="/auth/register" className={`${primaryBtn} ml-1 px-4 py-2`}>
+                            Start for Free
+                        </Link>
+                    </div>
+
+                    <div className="flex items-center gap-2 lg:hidden">
+                    <ThemeToggle theme={theme} onToggle={toggleTheme} />
+                    <button
+                        type="button"
+                        onClick={() => setMobileMenuOpen((open) => !open)}
+                        aria-expanded={mobileMenuOpen}
+                        aria-controls="mobile-nav"
+                        className={`rounded-full p-2 text-[var(--lp-fg)] hover:bg-[var(--lp-line)] ${focusRing}`}
+                    >
+                        <Icon icon={mobileMenuOpen ? 'heroicons:x-mark' : 'heroicons:bars-3'} className="text-2xl" />
+                        <span className="sr-only">Toggle menu</span>
+                    </button>
+                    </div>
+                </nav>
+
+                {mobileMenuOpen && (
+                    <div id="mobile-nav" className="border-t border-[var(--lp-line)] bg-[var(--lp-bg)] px-4 py-4 lg:hidden">
+                        <div className="flex flex-col gap-1 pb-3">
+                            {NAV_LINKS.map((item) => (
+                                <a
+                                    key={item.href}
+                                    href={item.href}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className={`rounded-lg px-3 py-2.5 text-sm text-[var(--lp-muted-2)] transition hover:bg-[var(--lp-line)] hover:text-[var(--lp-fg)] ${focusRing}`}
+                                >
+                                    {item.label}
+                                </a>
+                            ))}
+                        </div>
+                        <div className="flex flex-col gap-2 border-t border-[var(--lp-line)] pt-3">
+                            <Link to="/book-demo" onClick={() => setMobileMenuOpen(false)} className={`${secondaryBtn} w-full`}>
                                 Book Your Demo
                             </Link>
-                            <Link
-                                to="/auth/login"
-                                className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors rounded-lg"
-                            >
+                            <Link to="/auth/login" onClick={() => setMobileMenuOpen(false)} className={`${secondaryBtn} w-full`}>
                                 Sign In
                             </Link>
-                            <Link
-                                to="/auth/register"
-                                className="group inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-all duration-200 shadow-md shadow-blue-600/20 hover:shadow-lg hover:shadow-blue-600/25 ring-1 ring-blue-700/20"
-                            >
+                            <Link to="/auth/register" onClick={() => setMobileMenuOpen(false)} className={`${primaryBtn} w-full`}>
                                 Start for Free
-                                <Icon icon="heroicons:arrow-right" className="text-sm group-hover:translate-x-0.5 transition-transform" />
                             </Link>
                         </div>
+                    </div>
+                )}
+            </header>
 
-                        {/* Mobile Menu Button */}
-                        <button
-                            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                            aria-label="Toggle menu"
-                            className="md:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            <div id="content" tabIndex={-1} className="outline-none">
+                <section className="relative">
+                    <div className="lp-grid" aria-hidden="true" />
+                    <div className="relative mx-auto max-w-6xl px-4 pb-14 pt-12 sm:px-6 lg:pb-20 lg:pt-20">
+                    <div className="mx-auto max-w-3xl text-center">
+                        <span
+                            className="hero-in inline-flex items-center gap-2 rounded-full border border-[var(--green)]/25 bg-[var(--green-wash)] px-3 py-1 text-[11px] font-semibold tracking-[0.1em] text-[var(--green-hi)]"
+                            style={{ animationDelay: '0ms' }}
                         >
-                            <Icon icon={mobileMenuOpen ? 'heroicons:x-mark' : 'heroicons:bars-3'} className="text-2xl text-slate-900 dark:text-white" />
-                        </button>
-                    </div>
-
-                    {/* Mobile Menu */}
-                    {mobileMenuOpen && (
-                        <div className="md:hidden mt-4 pb-2 space-y-2 border-t border-slate-200 dark:border-slate-700 pt-4">
-                            <Link to="/book-demo" onClick={() => setMobileMenuOpen(false)} className="block px-4 py-2.5 text-sm font-medium text-center text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">Book a Demo</Link>
-                            <Link to="/auth/login" onClick={() => setMobileMenuOpen(false)} className="block px-4 py-2.5 text-sm font-medium text-center text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg">Sign In</Link>
-                            <Link to="/auth/register" onClick={() => setMobileMenuOpen(false)} className="block px-4 py-2.5 text-sm font-semibold text-center text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-md shadow-blue-600/20">Start for Free</Link>
-                        </div>
-                    )}
-                </div>
-            </nav>
-
-            {/* ===================== HERO ===================== */}
-            <section className="relative overflow-hidden bg-white dark:bg-slate-950">
-                <div className="container mx-auto px-4 sm:px-6 pt-10 sm:pt-16 md:pt-20 pb-14 sm:pb-16 md:pb-24 relative">
-                    <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-                        {/* min-w-0: grid items default to min-width:auto, so the
-                            preview card's nowrap content (see below) would force
-                            this shared mobile column wider than the viewport. */}
-                        <div className="lg:col-span-7 min-w-0 animate-fade-in-up">
-                            {/* Eyebrow */}
-                            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full shadow-xs">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full">New</span>
-                                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">AI-powered OCR with native Tally &amp; Zoho sync</span>
-                            </div>
-
-                            <h1 className="mt-5 sm:mt-6 text-[1.75rem] sm:text-[2rem] md:text-[2.5rem] lg:text-[2.75rem] font-semibold tracking-tight leading-[1.15] sm:leading-[1.1] text-slate-900 dark:text-white">
-                                Tired of manually recording &amp; organizing bills or expenses?
-                            </h1>
-
-                            <p className="mt-3.5 sm:mt-4 text-[15px] sm:text-base md:text-[17px] text-slate-600 dark:text-slate-400 max-w-2xl leading-relaxed">
-                                Save hours each week in processing purchases &amp; expenses. <br className="hidden sm:block" />
-                                Create accounting entries in a few clicks with accuracy &amp; compliance.
-                            </p>
-
-                            <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                                <Link
-                                    to="/auth/register"
-                                    className="group inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-blue-600/25 transition-all duration-200 ring-1 ring-blue-700/20"
-                                >
-                                    <span>Start for Free</span>
-                                    <Icon icon="heroicons:arrow-right" className="text-lg group-hover:translate-x-0.5 transition-transform" />
-                                </Link>
-                                <Link
-                                    to="/book-demo"
-                                    className="group inline-flex items-center justify-center gap-2 px-5 py-3 text-[15px] font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg shadow-sm transition-all duration-200"
-                                >
-                                    <Icon icon="heroicons:play-circle" className="text-lg" />
-                                    <span>Book Your Demo</span>
-                                </Link>
-                            </div>
-
-                            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" />
-                                    No credit card required
+                            FROM BILL TO VOUCHER IN SECONDS
+                        </span>
+                        <h1
+                            className="hero-in mt-5 text-balance text-[2.5rem] font-semibold leading-[1.05] tracking-[-0.045em] text-[var(--lp-fg)] sm:text-6xl lg:text-[4rem]"
+                            style={{ animationDelay: '40ms' }}
+                            aria-label="Stop typing bills into Tally and Zoho Books."
+                        >
+                            <span aria-hidden="true">
+                                Stop typing bills into{' '}
+                                {/* The box is held at the width of the longest word so the
+                                    line above never reflows while the letters arrive. */}
+                                <span className="relative grid justify-items-center align-bottom sm:inline-grid">
+                                    <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+                                        {TYPED_WORDS.reduce((a, b) => (b.length > a.length ? b : a))}
+                                    </span>
+                                    <span className="col-start-1 row-start-1 justify-self-center whitespace-nowrap text-[var(--green)] sm:justify-self-start">
+                                        {typedWord}
+                                        <i className="lp-caret" />
+                                    </span>
                                 </span>
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" />
-                                    Cancel anytime
-                                </span>
-                            </div>
+                            </span>
+                        </h1>
+                        <p
+                            className="hero-in mx-auto mt-6 max-w-[52ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg"
+                            style={{ animationDelay: '120ms' }}
+                        >
+                            Upload a purchase, expense, sales, payment or receipt bill. Billmunshi reads it,
+                            matches the party and the ledger, shows you what it found, and posts the voucher
+                            to Tally or Zoho Books once you approve it.
+                        </p>
+                        <div className="hero-in mt-8 flex flex-col justify-center gap-3 sm:flex-row" style={{ animationDelay: '200ms' }}>
+                            <Link to="/auth/register" className={`${primaryBtn} w-full sm:w-auto`}>
+                                Start for Free
+                            </Link>
+                            <Link to="/book-demo" className={`${secondaryBtn} w-full sm:w-auto`}>
+                                Book Your Demo
+                            </Link>
                         </div>
-
-                        {/* Hero showcase: dashboard preview card.
-                            min-w-0 lets the truncating bill rows inside shrink
-                            below their intrinsic width instead of stretching
-                            the grid column past the screen edge. */}
-                        <div className="lg:col-span-5 min-w-0 animate-fade-in" aria-hidden="true">
-                            <div className="relative">
-                                <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl shadow-slate-900/5 dark:shadow-none p-3">
-                                    {/* Window chrome */}
-                                    <div className="flex items-center justify-between px-3 py-2">
-                                        <div className="flex gap-1.5">
-                                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700"></span>
-                                        </div>
-                                        <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500 font-mono">app.billmunshi.com/bills</div>
-                                        <span className="w-3" />
-                                    </div>
-                                    {/* Content */}
-                                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 p-4 space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <div>
-                                                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">This month</div>
-                                                <div className="text-lg font-bold text-slate-900 dark:text-white">Vendor Bills</div>
-                                            </div>
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
-                                                <Icon icon="heroicons:arrow-trending-up" className="text-xs" /> +24%
-                                            </span>
-                                        </div>
-
-                                        {[
-                                            { v: 'AC', name: 'Acme Components Pvt Ltd', amt: '₹ 1,24,500', state: 'Synced', tone: 'success' },
-                                            { v: 'RT', name: 'Reliable Traders', amt: '₹ 86,200', state: 'Approved', tone: 'info' },
-                                            { v: 'SK', name: 'Sky Logistics LLP', amt: '₹ 42,890', state: 'Review', tone: 'warn' },
-                                            { v: 'VG', name: 'Vega Office Supplies', amt: '₹ 11,675', state: 'Synced', tone: 'success' },
-                                        ].map((row, i) => (
-                                            <div key={i} className="flex items-center gap-3 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-xl px-3 py-2.5">
-                                                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 text-xs font-bold flex items-center justify-center">{row.v}</div>
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">{row.name}</div>
-                                                    <div className="text-xs font-mono text-slate-500 dark:text-slate-400">{row.amt}</div>
-                                                </div>
-                                                <span className={`text-[11px] font-semibold px-2 py-1 rounded-full
-                                                    ${row.tone === 'success' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : ''}
-                                                    ${row.tone === 'info' ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400' : ''}
-                                                    ${row.tone === 'warn' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : ''}`}>
-                                                    {row.state}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-
-                                    {/* KPIs strip */}
-                                    <div className="mt-3 grid grid-cols-3 gap-px rounded-2xl overflow-hidden bg-slate-900 dark:bg-slate-800 text-white">
-                                        {[
-                                            { num: '98.7%', lbl: 'Accuracy' },
-                                            { num: '12s', lbl: 'Avg. process' },
-                                            { num: '0', lbl: 'Manual entries' },
-                                        ].map((k, i) => (
-                                            <div key={i} className="bg-slate-900 dark:bg-slate-800 px-3 py-3 text-center">
-                                                <div className="text-base font-semibold tracking-tight">{k.num}</div>
-                                                <div className="text-[10px] uppercase tracking-wider text-slate-400">{k.lbl}</div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Floating badges */}
-                                <div className="absolute -left-4 top-10 hidden md:flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shadow-lg">
-                                    <Icon icon="heroicons:check-badge" className="text-slate-400 dark:text-slate-500 text-lg" />
-                                    <div>
-                                        <div className="text-[10px] uppercase tracking-wider font-bold text-slate-500">Synced to</div>
-                                        <div className="text-xs font-semibold text-slate-900 dark:text-white">Tally ERP</div>
-                                    </div>
-                                </div>
-                                <div className="absolute -right-4 -bottom-4 hidden md:flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shadow-lg">
-                                    <Icon icon="heroicons:bolt" className="text-blue-600 text-lg" />
-                                    <div>
-                                        <div className="text-[10px] uppercase tracking-wider font-bold text-slate-500">Auto-extract</div>
-                                        <div className="text-xs font-semibold text-slate-900 dark:text-white">Line items + GST</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Stats strip */}
-                    <div className="mt-16 md:mt-20 grid grid-cols-2 md:grid-cols-4 divide-x divide-y md:divide-y-0 divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
-                        {stats.map((s, i) => (
-                            <div key={i} className="p-5 md:p-6 text-center group hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                                <div className="inline-flex w-10 h-10 mb-3 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 group-hover:scale-110 transition-transform duration-300">
-                                    <Icon icon={s.icon} className="text-xl" />
-                                </div>
-                                <div className="text-[26px] md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{s.value}</div>
-                                <div className="mt-1 text-sm text-slate-600 dark:text-slate-400 font-medium">{s.label}</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== HOW IT HELPS ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-white dark:bg-slate-950">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="text-center mb-10 md:mb-12">
-                        <span aria-hidden="true" className="block w-10 h-0.5 mb-5 mx-auto rounded-full bg-blue-600 dark:bg-blue-500" />
-                        <h2 className="text-2xl md:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white">
-                            How it helps
-                        </h2>
-                    </div>
-
-                    {/* For Accountants */}
-                    <div className="grid md:grid-cols-2 gap-10 md:gap-16 mb-20 md:mb-24 items-center">
-                        <div className="order-2 md:order-1">
-                            <div className="relative">
-                                <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-xl bg-slate-100 dark:bg-slate-900">
-                                    {/* WebP first, PNG kept as the fallback for
-                                        anything that cannot read it. The pair
-                                        was 1.1MB of PNG for two decorative
-                                        illustrations; as WebP it is 150kB. */}
-                                    <picture>
-                                        <source
-                                            srcSet="/accountants_dashboard_illustration.webp"
-                                            type="image/webp"
-                                        />
-                                        <img
-                                            src="/accountants_dashboard_illustration.png"
-                                            alt="Accountants managing multiple clients with dashboard"
-                                            className="w-full h-full object-cover"
-                                            loading="lazy"
-                                            decoding="async"
-                                        />
-                                    </picture>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="order-1 md:order-2">
-                            <h3 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white mb-5 tracking-tight">For Accountants</h3>
-                            <ul className="space-y-5">
-                                {accountantPoints.map((p, i) => (
-                                    <li key={i} className="flex gap-4">
-                                        <span className="shrink-0 w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 ring-1 ring-blue-100 dark:ring-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center font-bold text-sm">{i + 1}</span>
-                                        <p className="text-slate-700 dark:text-slate-300 text-[15px] leading-relaxed pt-0.5">{p}</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    </div>
-
-                    {/* For Business Owner */}
-                    <div className="grid md:grid-cols-2 gap-10 md:gap-16 items-center">
-                        <div>
-                            <h3 className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white mb-5 tracking-tight">For Business Owner</h3>
-                            <ul className="space-y-5">
-                                {ownerPoints.map((p, i) => (
-                                    <li key={i} className="flex gap-4">
-                                        <span className="shrink-0 w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 ring-1 ring-blue-100 dark:ring-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center font-bold text-sm">{i + 1}</span>
-                                        <p className="text-slate-700 dark:text-slate-300 text-[15px] leading-relaxed pt-0.5">{p}</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                        <div>
-                            <div className="relative">
-                                <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-xl bg-slate-100 dark:bg-slate-900">
-                                    {/* WebP first, PNG kept as the fallback for
-                                        anything that cannot read it. The pair
-                                        was 1.1MB of PNG for two decorative
-                                        illustrations; as WebP it is 150kB. */}
-                                    <picture>
-                                        <source
-                                            srcSet="/business_owner_expenses_illustration.webp"
-                                            type="image/webp"
-                                        />
-                                        <img
-                                            src="/business_owner_expenses_illustration.png"
-                                            alt="Business owners managing expenses and receipts"
-                                            className="w-full h-full object-cover"
-                                            loading="lazy"
-                                            decoding="async"
-                                        />
-                                    </picture>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== THREE STEPS AUTOMATION ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-slate-50 dark:bg-slate-900/50 border-y border-slate-200 dark:border-slate-800">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="text-center mb-10 md:mb-12">
-                        <span aria-hidden="true" className="block w-10 h-0.5 mb-5 mx-auto rounded-full bg-blue-600 dark:bg-blue-500" />
-                        <h2 className="text-2xl md:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white">
-                            Three Steps Automation
-                        </h2>
-                    </div>
-
-                    <div className="relative grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-                        {/* Reads the three cards as one sequence rather than
-                            three unrelated boxes. Desktop only: stacked on a
-                            phone the line would run through nothing. */}
-                        <div
-                            aria-hidden="true"
-                            className="hidden md:block absolute top-12 left-[16.6%] right-[16.6%] h-px bg-slate-200 dark:bg-slate-800"
-                        />
-                        {[
-                            { n: '01', icon: 'heroicons:arrow-up-tray', title: 'Upload', desc: 'Drop a PDF, photo or email attachment. We handle the rest.' },
-                            { n: '02', icon: 'heroicons:check-badge', title: 'Verify', desc: 'AI extracts vendor, amounts, GST and line items — you review.' },
-                            { n: '03', icon: 'heroicons:arrow-path', title: 'Sync', desc: 'Push directly to Tally or Zoho — fully audit-trailed.' },
-                        ].map((s, i) => (
-                            <div key={i} className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 md:p-7 shadow-sm hover:shadow-lg hover:-translate-y-1 hover:border-blue-200 dark:hover:border-blue-900 transition-all duration-300">
-                                <span className="absolute top-5 right-5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-bold font-mono">{s.n}</span>
-                                <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 flex items-center justify-center mb-5">
-                                    <Icon icon={s.icon} className="text-2xl" />
-                                </div>
-                                <h4 className="text-base font-bold text-slate-900 dark:text-white mb-1.5 tracking-tight">{s.title}</h4>
-                                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">{s.desc}</p>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Video placeholder */}
-                    <div className="max-w-4xl mx-auto mt-14">
-                        <div className="relative bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-2xl border border-slate-200 dark:border-slate-800">
-                            <div className="relative rounded-xl overflow-hidden bg-slate-900 dark:bg-slate-950" style={{ paddingBottom: '56.25%' }}>
-                                <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400">
-                                    <button
-                                        type="button"
-                                        aria-label="Play product demo"
-                                        className="group relative inline-flex items-center justify-center w-16 h-16 rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 hover:scale-105 transition-all duration-300 cursor-pointer"
-                                    >
-                                        <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/10 animate-ping motion-reduce:hidden" />
-                                        <Icon icon="heroicons:play-solid" className="text-2xl text-white translate-x-0.5 group-hover:scale-110 transition-transform" />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== ABOUT BILLMUNSHI ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-white dark:bg-slate-950">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="text-center max-w-3xl mx-auto mb-10 md:mb-12">
-                        <span aria-hidden="true" className="block w-10 h-0.5 mb-5 mx-auto rounded-full bg-blue-600 dark:bg-blue-500" />
-                        <h2 className="text-2xl md:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white">
-                            About BillMunshi
-                        </h2>
-                        <p className="mt-4 text-lg md:text-xl text-slate-600 dark:text-slate-400">
-                            Automate your manual accounting process with greater accuracy &amp; efficiency
+                        <p className="hero-in mt-5 text-[13px] text-[var(--lp-muted)]" style={{ animationDelay: '240ms' }}>
+                            No credit card. GST, TDS and reverse charge handled. Data stays in India.
                         </p>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
-                        {[...aboutCards, ...benefits].map((c, i) => (
+                    <div className="hero-in mt-14" style={{ animationDelay: '300ms' }}>
+                        <BrowserFrame label="DASHBOARD" badge="Live">
+                            <AppShot
+                                base="app-dashboard"
+                                theme={theme}
+                                priority
+                                alt="The Billmunshi dashboard: purchase, journal, payment, sales and receipt vouchers with their sync status, the GST input and output position, and the vouchers waiting on a person."
+                            />
+                        </BrowserFrame>
+                        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
+                            <span className="basis-full text-center text-[11px] font-semibold tracking-[0.14em] text-[var(--lp-muted)] sm:basis-auto">
+                                POSTS DIRECTLY INTO
+                            </span>
+                            <TallyMark />
+                            <ZohoMark />
+                        </div>
+                    </div>
+                    </div>
+                </section>
+
+                <section aria-label="Results" className="border-y border-[var(--lp-line)]">
+                    <dl className="mx-auto grid max-w-6xl grid-cols-2 lg:grid-cols-4">
+                        {stats.map((stat, index) => (
                             <div
-                                key={i}
-                                className="group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 md:p-8 hover:border-blue-200 dark:hover:border-blue-900 hover:shadow-lg hover:shadow-blue-500/5 transition-all duration-300"
+                                key={stat.label}
+                                className={`px-5 py-7 sm:px-6 sm:py-8 ${
+                                    index % 2 === 1 ? 'border-l border-[var(--lp-line)]' : ''
+                                } ${index >= 2 ? 'border-t border-[var(--lp-line)] lg:border-t-0' : ''} ${
+                                    index === 2 ? 'lg:border-l lg:border-[var(--lp-line)]' : ''
+                                }`}
                             >
-                                <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 flex items-center justify-center mb-5 group-hover:scale-105 transition-transform duration-300">
-                                    <Icon icon={c.icon} className="text-2xl" />
+                                <dt className="text-3xl font-semibold tabular-nums tracking-[-0.04em] text-[var(--green-hi)] sm:text-4xl">
+                                    {stat.value}
+                                </dt>
+                                <dd className="mt-2 text-sm leading-snug text-[var(--lp-muted)]">{stat.label}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </section>
+
+                <section id="how-it-helps" data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                    <h2 className="max-w-xl text-balance text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">
+                        How it helps
+                    </h2>
+                    <p className="mt-4 max-w-[48ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg">
+                        Accountants run every client from one desk. Owners send the bills in without printing a stack.
+                    </p>
+                    <div className="mt-12 grid gap-5 md:grid-cols-2">
+                        {[
+                            { title: 'For accountants', note: 'Run the practice', icon: 'heroicons:building-office-2', points: accountantPoints },
+                            { title: 'For business owners', note: 'Send bills in', icon: 'heroicons:receipt-percent', points: ownerPoints },
+                        ].map((group) => (
+                            <div
+                                key={group.title}
+                                className="rounded-xl border border-[var(--lp-line)] bg-[var(--lp-panel)] p-6 transition-colors hover:border-[var(--green)]/40 sm:p-8"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--green)]/30 bg-[var(--green-wash)] text-[var(--green)]">
+                                        <Icon icon={group.icon} className="text-lg" />
+                                    </span>
+                                    <div>
+                                        <h3 className="text-lg font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">{group.title}</h3>
+                                        <p className="text-[13px] text-[var(--green)]">{group.note}</p>
+                                    </div>
                                 </div>
-                                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2 tracking-tight">
-                                    {c.title}
+                                <ul className="mt-6 space-y-3.5">
+                                    {group.points.map((point) => (
+                                        <li key={point} className="flex gap-3 text-[15px] leading-relaxed text-[var(--lp-muted-2)]">
+                                            <Icon
+                                                icon="heroicons:check-circle"
+                                                className="mt-0.5 shrink-0 text-base text-[var(--green)]"
+                                            />
+                                            <span>{point}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                <section id="how-it-works" data-reveal className="border-y border-[var(--lp-line)]">
+                    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                        <h2 className="text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">Three steps</h2>
+                        <p className="mt-4 max-w-[42ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg">
+                            Upload the bill, confirm what was read, and send it to the ledger.
+                        </p>
+                        <ol className="mt-12 grid overflow-hidden rounded-xl border border-[var(--lp-line)] md:grid-cols-3 md:divide-x md:divide-[var(--lp-line)]">
+                            {steps.map((step, index) => (
+                                <li
+                                    key={step.title}
+                                    className="group relative border-t border-[var(--lp-line)] p-6 transition-colors first:border-t-0 hover:bg-[var(--lp-panel)] md:border-t-0 md:p-8"
+                                >
+                                    <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-[var(--green)]">
+                                        {String(index + 1).padStart(2, '0')}
+                                    </span>
+                                    <h3 className="mt-3 text-lg font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">{step.title}</h3>
+                                    <p className="mt-3 text-sm leading-relaxed text-[var(--lp-muted)]">{step.description}</p>
+                                    <span className="absolute inset-x-0 bottom-0 h-px scale-x-0 bg-[var(--green)] transition-transform duration-300 group-hover:scale-x-100" />
+                                </li>
+                            ))}
+                        </ol>
+
+                        <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-12">
+                            <div className="lg:col-span-7">
+                                <BrowserFrame label="PURCHASE VOUCHER · VERIFY" badge="Step 02">
+                                    <AppShot
+                                        base="app-billdetail"
+                                        theme={theme}
+                                        alt="The verify screen for a purchase voucher: the party, invoice number, bill and due date, place of supply, currency, and the line items with the purchase ledger each one posts to."
+                                    />
+                                </BrowserFrame>
+                            </div>
+                            <div className="lg:col-span-5">
+                                <h3 className="text-xl font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
+                                    Everything the bill said, next to the bill
                                 </h3>
-                                <p className="text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                                    {c.description}
+                                <p className="mt-4 text-[15px] leading-relaxed text-[var(--lp-muted)]">
+                                    The scan sits beside this panel while you check the reading. Party, invoice number,
+                                    dates, place of supply, line items and the ledger each line posts to — all
+                                    editable, all remembered the next time that vendor sends a bill.
+                                </p>
+                                <ul className="mt-6 space-y-3 text-[15px] leading-relaxed text-[var(--lp-muted-2)]">
+                                    {[
+                                        'CGST, SGST, IGST and cess split out line by line',
+                                        'TDS, reverse charge, freight, discount and round-off',
+                                        'Anything that looks wrong is flagged before it posts',
+                                    ].map((point) => (
+                                        <li key={point} className="flex gap-3">
+                                            <Icon icon="heroicons:check-circle" className="mt-0.5 shrink-0 text-base text-[var(--green)]" />
+                                            <span>{point}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                    <h2 className="text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">About Billmunshi</h2>
+                    <p className="mt-4 max-w-[46ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg">
+                        The manual entry goes away. What lands in the books is the record you already checked.
+                    </p>
+                    <div className="mt-12 grid gap-px overflow-hidden rounded-lg bg-[var(--lp-line)] sm:grid-cols-2 lg:grid-cols-3">
+                        {features.map((feature) => (
+                            <article
+                                key={feature.title}
+                                className="bg-[var(--lp-bg)] p-6 transition-colors hover:bg-[var(--lp-raised)]"
+                            >
+                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--green-wash)] text-[var(--green-hi)]">
+                                    <Icon icon="heroicons:check" className="text-sm" />
+                                </span>
+                                <h3 className="mt-4 text-base font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">{feature.title}</h3>
+                                <p className="mt-2 text-sm leading-relaxed text-[var(--lp-muted)]">{feature.description}</p>
+                            </article>
+                        ))}
+                    </div>
+
+                    <div className="mt-12">
+                        <BrowserFrame label="PURCHASE VOUCHERS" badge="One queue">
+                            <AppShot
+                                base="app-billlist"
+                                theme={theme}
+                                alt="The purchase voucher list: every uploaded bill with its status — analysed, verified and pending sync, or sync pending in Tally — and the next action on each row."
+                            />
+                        </BrowserFrame>
+                        <p className="mt-4 max-w-[62ch] text-sm leading-relaxed text-[var(--lp-muted)]">
+                            One queue per voucher type. You can see at a glance what has been read, what is
+                            waiting on a decision, and what has already reached the books.
+                        </p>
+                    </div>
+                </section>
+
+                <section id="integrations" data-reveal className="border-y border-[var(--lp-line)]">
+                    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                        <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+                            <div className="lg:col-span-7">
+                                <h2 className="text-balance text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">
+                                    Works with the books you already keep
+                                </h2>
+                                <p className="mt-4 max-w-[52ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg">
+                                    No CSV in the middle, no re-keying at month end. A voucher you approved here
+                                    lands in Tally or Zoho Books the way your accountant would have entered it.
                                 </p>
                             </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== INTEGRATIONS ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-white dark:bg-slate-950 border-y border-slate-200 dark:border-slate-800">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="text-center max-w-2xl mx-auto mb-12 md:mb-14">
-                        <span className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-900/60 rounded-full text-xs font-semibold text-blue-700 dark:text-blue-400">
-                            <Icon icon="heroicons:link" className="text-sm" />
-                            Integrations
-                        </span>
-                        <h2 className="mt-5 text-2xl md:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
-                            Connect Your Tools
-                        </h2>
-                        <p className="mt-4 text-lg text-slate-600 dark:text-slate-400">
-                            Integrate with your favorite accounting platforms in just a few clicks
-                        </p>
-                    </div>
-
-                    <div className="grid md:grid-cols-2 gap-5 md:gap-6 max-w-4xl mx-auto">
-                        {/* Zoho Books */}
-                        <div className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 md:p-8 hover:border-blue-200 dark:hover:border-blue-900 hover:shadow-lg hover:shadow-blue-500/5 transition-all duration-300">
-                            {/* flex-wrap + min-w-0 so the "Connected" pill drops to
-                                its own line on narrow phones instead of squeezing
-                                the title into a two-line wrap. */}
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mb-5">
-                                <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/40 ring-1 ring-blue-100 dark:ring-blue-900/60 flex items-center justify-center">
-                                    <Icon icon="simple-icons:zoho" className="text-2xl sm:text-3xl text-blue-600" />
+                            <div className="lg:col-span-5">
+                                <p className="text-[11px] font-semibold tracking-[0.14em] text-[var(--lp-muted)]">
+                                    EVERY VOUCHER TYPE
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    {['Purchase', 'Sales', 'Expense', 'Journal', 'Payment', 'Receipt'].map((type) => (
+                                        <span
+                                            key={type}
+                                            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--lp-line-2)] px-3 py-1 text-[13px] text-[var(--lp-muted-2)]"
+                                        >
+                                            <Icon icon="heroicons:check" className="text-[13px] text-[var(--green)]" />
+                                            {type}
+                                        </span>
+                                    ))}
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">Zoho Books</div>
-                                    <div className="text-sm font-medium text-blue-700 dark:text-blue-400">Full Integration</div>
-                                </div>
-                                <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                    Connected
-                                </span>
                             </div>
-                            <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Push vendor &amp; expense bills directly</li>
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Real-time chart of accounts sync</li>
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Tax &amp; GST mapping preserved</li>
-                            </ul>
                         </div>
 
-                        {/* Tally ERP */}
-                        <div className="group relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-7 md:p-8 hover:border-blue-200 dark:hover:border-blue-900 hover:shadow-lg hover:shadow-blue-500/5 transition-all duration-300">
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mb-5">
-                                <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950/50 ring-1 ring-blue-100 dark:ring-blue-900/60 flex items-center justify-center">
-                                    <Icon icon="heroicons:calculator" className="text-2xl sm:text-3xl text-blue-700 dark:text-blue-400" />
+                        <div className="mt-12 grid gap-5 lg:grid-cols-2">
+                            {integrations.map((integration) => (
+                                <article
+                                    key={integration.name}
+                                    className="flex flex-col rounded-xl border border-[var(--lp-line)] bg-[var(--lp-panel)] p-6 transition-colors hover:border-[var(--green)]/40 sm:p-8"
+                                >
+                                    <div className="flex items-center gap-4">
+                                        {integration.mark}
+                                        <div className="min-w-0">
+                                            <h3 className="text-lg font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
+                                                {integration.name}
+                                            </h3>
+                                            <p className="text-sm text-[var(--green-hi)]">{integration.connector}</p>
+                                        </div>
+                                    </div>
+
+                                    <ul className="mt-6 flex-1 space-y-3 text-sm leading-relaxed text-[var(--lp-muted-2)]">
+                                        {integration.points.map((point) => (
+                                            <li key={point} className="flex gap-3">
+                                                <Icon icon="heroicons:check-circle" className="mt-0.5 shrink-0 text-base text-[var(--green)]" />
+                                                <span>{point}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+
+                                    <p className="mt-7 flex items-start gap-2.5 border-t border-[var(--lp-line)] pt-5 text-[13px] leading-relaxed text-[var(--lp-muted)]">
+                                        <Icon icon={integration.footIcon} className="mt-0.5 shrink-0 text-sm text-[var(--green)]" />
+                                        <span>{integration.foot}</span>
+                                    </p>
+                                </article>
+                            ))}
+                        </div>
+
+                        <dl className="mt-5 grid gap-px overflow-hidden rounded-lg bg-[var(--lp-line)] sm:grid-cols-3">
+                            {[
+                                ['heroicons:bolt', 'Posts on approval', 'The entry leaves the moment you say it is right — not in a nightly batch.'],
+                                ['heroicons:squares-2x2', 'Your masters, not ours', 'Parties, ledgers and stock items are matched to the ones already in your books.'],
+                                ['heroicons:lock-closed', 'Encrypted both ways', 'Credentials stay in your account. Nothing is written without your approval.'],
+                            ].map(([icon, title, body]) => (
+                                <div key={title} className="bg-[var(--lp-bg)] p-5 sm:p-6">
+                                    <Icon icon={icon} className="text-lg text-[var(--green)]" />
+                                    <dt className="mt-3 text-[15px] font-semibold tracking-[-0.02em] text-[var(--lp-fg)]">{title}</dt>
+                                    <dd className="mt-1.5 text-sm leading-relaxed text-[var(--lp-muted)]">{body}</dd>
                                 </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">Tally ERP</div>
-                                    <div className="text-sm font-medium text-blue-700 dark:text-blue-400">Complete Support</div>
-                                </div>
-                                <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                    Connected
-                                </span>
-                            </div>
-                            <ul className="space-y-2.5 text-sm text-slate-600 dark:text-slate-400">
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Native XML voucher posting</li>
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Ledger, master &amp; cost-centre mapping</li>
-                                <li className="flex items-center gap-2"><Icon icon="heroicons:check-circle" className="text-slate-400 dark:text-slate-500 text-base" /> Round-off &amp; auto-reconciliation</li>
-                            </ul>
-                        </div>
+                            ))}
+                        </dl>
                     </div>
+                </section>
 
-                    {/* Trust strip */}
-                    <div className="mt-10 flex items-center justify-center gap-x-8 gap-y-3 flex-wrap text-sm text-slate-600 dark:text-slate-400">
-                        <div className="inline-flex items-center gap-2">
-                            <Icon icon="heroicons:bolt" className="text-blue-600 dark:text-blue-400 text-base" />
-                            <span className="font-medium">Real-time Sync</span>
-                        </div>
-                        <span className="hidden sm:inline w-px h-4 bg-slate-200 dark:bg-slate-700" />
-                        <div className="inline-flex items-center gap-2">
-                            <Icon icon="heroicons:cog-6-tooth" className="text-blue-600 dark:text-blue-400 text-base" />
-                            <span className="font-medium">Automated Workflows</span>
-                        </div>
-                        <span className="hidden sm:inline w-px h-4 bg-slate-200 dark:bg-slate-700" />
-                        <div className="inline-flex items-center gap-2">
-                            <Icon icon="heroicons:lock-closed" className="text-blue-600 dark:text-blue-400 text-base" />
-                            <span className="font-medium">Secure Connection</span>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== CTA ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-white dark:bg-slate-950">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="relative bg-slate-900 dark:bg-slate-900 rounded-2xl p-6 sm:p-8 md:p-16 text-center overflow-hidden border border-slate-800">
-                        <div className="relative z-10 max-w-3xl mx-auto">
-                            <span className="inline-flex items-center gap-2 px-3 py-1.5 bg-white/10 backdrop-blur-md border border-white/15 rounded-full text-xs font-semibold text-white">
-                                <Icon icon="heroicons:rocket-launch" className="text-blue-400" />
-                                Get Started Today
-                            </span>
-
-                            <h2 className="mt-6 text-2xl md:text-[2rem] font-semibold tracking-tight text-white leading-tight">
-                                Ready to upgrade the way you manage accounting.
+                <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                    {/* The closing ask was left-aligned in a half-empty row,
+                        which read as another body section rather than the end
+                        of the page. It is now a band: centred, on the accent,
+                        with nothing else competing for the eye. */}
+                    <div className="relative overflow-hidden rounded-2xl border border-[var(--green)]/30 bg-[var(--green-wash)] px-6 py-14 text-center sm:px-10 sm:py-16">
+                        <div className="relative mx-auto max-w-2xl">
+                            <h2 className="text-balance text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">
+                                Ready to post the next bill without typing it.
                             </h2>
-
-                            <p className="mt-4 text-lg text-slate-300 leading-relaxed max-w-xl mx-auto">
-                                Automate routine tasks, improve accuracy, and scale with confidence.
+                            <p className="mx-auto mt-4 max-w-[46ch] text-pretty text-base leading-relaxed text-[var(--lp-muted-2)] sm:text-lg">
+                                Set up the firm, invite the client, and send entries to Tally or Zoho Books.
                             </p>
-
-                            <div className="mt-8 sm:mt-9 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
-                                <Link
-                                    to="/auth/register"
-                                    className="group inline-flex items-center justify-center gap-2 px-7 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-base shadow-xl shadow-blue-600/25 hover:shadow-2xl hover:shadow-blue-600/25 transition-all duration-200 ring-1 ring-blue-700/20"
-                                >
-                                    <span>Start for Free</span>
-                                    <Icon icon="heroicons:arrow-right" className="text-lg group-hover:translate-x-0.5 transition-transform" />
+                            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                                <Link to="/auth/register" className={`${primaryBtn} w-full sm:w-auto`}>
+                                    Start for Free
                                 </Link>
-                                <Link
-                                    to="/book-demo"
-                                    className="inline-flex items-center justify-center gap-2 px-7 py-4 bg-white/10 hover:bg-white/15 backdrop-blur-md border border-white/20 hover:border-white/30 text-white rounded-lg font-semibold text-base transition-all duration-200"
-                                >
+                                <Link to="/book-demo" className={`${secondaryBtn} w-full sm:w-auto`}>
                                     Book Your Demo
                                 </Link>
                             </div>
+                            <p className="mt-5 text-sm text-[var(--lp-muted)]">No credit card required. Cancel anytime.</p>
+                        </div>
+                    </div>
+                </section>
 
-                            <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-x-6 gap-y-2 text-sm text-slate-400">
-                                <div className="inline-flex items-center gap-2">
-                                    <Icon icon="heroicons:check-badge" className="text-slate-500 text-base" />
-                                    No credit card required
-                                </div>
-                                <div className="inline-flex items-center gap-2">
-                                    <Icon icon="heroicons:check-badge" className="text-slate-500 text-base" />
-                                    Cancel anytime
-                                </div>
+                <section id="faq" data-reveal className="border-t border-[var(--lp-line)]">
+                    <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-12 lg:gap-16">
+                        <div className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+                            <h2 className="text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">FAQs</h2>
+                            <p className="mt-4 max-w-[32ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)]">
+                                Short answers to the questions firms ask before they switch.
+                            </p>
+                        </div>
+                        <div className="lg:col-span-8">
+                            <div className="divide-y divide-[var(--lp-line)] border-y border-[var(--lp-line)]">
+                                {faqs.map((faq, index) => {
+                                    const open = openFaq === index;
+                                    return (
+                                        <div key={faq.q}>
+                                            <button
+                                                type="button"
+                                                aria-expanded={open}
+                                                onClick={() => setOpenFaq(open ? null : index)}
+                                                className={`flex w-full items-start justify-between gap-6 py-5 text-left ${focusRing}`}
+                                            >
+                                                <span className="text-[15px] font-medium text-[var(--lp-fg)]">{faq.q}</span>
+                                                <Icon
+                                                    icon={open ? 'heroicons:minus' : 'heroicons:plus'}
+                                                    className="mt-0.5 shrink-0 text-base text-[var(--lp-muted)]"
+                                                />
+                                            </button>
+                                            <div className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+                                                <div className="overflow-hidden" aria-hidden={!open}>
+                                                    <p className="max-w-[65ch] pb-5 text-[15px] leading-relaxed text-[var(--lp-muted)]">
+                                                        {faq.link ? (
+                                                            <>
+                                                                {faq.a.split(faq.link.label)[0]}
+                                                                <Link
+                                                                    to={faq.link.href}
+                                                                    className="text-[var(--lp-fg)] underline decoration-white/30 underline-offset-4 hover:decoration-white"
+                                                                >
+                                                                    {faq.link.label}
+                                                                </Link>
+                                                                {faq.a.split(faq.link.label)[1]}
+                                                            </>
+                                                        ) : (
+                                                            faq.a
+                                                        )}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
+            </div>
 
-            {/* ===================== FAQs ===================== */}
-            <section data-reveal className="py-12 sm:py-16 md:py-20 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800">
-                <div className="container mx-auto px-4 sm:px-6">
-                    <div className="text-center max-w-2xl mx-auto mb-10 md:mb-12">
-                        <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-full shadow-xs mb-5">
-                            <Icon icon="heroicons:question-mark-circle" className="text-blue-600 dark:text-blue-400 text-sm" />
-                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Got Questions?</span>
-                        </div>
-                        <span aria-hidden="true" className="block w-10 h-0.5 mb-5 mx-auto rounded-full bg-blue-600 dark:bg-blue-500" />
-                        <h2 className="text-2xl md:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white">
-                            FAQs
-                        </h2>
-                        <p className="mt-3.5 text-[15px] md:text-base text-slate-600 dark:text-slate-400">
-                            Find answers to common questions about Bill Munshi
-                        </p>
-                    </div>
-
-                    <div className="max-w-3xl mx-auto space-y-3">
-                        {faqs.map((f, i) => {
-                            const open = openFaq === i;
-                            return (
-                                <div
-                                    key={i}
-                                    className={`bg-white dark:bg-slate-900 rounded-xl border transition-all duration-200 ${open ? 'border-blue-200 dark:border-blue-900 shadow-md shadow-blue-500/5' : 'border-slate-200 dark:border-slate-800 shadow-xs'}`}
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={() => setOpenFaq(open ? null : i)}
-                                        aria-expanded={open}
-                                        className="w-full flex items-center justify-between gap-4 p-5 md:p-6 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-xl transition-colors cursor-pointer"
-                                    >
-                                        <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white pr-2">{f.q}</h3>
-                                        <span className={`shrink-0 w-8 h-8 rounded-lg ring-1 flex items-center justify-center transition-all duration-200 ${open ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 ring-blue-200 dark:ring-blue-900' : 'ring-slate-200 dark:ring-slate-700 text-slate-500 dark:text-slate-400'}`}>
-                                            <Icon icon={open ? 'heroicons:minus' : 'heroicons:plus'} className="text-base" />
-                                        </span>
-                                    </button>
-                                    <div
-                                        className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-                                    >
-                                        <div className="overflow-hidden">
-                                            <div className="px-5 md:px-6 pb-5 md:pb-6 -mt-1">
-                                                <p className="text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">{f.a}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            </section>
-
-            {/* ===================== FOOTER ===================== */}
-            <footer className="bg-slate-950 text-slate-400">
-                <div className="container mx-auto px-4 sm:px-6 py-14">
-                    <div className="grid grid-cols-2 md:grid-cols-12 gap-8 sm:gap-10 pb-10 border-b border-slate-800">
+            <footer className="border-t border-[var(--lp-line)] bg-[var(--lp-bg)]">
+                <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+                    <div className="grid grid-cols-2 gap-10 border-b border-[var(--lp-line)] pb-10 md:grid-cols-12">
                         <div className="col-span-2 md:col-span-5">
-                            <Link to="/" className="inline-flex items-center gap-2.5 group">
-                                <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/30">
-                                    <Icon icon="heroicons:document-text" className="text-lg text-white" />
-                                </div>
-                                <span className="text-xl font-bold text-white tracking-tight">Bill Munshi</span>
+                            <Link to="/" className={`inline-flex items-center gap-2.5 rounded-full ${focusRing}`}>
+                                <BrandMark className="h-9 w-9" />
+                                <BrandWordmark className="text-[15px] tracking-[-0.03em] text-[var(--lp-fg)]" />
                             </Link>
-                            <p className="mt-4 text-sm leading-relaxed max-w-sm text-slate-400">
-                                Automate your manual accounting process with greater accuracy &amp; efficiency.
+                            <p className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--lp-muted)]">
+                                Bill capture and accounting entries, with the accuracy your books need.
                             </p>
-                            <a href="mailto:support@billmunshi.com" className="mt-5 inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white transition-colors">
+                            <a href="mailto:support@billmunshi.com" className={`mt-5 inline-flex items-center gap-2 text-sm text-[var(--lp-muted-2)] transition hover:text-[var(--lp-fg)] ${focusRing}`}>
                                 <Icon icon="heroicons:envelope" className="text-base" />
                                 support@billmunshi.com
                             </a>
                         </div>
-
                         <div className="md:col-span-3">
-                            <h6 className="text-xs font-bold uppercase tracking-[0.14em] text-white mb-4">Product</h6>
-                            <ul className="space-y-2.5 text-sm">
-                                <li><Link to="/book-demo" className="hover:text-white transition-colors">Book Your Demo</Link></li>
-                                <li><Link to="/auth/register" className="hover:text-white transition-colors">Start for Free</Link></li>
-                                <li><Link to="/auth/login" className="hover:text-white transition-colors">Sign In</Link></li>
+                            <h2 className="text-sm font-medium text-[var(--lp-fg)]">Product</h2>
+                            <ul className="mt-4 space-y-2.5 text-sm text-[var(--lp-muted)]">
+                                <li><Link to="/book-demo" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Book Your Demo</Link></li>
+                                <li><Link to="/auth/register" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Start for Free</Link></li>
+                                <li><Link to="/auth/login" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Sign In</Link></li>
                             </ul>
                         </div>
-
                         <div className="md:col-span-2">
-                            <h6 className="text-xs font-bold uppercase tracking-[0.14em] text-white mb-4">Company</h6>
-                            <ul className="space-y-2.5 text-sm">
-                                <li><Link to="/" className="hover:text-white transition-colors">About</Link></li>
+                            <h2 className="text-sm font-medium text-[var(--lp-fg)]">Company</h2>
+                            <ul className="mt-4 space-y-2.5 text-sm text-[var(--lp-muted)]">
+                                <li><Link to="/" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>About</Link></li>
                             </ul>
                         </div>
-
                         <div className="md:col-span-2">
-                            <h6 className="text-xs font-bold uppercase tracking-[0.14em] text-white mb-4">Legal</h6>
-                            <ul className="space-y-2.5 text-sm">
-                                <li><Link to="/terms" className="hover:text-white transition-colors">Terms of Service</Link></li>
-                                <li><Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
-                                <li><Link to="/cookie-policy" className="hover:text-white transition-colors">Cookie Policy</Link></li>
-                                <li>
-                                    <CookieSettingsLink className="hover:text-white transition-colors cursor-pointer" />
-                                </li>
+                            <h2 className="text-sm font-medium text-[var(--lp-fg)]">Legal</h2>
+                            <ul className="mt-4 space-y-2.5 text-sm text-[var(--lp-muted)]">
+                                <li><Link to="/terms" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Terms of Service</Link></li>
+                                <li><Link to="/privacy-policy" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Privacy Policy</Link></li>
+                                <li><Link to="/cookie-policy" className={`transition hover:text-[var(--lp-fg)] ${focusRing}`}>Cookie Policy</Link></li>
+                                <li><CookieSettingsLink className={`transition hover:text-[var(--lp-fg)] ${focusRing}`} /></li>
                             </ul>
                         </div>
                     </div>
-
-                    <div className="pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-                        <p>© {new Date().getFullYear()} Bill Munshi. All rights reserved.</p>
-                        <div className="flex items-center gap-2">
-                            <span className="relative inline-flex h-1.5 w-1.5">
-                                <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-60 animate-ping"></span>
-                                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-blue-500"></span>
-                            </span>
-                            All systems operational
-                        </div>
+                    <div className="flex flex-col gap-2 pt-6 text-xs text-[var(--lp-muted)] sm:flex-row sm:items-center sm:justify-between">
+                        <p>© {new Date().getFullYear()} Billmunshi. All rights reserved.</p>
+                        <p>Hosted in India.</p>
                     </div>
                 </div>
             </footer>
 
-            {/* Correction 51: support chat for website visitors. */}
             <SupportChatLauncher />
         </div>
     );

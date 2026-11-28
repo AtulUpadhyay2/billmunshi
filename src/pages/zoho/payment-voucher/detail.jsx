@@ -1171,7 +1171,7 @@ const ZohoPaymentVoucherDetail = () => {
                         paymentForm.selectedParty?.companyName ||
                         analysedData?.from?.name ||
                         "Vendor"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/payment-voucher/${billId}\n\n`
                     }

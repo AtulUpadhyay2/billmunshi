@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import ErrorImage from "@/assets/images/all-img/404-2.svg";
 function Error() {
   useEffect(() => {
-    document.title = "Bill Munshi | Page Not Found";
+    document.title = "Billmunshi | Page Not Found";
   }, []);
   return (
     <div className="min-h-screen flex flex-col justify-center items-center text-center py-20 dark:bg-slate-900">

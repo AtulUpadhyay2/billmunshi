@@ -7,32 +7,32 @@ const usePageTitle = () => {
   useEffect(() => {
     const updateTitle = () => {
       const path = location.pathname;
-      let pageTitle = "Bill Munshi";
+      let pageTitle = "Billmunshi";
 
       // Handle dynamic routes with parameters first (checking for detail pages)
       if (path.includes("/zoho/vendor-bill/") && path.split("/").length === 4) {
-        pageTitle = `Bill Munshi | Zoho Vendor Bill`;
+        pageTitle = `Billmunshi | Zoho Vendor Bill`;
         document.title = pageTitle;
         return;
       } else if (
         path.includes("/zoho/expense-bill/") &&
         path.split("/").length === 4
       ) {
-        pageTitle = `Bill Munshi | Zoho Expense Bill`;
+        pageTitle = `Billmunshi | Zoho Expense Bill`;
         document.title = pageTitle;
         return;
       } else if (
         path.includes("/zoho/journal-entry/") &&
         path.split("/").length === 4
       ) {
-        pageTitle = `Bill Munshi | Zoho Journal Entry`;
+        pageTitle = `Billmunshi | Zoho Journal Entry`;
         document.title = pageTitle;
         return;
       } else if (
         path.includes("/tally/vendor-bill/") &&
         path.split("/").length === 4
       ) {
-        pageTitle = `Bill Munshi | Tally Purchase Voucher`;
+        pageTitle = `Billmunshi | Tally Purchase Voucher`;
         document.title = pageTitle;
         return;
       } else if (
@@ -40,14 +40,14 @@ const usePageTitle = () => {
           path.includes("/tally/expense-bill/")) &&
         path.split("/").length === 4
       ) {
-        pageTitle = `Bill Munshi | Tally Journal Entry`;
+        pageTitle = `Billmunshi | Tally Journal Entry`;
         document.title = pageTitle;
         return;
       } else if (
         path.includes("/tally/payment-voucher/") &&
         path.split("/").length === 4
       ) {
-        pageTitle = `Bill Munshi | Tally Payment Voucher`;
+        pageTitle = `Billmunshi | Tally Payment Voucher`;
         document.title = pageTitle;
         return;
       }
@@ -92,7 +92,7 @@ const usePageTitle = () => {
 
       // Check for exact matches first
       if (routeTitles[path]) {
-        pageTitle = `Bill Munshi | ${routeTitles[path]}`;
+        pageTitle = `Billmunshi | ${routeTitles[path]}`;
       } else {
         // Default fallback for unknown routes
         const segments = path.split("/").filter(Boolean);
@@ -102,7 +102,7 @@ const usePageTitle = () => {
             .split("-")
             .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
             .join(" ");
-          pageTitle = `Bill Munshi | ${formattedSegment}`;
+          pageTitle = `Billmunshi | ${formattedSegment}`;
         }
       }
 

@@ -8,7 +8,7 @@ const Logo = () => {
 
   return (
     <div>
-      <Link to="/dashboard" aria-label="Bill Munshi home">
+      <Link to="/dashboard" aria-label="Billmunshi home">
         <BrandLogo variant={width >= breakpoints.xl ? "full" : "mark"} />
       </Link>
     </div>

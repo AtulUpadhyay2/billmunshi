@@ -3374,7 +3374,7 @@ const TallySalesBillDetail = () => {
     try {
       setIsSyncing(true);
 
-      // Backend accepts the sync into BillMunshi's queue and returns
+      // Backend accepts the sync into Billmunshi's queue and returns
       // 200 with `tally_sync_status` = "pending_tally" or "confirmed".
       // Tally TCP eventually pulls the bill + any pending masters and
       // posts a callback that flips `tally_synced` on the bill. The
@@ -5424,7 +5424,7 @@ const TallySalesBillDetail = () => {
                         analysedData?.to?.name ||
                         tallyAnalysedData?.customer_name ||
                         "Customer"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/tally/sales-bill/${billId}\n\n`
                     }

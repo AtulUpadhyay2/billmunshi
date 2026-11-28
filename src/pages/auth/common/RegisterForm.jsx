@@ -51,7 +51,7 @@ const schema = yup
   .required();
 
 const inputBase =
-  `${CONTROL_SEARCH_VALIDATED} border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-500 focus:ring-blue-500/20`;
+  `${CONTROL_SEARCH_VALIDATED} border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 focus:border-[var(--brand)] focus:ring-[var(--brand)]/20`;
 
 const inputError =
   `${CONTROL_SEARCH_VALIDATED} border-rose-400 dark:border-rose-500 focus:border-rose-500 focus:ring-rose-500/20`;
@@ -445,7 +445,7 @@ const RegForm = () => {
             setChecked((prev) => !prev);
             setTermsError("");
           }}
-          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 focus:ring-offset-0 cursor-pointer"
+          className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-[var(--brand)] focus:ring-[var(--brand)] focus:ring-offset-0 cursor-pointer"
         />
         <span className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
           I accept the{" "}
@@ -455,7 +455,7 @@ const RegForm = () => {
               e.preventDefault();
               setShowTermsModal(true);
             }}
-            className="text-blue-700 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+            className="text-[var(--brand-hi)] hover:underline font-semibold cursor-pointer"
           >
             Terms and Conditions
           </button>{" "}
@@ -466,7 +466,7 @@ const RegForm = () => {
               e.preventDefault();
               setShowPrivacyModal(true);
             }}
-            className="text-blue-700 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+            className="text-[var(--brand-hi)] hover:underline font-semibold cursor-pointer"
           >
             Privacy Policy
           </button>
@@ -570,7 +570,7 @@ const LegalContent = ({ kind }) => {
   const isTerms = kind === "terms";
   const sections = isTerms
     ? [
-        { t: "1. Introduction", c: "Welcome to Bill Munshi. By accessing our website and using our services, you agree to be bound by these Terms and Conditions. Please read them carefully." },
+        { t: "1. Introduction", c: "Welcome to Billmunshi. By accessing our website and using our services, you agree to be bound by these Terms and Conditions. Please read them carefully." },
         { t: "2. Use of Service", c: "You agree to use our service only for lawful purposes and in a way that does not infringe the rights of, restrict or inhibit anyone else's use and enjoyment of the website." },
         { t: "3. Account Registration", c: "To access certain features of the service, you may be required to register for an account. You agree to provide accurate, current, and complete information during the registration process." },
         { t: "4. Intellectual Property", c: "The content, organization, graphics, design, compilation, and other matters related to the Site are protected under applicable copyrights, trademarks, and other proprietary rights." },

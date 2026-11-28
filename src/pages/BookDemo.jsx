@@ -8,6 +8,7 @@ import Seo from '@/components/Seo';
 import ReCaptcha from '@/components/ReCaptcha';
 import { isRecaptchaConfigured } from '@/config/recaptcha';
 import { PAGE_SEO } from '@/config/seo';
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 
 const BookDemo = () => {
     const navigate = useNavigate();
@@ -154,12 +155,8 @@ const BookDemo = () => {
                 {/* Top brand */}
                 <div className="flex items-center justify-between">
                     <Link to="/" className="flex items-center gap-2.5 group">
-                        <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-                            <Icon icon="heroicons:document-text" className="text-lg text-white" />
-                        </div>
-                        <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                            Bill Munshi
-                        </span>
+                        <BrandMark className="h-9 w-9" />
+                        <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
                     </Link>
                     <Link
                         to="/"
@@ -182,7 +179,7 @@ const BookDemo = () => {
                             Book a live demo
                         </h1>
                         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 mb-5">
-                            See Bill Munshi in action. Our team will walk you through every feature and answer your questions.
+                            See Billmunshi in action. Our team will walk you through every feature and answer your questions.
                         </p>
 
                         <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -352,7 +349,7 @@ const BookDemo = () => {
 
                 {/* Footer */}
                 <div className="text-center text-[11px] text-slate-500 dark:text-slate-500">
-                    © {new Date().getFullYear()} BillMunshi · All rights reserved
+                    © {new Date().getFullYear()} Billmunshi · All rights reserved
                 </div>
             </div>
 
@@ -389,7 +386,7 @@ const BookDemo = () => {
                             { icon: 'heroicons:user-group', t: 'Personalized walkthrough', d: '30-minute live demo with a product expert.' },
                             { icon: 'heroicons:chat-bubble-left-right', t: 'Live Q&A', d: 'Get every question answered in real time.' },
                             { icon: 'heroicons:cog-6-tooth', t: 'Custom setup advice', d: 'Recommendations tailored to your business.' },
-                            { icon: 'heroicons:gift', t: 'Free trial after demo', d: 'Try BillMunshi end-to-end with no commitment.' },
+                            { icon: 'heroicons:gift', t: 'Free trial after demo', d: 'Try Billmunshi end-to-end with no commitment.' },
                         ].map((b, i) => (
                             <li key={i} className="flex gap-3.5 items-start">
                                 <span className="shrink-0 w-9 h-9 rounded-lg bg-white/10 backdrop-blur-md border border-white/10 flex items-center justify-center">

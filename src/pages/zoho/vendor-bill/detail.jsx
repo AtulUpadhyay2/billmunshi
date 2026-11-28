@@ -2447,7 +2447,7 @@ const ZohoVendorBillDetail = () => {
                         analysedData?.from?.name ||
                         zohoData?.vendor_name ||
                         "Vendor"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/vendor-bill/${billId}\n\n`
                     }

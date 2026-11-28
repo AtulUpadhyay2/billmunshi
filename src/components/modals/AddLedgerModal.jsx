@@ -168,7 +168,7 @@ const AddLedgerModal = ({
             className="mt-px shrink-0 text-sm text-slate-400 dark:text-slate-500"
           />
           <span>
-            The ledger is created in Bill Munshi immediately and queued for
+            The ledger is created in Billmunshi immediately and queued for
             Tally sync. You can select it in bill forms right away — Tally will
             import it before the next bill sync fires.
           </span>

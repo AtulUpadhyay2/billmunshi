@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { Icon } from "@iconify/react";
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 import { setUser, setSelectedOrganization } from "@/store/api/auth/authSlice";
 import { useLazyGetOrganizationsQuery } from "@/store/api/auth/authApiSlice";
 import Modal from "@/components/ui/Modal";
@@ -244,15 +245,8 @@ const SelectOrganization = () => {
       <nav className="sticky top-0 z-40 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="container mx-auto px-6 py-3.5 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon
-                icon="heroicons:document-text"
-                className="text-lg text-white"
-              />
-            </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandMark className="h-9 w-9" />
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
           <button
             type="button"

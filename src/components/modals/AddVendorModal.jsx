@@ -282,7 +282,7 @@ const AddVendorModal = ({
             className="mt-px shrink-0 text-sm text-slate-400 dark:text-slate-500"
           />
           <span>
-            The {partyConfig.noun.toLowerCase()} is created in Bill Munshi immediately and
+            The {partyConfig.noun.toLowerCase()} is created in Billmunshi immediately and
             queued for Tally sync. Tally's TCP will import it in the next poll
             cycle, usually within ~30 seconds.
           </span>

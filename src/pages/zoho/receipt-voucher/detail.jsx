@@ -1171,7 +1171,7 @@ const ZohoReceiptVoucherDetail = () => {
                         receiptForm.selectedParty?.companyName ||
                         analysedData?.to?.name ||
                         "Customer"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/zoho/receipt-voucher/${billId}\n\n`
                     }

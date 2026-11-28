@@ -5,6 +5,7 @@ import Seo from '@/components/Seo';
 import { PAGE_SEO } from '@/config/seo';
 import { COOKIE_CATEGORIES, CONSENT_MAX_AGE_DAYS } from '@/config/cookies';
 import { useCookieConsent } from '@/components/cookies';
+import BrandMark, { BrandWordmark } from "@/components/BrandMark";
 
 /**
  * Public cookie disclosure.
@@ -31,7 +32,7 @@ const outro = [
   {
     id: 'browser',
     t: '4. Controlling cookies in your browser',
-    c: 'Every major browser lets you block or delete cookies from its settings. That control sits above ours — but blocking everything will sign you out and may stop parts of Bill Munshi working, because some cookies are what keep your session alive.',
+    c: 'Every major browser lets you block or delete cookies from its settings. That control sits above ours — but blocking everything will sign you out and may stop parts of Billmunshi working, because some cookies are what keep your session alive.',
   },
   {
     id: 'third-party',
@@ -76,12 +77,8 @@ const CookiePolicy = () => {
       <nav className="sticky top-0 z-40 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="container mx-auto px-6 py-3.5 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 bg-linear-to-br from-blue-600 to-blue-700 rounded-lg flex items-center justify-center shadow-sm ring-1 ring-blue-700/20 group-hover:shadow-md transition-all">
-              <Icon icon="heroicons:document-text" className="text-lg text-white" />
-            </div>
-            <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Bill Munshi
-            </span>
+            <BrandMark className="h-9 w-9" />
+            <BrandWordmark className="text-xl text-slate-900 dark:text-white tracking-tight" />
           </Link>
           <Link
             to="/"
@@ -267,7 +264,7 @@ const CookiePolicy = () => {
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
         <div className="container mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-slate-500 dark:text-slate-500">
-            © {new Date().getFullYear()} Bill Munshi · All rights reserved
+            © {new Date().getFullYear()} Billmunshi · All rights reserved
           </p>
           <div className="flex items-center gap-4 text-xs">
             <Link to="/privacy-policy" className="text-slate-500 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">

@@ -4541,7 +4541,7 @@ const TallyReceiptVoucherDetail = () => {
                         analysedData?.to?.name ||
                         tallyAnalysedData?.customer_name ||
                         "Customer"
-                      } entered via BillMunshi ${
+                      } entered via Billmunshi ${
                         window.location.origin
                       }/tally/receipt-voucher/${billId}\n\n`
                     }
