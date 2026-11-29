@@ -18,6 +18,7 @@ import { apiFetch } from "@/utils/apiClient";
 export const billingKeys = {
   plans: ["billing", "plans"],
   current: (orgId) => ["billing", "current", orgId],
+  payments: (orgId) => ["billing", "payments", orgId],
 };
 
 export const usePlans = (options = {}) =>
@@ -33,6 +34,15 @@ export const useCurrentSubscription = (organizationId, options = {}) =>
     queryKey: billingKeys.current(organizationId),
     queryFn: () =>
       apiFetch(`subscriptions/current/?org_id=${organizationId}`, { method: "GET" }),
+    enabled: Boolean(organizationId),
+    ...options,
+  });
+
+export const usePaymentHistory = (organizationId, options = {}) =>
+  useQuery({
+    queryKey: ["billing", "payments", organizationId],
+    queryFn: () =>
+      apiFetch(`subscriptions/payments/?org_id=${organizationId}`, { method: "GET" }),
     enabled: Boolean(organizationId),
     ...options,
   });

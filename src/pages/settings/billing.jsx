@@ -4,8 +4,10 @@ import { useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { globalToast } from "@/utils/toast";
 import Modal from "@/components/ui/Modal";
+import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import {
   useCurrentSubscription,
+  usePaymentHistory,
   usePlans,
   useSavePhoneNumber,
   useStartCheckout,
@@ -21,6 +23,11 @@ import {
 } from "@/constants/ui";
 
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+
+const fmtDate = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "—";
 
 const STATUS_TONE = {
   ACTIVE: "text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 ring-emerald-100 dark:ring-emerald-900/60",
@@ -57,6 +64,7 @@ const Billing = () => {
 
   const { data: sub, isLoading, refetch } = useCurrentSubscription(orgId);
   const { data: plans } = usePlans();
+  const { data: payments } = usePaymentHistory(orgId);
   const checkout = useStartCheckout();
   const savePhone = useSavePhoneNumber();
 
@@ -64,6 +72,7 @@ const Billing = () => {
   const [phone, setPhone] = useState("");
   const [pendingPlan, setPendingPlan] = useState(null);
   const [busyPlan, setBusyPlan] = useState(null);
+  const [confirmDowngrade, setConfirmDowngrade] = useState(null);
 
   const returnedOrder = params.get("order_id");
 
@@ -102,6 +111,7 @@ const Billing = () => {
   }, [returnedOrder]);
 
   const currentCode = sub?.plan?.code;
+  const currentPrice = sub?.status === "ACTIVE" ? Number(sub?.plan?.price ?? 0) : null;
   const purchasable = useMemo(
     () => (plans || []).filter((p) => Number(p.price) > 0),
     [plans],
@@ -227,27 +237,54 @@ const Billing = () => {
       {purchasable.length > 0 && (
         <div className="grid gap-3 md:grid-cols-2">
           {purchasable.map((plan) => {
+            const price = Number(plan.price);
             const isCurrent = plan.code === currentCode && sub?.status === "ACTIVE";
+            /* Which way the move goes, by price. A cheaper plan is not an
+               "upgrade" and calling it one is how somebody ends up paying
+               to get less without noticing. */
+            const cheaper = currentPrice != null && price < currentPrice;
+            const action = isCurrent ? "current" : cheaper ? "downgrade" : "upgrade";
             return (
               <div
                 key={plan.code}
-                className={`rounded-xl border bg-white dark:bg-slate-900 p-4 ${
+                className={`relative flex flex-col rounded-xl border bg-white dark:bg-slate-900 p-4 transition-colors ${
                   isCurrent
-                    ? "border-emerald-300 dark:border-emerald-800"
-                    : "border-slate-200 dark:border-slate-800"
+                    ? "border-emerald-300 dark:border-emerald-800 ring-1 ring-emerald-200 dark:ring-emerald-900/60"
+                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
                 }`}
               >
+                {isCurrent && (
+                  <span className="absolute -top-2 left-4 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-white">
+                    <Icon icon="heroicons:check" className="text-[10px]" />
+                    Your plan
+                  </span>
+                )}
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">{plan.name}</h3>
                   <p className="font-mono text-base font-semibold tabular-nums text-slate-900 dark:text-white">
-                    ₹{inr.format(Number(plan.price))}
+                    ₹{inr.format(price)}
                     <span className="text-[11px] font-normal text-slate-400"> /month</span>
                   </p>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {plan.description}
                 </p>
-                <ul className="mt-3 space-y-1.5">
+
+                <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
+                  {[
+                    [inr.format(plan.monthly_bill_quota || 0), "bills / month"],
+                    [plan.max_users, "users"],
+                  ].map(([value, label]) => (
+                    <div key={label} className="bg-white dark:bg-slate-900 px-2.5 py-1.5">
+                      <p className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                        {value}
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{label}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <ul className="mt-3 flex-1 space-y-1.5">
                   {featureList(plan.features).map((f) => (
                     <li key={f} className="flex gap-2 text-[11px] text-slate-600 dark:text-slate-300">
                       <Icon icon="heroicons:check" className="mt-0.5 shrink-0 text-xs text-emerald-600" />
@@ -255,11 +292,16 @@ const Billing = () => {
                     </li>
                   ))}
                 </ul>
+
                 <button
                   type="button"
                   disabled={isCurrent || busyPlan === plan.code}
-                  onClick={() => beginCheckout(plan.code)}
-                  className={`${isCurrent ? BTN_SECONDARY : BTN_PRIMARY} mt-4 w-full justify-center`}
+                  onClick={() =>
+                    action === "downgrade"
+                      ? setConfirmDowngrade(plan)
+                      : beginCheckout(plan.code)
+                  }
+                  className={`${action === "upgrade" ? BTN_PRIMARY : BTN_SECONDARY} mt-4 w-full justify-center`}
                 >
                   {isCurrent ? (
                     "Current plan"
@@ -268,9 +310,14 @@ const Billing = () => {
                       <Icon icon="heroicons:arrow-path" className="text-sm animate-spin" />
                       Opening checkout…
                     </>
+                  ) : action === "downgrade" ? (
+                    <>
+                      <Icon icon="heroicons:arrow-down-circle" className="text-sm" />
+                      Downgrade
+                    </>
                   ) : (
                     <>
-                      <Icon icon="heroicons:credit-card" className="text-sm" />
+                      <Icon icon="heroicons:arrow-up-circle" className="text-sm" />
                       Upgrade
                     </>
                   )}
@@ -281,9 +328,71 @@ const Billing = () => {
         </div>
       )}
 
-      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        Payments are handled by Cashfree. Prices exclude GST.
-      </p>
+      {/* Receipts. The page was a plan picker with no record of what had
+          been paid; "did that payment go through?" is the first thing
+          anyone asks a billing screen. */}
+      {payments?.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 px-4 py-2.5">
+            <Icon icon="heroicons:receipt-percent" className="text-sm text-slate-400" />
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-400">
+              Payment history
+            </h2>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {payments.map((p) => (
+              <div key={p.order_id} className="flex items-center gap-3 px-4 py-2">
+                <Icon
+                  icon={p.status === "SUCCESS" ? "heroicons:check-circle" : "heroicons:x-circle"}
+                  className={`shrink-0 text-base ${
+                    p.status === "SUCCESS"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-400 dark:text-slate-600"
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white">{p.plan}</p>
+                  <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {p.order_id}
+                  </p>
+                </div>
+                <p className="shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                  {fmtDate(p.paid_at || p.created_at)}
+                </p>
+                <p className="shrink-0 w-20 text-right font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-white">
+                  ₹{inr.format(Number(p.amount))}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* A downgrade is not a smaller upgrade. Switching plan restarts
+          the period from today, so paying for the cheaper plan while a
+          dearer one still has days on it buys less AND throws the
+          remaining days away. That has to be said before the money
+          moves, not discovered afterwards. */}
+      <ConfirmDialog
+        open={Boolean(confirmDowngrade)}
+        onClose={() => setConfirmDowngrade(null)}
+        onConfirm={() => {
+          const plan = confirmDowngrade;
+          setConfirmDowngrade(null);
+          if (plan) beginCheckout(plan.code);
+        }}
+        title={`Move to ${confirmDowngrade?.name || ""}?`}
+        confirmText="Downgrade anyway"
+        cancelText="Keep my plan"
+        variant="warning"
+        message={
+          `You have ${sub?.days_remaining ?? 0} day(s) left on ${sub?.plan?.name || "your plan"}. ` +
+          `Paying for ${confirmDowngrade?.name || "the cheaper plan"} starts a fresh month from today, ` +
+          `so those days are lost and the monthly bill limit drops to ` +
+          `${inr.format(confirmDowngrade?.monthly_bill_quota || 0)}. ` +
+          `To keep what you have paid for, wait until the current period ends and pick this plan then.`
+        }
+      />
 
       <Modal
         activeModal={phoneOpen}
