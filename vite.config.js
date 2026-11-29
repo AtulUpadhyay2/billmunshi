@@ -35,7 +35,14 @@ import path from "path";
  */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.google.com https://www.gstatic.com",
+  // Cashfree's SDK is a loader: the npm package injects a <script> from
+  // sdk.cashfree.com at runtime, so the package being bundled is not
+  // enough — the host has to be allowed or `load()` rejects with
+  // "Failed to load Cashfree.js". A wildcard across their domain
+  // rather than a list: the SDK, the API and the hosted checkout each
+  // live on a different subdomain, and sandbox and production differ
+  // again.
+  "script-src 'self' https://www.google.com https://www.gstatic.com https://*.cashfree.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com https://billmunshi.com https://api.billmunshi.com",
@@ -50,11 +57,16 @@ const CSP = [
   // simplesvg.com and unisvg.com are Iconify's own fallback hosts, and
   // the library tries all three.
   "connect-src 'self' https://billmunshi.com https://api.billmunshi.com "
-    + "https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com",
-  "frame-src 'self' blob: https://www.google.com https://billmunshi.com https://api.billmunshi.com",
+    + "https://api.iconify.design https://api.simplesvg.com https://api.unisvg.com "
+    + "https://*.cashfree.com",
+  "frame-src 'self' blob: https://www.google.com https://billmunshi.com https://api.billmunshi.com https://*.cashfree.com",
   "object-src 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  // Redirect checkout leaves this origin for Cashfree's hosted page,
+  // and the SDK gets there by submitting a form. form-action governs
+  // that, so 'self' alone blocks the hand-off after the script has
+  // already loaded.
+  "form-action 'self' https://*.cashfree.com",
   "frame-ancestors 'none'",
   "upgrade-insecure-requests",
 ].join("; ");
