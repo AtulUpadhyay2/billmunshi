@@ -13,6 +13,7 @@
     "icons": "node scripts/build-icon-bundle.mjs"
   },
   "dependencies": {
+    "@cashfreepayments/cashfree-js": "^1.0.7",
     "@headlessui/react": "^2.2.9",
     "@hookform/resolvers": "^5.2.2",
     "@iconify/react": "^6.0.2",

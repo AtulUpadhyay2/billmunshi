@@ -239,6 +239,12 @@ export const menuItems = [
     link: "/members",
   },
   {
+    title: "Plan & billing",
+    isHide: true,
+    icon: "heroicons-outline:credit-card",
+    link: "/settings/billing",
+  },
+  {
     title: "Clients",
     isHide: true,
     icon: "heroicons-outline:user-group",

@@ -931,9 +931,7 @@ const BillsList = ({
                   anchor="bottom end"
                   className="mt-1 w-52 z-50 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg dark:shadow-black/40 focus:outline-none py-1"
                 >
-                  {resolvedMoveTargets.map((key) => {
-                    const cost = moveCost(key);
-                    return (
+                  {resolvedMoveTargets.map((key) => (
                       <MenuItem key={key}>
                         {({ focus }) => (
                           <button
@@ -945,24 +943,16 @@ const BillsList = ({
                               icon={MOVE_ICONS[key] || "heroicons:arrow-right-circle"}
                               className="text-sm text-blue-600 mt-0.5 shrink-0"
                             />
-                            <span className="min-w-0">
-                              Move to {labelFor(key)}
-                              {/* Said on the option itself, not only in
-                                  the modal: the cost belongs with the
-                                  choice. */}
-                              {(cost.dropsLines || cost.dropsParty) && (
-                                <span className="block text-[10px] font-normal text-amber-700 dark:text-amber-500">
-                                  {cost.dropsLines
-                                    ? "line items will not carry over"
-                                    : "party mapping will not carry over"}
-                                </span>
-                              )}
-                            </span>
+                            {/* Correction 22: the cost line under each
+                                option is gone. The confirm modal still
+                                spells out what a move drops, so the
+                                warning is not lost — it is just not
+                                repeated on every row of the menu. */}
+                            <span className="min-w-0">Move to {labelFor(key)}</span>
                           </button>
                         )}
                       </MenuItem>
-                    );
-                  })}
+                  ))}
                   {bulkTrashableIds.length > 0 && (
                     <>
                       <div className="my-1 border-t border-slate-100 dark:border-slate-800" />

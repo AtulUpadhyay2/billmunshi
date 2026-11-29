@@ -104,21 +104,21 @@ export const notifyUploadResult = (result, successMessage) => {
     // All warnings are hard dedup (hash) — no new rows.
     if (exactDupCount && !maybeDupCount) {
       return exactDupCount === 1
-        ? `This bill is already in the system${
-            firstExactName ? ` (as ${firstExactName})` : ""
-          }. Nothing new was added — open the existing entry to continue.`
-        : `${exactDupCount} of the uploaded files are already in the system (byte-identical to existing bills). Nothing new was added.`;
+        ? `Already uploaded${
+            firstExactName ? ` as ${firstExactName}` : ""
+          } — nothing added.`
+        : `${exactDupCount} files were already uploaded — nothing added.`;
     }
     // All warnings are soft dedup (filename/size look-alike).
     if (maybeDupCount && !exactDupCount) {
       return maybeDupCount === 1
-        ? `This file looks like a duplicate of an existing bill${
-            firstMaybeName ? ` (${firstMaybeName})` : ""
-          } — review it before analysing.`
-        : `${maybeDupCount} uploaded file(s) look like duplicates of existing bills — review them before analysing.`;
+        ? `Looks like a duplicate${
+            firstMaybeName ? ` of ${firstMaybeName}` : ""
+          } — check it before analysing.`
+        : `${maybeDupCount} files look like duplicates — check them before analysing.`;
     }
     // Mixed — some hash-dedup, some soft.
-    return `${warnings.length} uploaded file(s) match existing bills in this workspace. Review them before analysing.`;
+    return `${warnings.length} files match existing bills — check them before analysing.`;
   };
 
   // Nothing new was created. Give a specific, human reason instead of
@@ -130,7 +130,7 @@ export const notifyUploadResult = (result, successMessage) => {
       // Server accepted the request but saved nothing and gave no reason
       // — almost always a race with the hash-dedup path.
       globalToast.warning(
-        "This bill already exists in the system. Nothing new was added — open the existing entry to continue.",
+        "This bill is already uploaded — nothing added.",
         summaryOptions,
       );
     }
@@ -152,9 +152,27 @@ export const notifyUploadResult = (result, successMessage) => {
 };
 
 /** Report a failed upload, preferring the screening explanation when present. */
+/* The two refusals that are not the operator's mistake: the plan is out
+   of bills, or it has lapsed. Neither is fixed by trying again, so the
+   toast carries the way out instead of just the bad news. */
+const BILLING_REFUSALS = new Set(["BILL_QUOTA_EXCEEDED", "SUBSCRIPTION_INACTIVE"]);
+
 export const notifyUploadError = (err, fallbackMessage) => {
   const data = err?.response?.data;
   const rejected = data?.rejected_files || [];
+
+  if (BILLING_REFUSALS.has(data?.error_code)) {
+    globalToast.error(data.message || data.detail || fallbackMessage, {
+      duration: UPLOAD_TOAST_DURATION,
+      action: {
+        label: "See plans",
+        onClick: () => {
+          window.location.href = data?.details?.upgrade_url || "/settings/billing";
+        },
+      },
+    });
+    return;
+  }
 
   if (rejected.length) {
     globalToast.error(describe(rejected), {

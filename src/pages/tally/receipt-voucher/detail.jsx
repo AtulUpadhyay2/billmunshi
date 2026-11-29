@@ -720,14 +720,12 @@ const TallyReceiptVoucherDetail = () => {
     }
     if (isBalanceOff())
       errors.push(
-        "Total debits and credits do not balance — check line amounts, taxes, adjustments and Bank/Cash amount",
+        "Debits and credits do not balance",
       );
     if (isTotalOutOfBalance())
       errors.push(
-        `Invoice total doesn't agree — line items + GST + round off + other ` +
-          `adjustment comes to ${cur}${billTotalMatch.currentTotal.toFixed(2)}, ` +
-          `but the invoice total is ${cur}${billTotalMatch.billTotal.toFixed(2)} ` +
-          `(off by ${billTotalMatch.diff > 0 ? "+" : ""}${cur}${billTotalMatch.diff.toFixed(2)})`,
+        `Lines plus tax come to ${cur}${billTotalMatch.currentTotal.toFixed(2)}; ` +
+          `the invoice says ${cur}${billTotalMatch.billTotal.toFixed(2)}`,
       );
     return errors;
   };
@@ -3053,12 +3051,9 @@ const TallyReceiptVoucherDetail = () => {
         billId={billId}
         scanOpen={scanOpen}
         onToggleScan={() => setScanOpen((v) => !v)}
-        // No notice across the top any more. Everything it carried was
-        // either a blank mandatory field — which the field itself now
-        // says, by staying outlined — or a warning, which has moved to
-        // BillAdvisories beside the totals. A banner listing fields the
-        // operator can already see outlined is a second thing to read
-        // and it pushed the bill below the fold.
+        // No notice across the top. A blank mandatory field says so by
+        // staying outlined; a banner repeating those fields was a second
+        // thing to read and it pushed the bill below the fold.
         scan={
             <div className="bg-slate-50 dark:bg-slate-900/60 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-[400px] lg:h-[calc(100vh-10.5rem)] flex flex-col">
               {billInfo?.file ? (
@@ -3369,10 +3364,6 @@ const TallyReceiptVoucherDetail = () => {
                       outlined until a party is chosen, which says the
                       same thing without a sentence. */}
 
-                  {/* The OCR party cross-check used to sit here, under
-                      the picker. It reads beside the totals now, with
-                      the other advisories — see BillAdvisories. */}
-
                   {analysedData?.to?.address && (
                     <div className="text-xs text-slate-500 dark:text-slate-400 max-w-[46ch]">
                       {analysedData.to.address}
@@ -3452,6 +3443,7 @@ const TallyReceiptVoucherDetail = () => {
                   <FieldCell
                     label="Receipt Mode"
                     required
+                    missing={isReceiptModeRequired}
                     hint="The Bank or Cash ledger this actually posts to"
                   >
                     <SearchableDropdown
@@ -3821,16 +3813,6 @@ const TallyReceiptVoucherDetail = () => {
                           ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-emerald-200 dark:ring-emerald-900/60"
                           : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-amber-200 dark:ring-amber-900/60"
                       }`}
-                      title={
-                        billTaxMatch.isMatch
-                          ? "Tax values match those printed on the original bill."
-                          : `Heads-up: edited tax values differ from the bill image (${billTaxMatch.mismatches
-                              .map(
-                                (k) =>
-                                  `${k.toUpperCase()}: edited ${cur}${billTaxMatch.editedValues[k].toFixed(2)} vs bill ${cur}${billTaxMatch.billValues[k].toFixed(2)} (Δ ${billTaxMatch.diffs[k] > 0 ? "+" : ""}${cur}${billTaxMatch.diffs[k].toFixed(2)})`,
-                              )
-                              .join(", ")}). This won't block verification — confirm the values are intentional and proceed.`
-                      }
                     >
                       <Icon
                         icon={
@@ -3860,10 +3842,6 @@ const TallyReceiptVoucherDetail = () => {
                         className="text-amber-600 dark:text-amber-400 text-base mt-0.5 shrink-0"
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="text-[12px] font-semibold text-amber-800 dark:text-amber-300 mb-0.5">
-                          Heads-up: GST line totals doesn't match with Bill. Please
-                          verify before proceeding further.
-                        </div>
                         {/* Correction 45: only the tax types that actually differ.
                             A row like "IGST Line ₹0.00 · Bill ₹0.00" is
                             not a discrepancy and reading it as one
@@ -3923,11 +3901,7 @@ const TallyReceiptVoucherDetail = () => {
                   return (
                     <div className="mb-4">
                       <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                            One row per GST rate and ledger
-                          </span>
-                        </div>
+                        <div className="flex items-center gap-2" />
                         <button
                           type="button"
                           onClick={handleGstLineAdd}
@@ -3952,7 +3926,7 @@ const TallyReceiptVoucherDetail = () => {
 
                         {gstLines.length === 0 ? (
                           <div className="px-3 py-4 text-center text-[12px] italic text-slate-500 dark:text-slate-400">
-                            No GST lines yet — click "Add GST line" if the bill carries GST.
+                            No GST lines.
                           </div>
                         ) : (
                           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -4154,7 +4128,7 @@ const TallyReceiptVoucherDetail = () => {
                       label: "Round Off",
                       hint: "auto",
                       hintTitle:
-                        "Auto-computed at verify when |DR \u2212 CR| < \u20B91; side is set automatically to balance the journal.",
+                        "Auto-computed at verify to balance the journal.",
                       amountField: "round_off",
                       typeField: "round_off_debit_or_credit",
                       defaultType: "debit",
@@ -4247,7 +4221,7 @@ const TallyReceiptVoucherDetail = () => {
                                 handleTdsRateChange(e.target.value)
                               }
                               disabled={isLocked}
-                              title="TDS rate — amount is auto-computed as Items Subtotal × rate"
+                              title="Amount = Items Subtotal × rate"
                               className="w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer"
                             >
                               {tdsRateOptions.map((opt) => (

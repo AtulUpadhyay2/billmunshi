@@ -33,6 +33,8 @@ const Ledgers = () => {
     refetch,
   } = useGetTallyLedgers(selectedOrganization?.id, {
     enabled: !!selectedOrganization?.id,
+    // Correction 28: this page is the one that shows the usage columns.
+    withUsage: true,
   });
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -230,13 +232,18 @@ const Ledgers = () => {
                   <th className={thBase}>Ledger</th>
                   <th className={`${thBase} hidden md:table-cell`}>Parent group</th>
                   <th className={`${thBase} hidden lg:table-cell`}>GSTIN</th>
+                  {/* Correction 28 */}
+                  <th className={`${thBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
+                    Vouchers processed
+                  </th>
+                  <th className={`${thBase} hidden xl:table-cell`}>Expense ledger</th>
                   <th className={`${thBase} ltr:text-right rtl:text-left`}>Opening balance</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="px-3 py-10 text-center">
+                    <td colSpan={6} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon
                           icon={searchQuery || parentFilter !== "ALL" ? "heroicons:magnifying-glass" : "heroicons:book-open"}
@@ -297,6 +304,28 @@ const Ledgers = () => {
                             <span className="text-[10px] italic text-slate-400 dark:text-slate-500">
                               Not provided
                             </span>
+                          )}
+                        </td>
+                        {/* Correction 28: how many vouchers have gone
+                            through this ledger, counted once per
+                            voucher however many lines touched it. */}
+                        <td className={`${tdBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
+                          {ledger.voucher_count > 0 ? (
+                            <span className="text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                              {ledger.voucher_count}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">0</span>
+                          )}
+                        </td>
+                        <td className={`${tdBase} hidden xl:table-cell`}>
+                          {ledger.is_expense_ledger ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-1 ring-emerald-100 dark:ring-emerald-900/60">
+                              <Icon icon="heroicons:check" className="text-[11px]" />
+                              Yes
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
                           )}
                         </td>
                         <td className={`${tdBase} ltr:text-right rtl:text-left`}>

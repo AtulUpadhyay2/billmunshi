@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import { useQuickCreateLedger } from "@/services/tally/tallyQuickCreateService";
 import { useGetParentLedgers } from "@/services/tally/tallyApiService";
+import SearchableDropdown from "@/components/ui/SearchableDropdown";
 import { useSelector } from "react-redux";
 import { BTN_PRIMARY, BTN_SECONDARY, CONTROL } from "@/constants/ui";
 
@@ -39,14 +40,28 @@ const AddLedgerModal = ({
   // reaches it by id. Generated so two mounted copies can't collide.
   const formId = useId();
 
-  const { data: parentsData } = useGetParentLedgers(orgId, { enabled: isOpen });
+  const { data: parentsData, isLoading: parentsLoading } = useGetParentLedgers(
+    orgId,
+    { enabled: isOpen },
+  );
   const parents = parentsData?.results || parentsData || [];
+  // Correction 25: every parent group the workspace has, not just the
+  // one this kind of ledger defaults to. The default is still what the
+  // field opens on — the list is what it can be changed to.
   const parentOptions = Array.from(
     new Set([
       defaultParent,
       ...(Array.isArray(parents) ? parents.map((p) => p.parent).filter(Boolean) : []),
     ]),
-  );
+  )
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ id: name, name }));
+
+  // A parent group that does not exist yet is a real case — Tally will
+  // create it — so typing one stays possible. It is the exception now
+  // rather than the only way in, which is what the datalist made it.
+  const [typingNewParent, setTypingNewParent] = useState(false);
 
   const create = useQuickCreateLedger();
 
@@ -54,6 +69,7 @@ const AddLedgerModal = ({
     if (!isOpen) {
       setName("");
       setParentName(defaultParent);
+      setTypingNewParent(false);
       setSubmitting(false);
     }
   }, [isOpen, defaultParent]);
@@ -140,23 +156,41 @@ const AddLedgerModal = ({
             <label className={LABEL} htmlFor={`${formId}-parent`}>
               Parent Ledger
             </label>
-            <input
-              id={`${formId}-parent`}
-              type="text"
-              list="ledger-parent-options"
-              value={parentName}
-              onChange={(e) => setParentName(e.target.value)}
-              placeholder={defaultParent}
-              className={CONTROL}
-            />
-            <datalist id="ledger-parent-options">
-              {parentOptions.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Pick an existing parent, or type a new one.
-            </p>
+            {typingNewParent ? (
+              <input
+                id={`${formId}-parent`}
+                type="text"
+                value={parentName}
+                onChange={(e) => setParentName(e.target.value)}
+                placeholder="New parent group name"
+                className={CONTROL}
+                autoFocus
+              />
+            ) : (
+              <SearchableDropdown
+                options={parentOptions}
+                value={parentName || null}
+                onChange={(v) => setParentName(v || "")}
+                placeholder={defaultParent}
+                searchPlaceholder="Search parent groups…"
+                optionLabelKey="name"
+                optionValueKey="id"
+                loading={parentsLoading}
+                size="sm"
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setTypingNewParent((v) => !v);
+                if (typingNewParent) setParentName(defaultParent);
+              }}
+              className="mt-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              {typingNewParent
+                ? "Pick from existing parent groups"
+                : "Parent group not listed? Type a new one"}
+            </button>
           </div>
         </div>
 
@@ -168,9 +202,7 @@ const AddLedgerModal = ({
             className="mt-px shrink-0 text-sm text-slate-400 dark:text-slate-500"
           />
           <span>
-            The ledger is created in Billmunshi immediately and queued for
-            Tally sync. You can select it in bill forms right away — Tally will
-            import it before the next bill sync fires.
+            Created now; Tally imports it before the next bill sync.
           </span>
         </p>
       </form>

@@ -1,7 +1,5 @@
 /**
- * GSTIN helpers — used to cross-check the vendor OCR picked against the
- * GSTIN it read, so a wrong party (bill-to customer, the software that
- * generated the invoice, …) is flagged before a wrong Tally ledger is made.
+ * GSTIN helpers.
  *
  * GSTIN = 2-digit state + 10-char PAN + entity no. + "Z" + checksum.
  * For a company / firm / trust, the PAN's 5th character (GSTIN char 7) is
@@ -47,12 +45,6 @@ export const isValidGstin = (gstin) => {
   return CHARSET[(36 - (sum % 36)) % 36] === g[14];
 };
 
-/** PAN part of a well-formed GSTIN, else null. */
-export const gstinPan = (gstin) => {
-  const g = normalizeGstin(gstin);
-  return GSTIN_RE.test(g) ? g.slice(2, 12) : null;
-};
-
 /**
  * Does the business name fit the GSTIN?
  *   true  — first letter matches the PAN name initial
@@ -78,51 +70,4 @@ export const nameMatchesGstin = (name, gstin) => {
 export const gstinNameInitial = (gstin) => {
   const g = normalizeGstin(gstin);
   return isValidGstin(g) && NAME_INITIAL_ENTITY_TYPES.has(g[5]) ? g[6] : null;
-};
-
-const normalizeName = (name) =>
-  String(name || "")
-    .toLowerCase()
-    .replace(NAME_PREFIXES, "")
-    .replace(/\b(private|pvt|limited|ltd|llp|india|co|company)\b/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
-/**
- * Warnings about the OCR'd vendor ("from") on a bill. Returns an array of
- * plain-language strings (empty when nothing looks off).
- */
-export const getOcrVendorWarnings = ({ from, to, organization } = {}) => {
-  const warnings = [];
-  const fromName = String(from?.name || "").trim();
-  const fromGst = normalizeGstin(from?.gst_number);
-  const toName = String(to?.name || "").trim();
-  const toGst = normalizeGstin(to?.gst_number);
-
-  if (fromName && nameMatchesGstin(fromName, fromGst) === false) {
-    warnings.push(
-      `Vendor name "${fromName}" does not match GSTIN ${fromGst}, which belongs to a name starting with "${gstinNameInitial(fromGst)}".`,
-    );
-  }
-
-  const sameAsCustomer =
-    (fromGst && toGst && gstinPan(fromGst) && gstinPan(fromGst) === gstinPan(toGst)) ||
-    (fromName && toName && normalizeName(fromName) && normalizeName(fromName) === normalizeName(toName));
-  if (sameAsCustomer) {
-    warnings.push(
-      "Vendor and customer look like the same party.",
-    );
-  }
-
-  const orgGst = normalizeGstin(organization?.gst_number);
-  const orgName = String(organization?.name || "").trim();
-  const isOwnOrg =
-    (fromGst && orgGst && gstinPan(fromGst) && gstinPan(fromGst) === gstinPan(orgGst)) ||
-    (fromName && orgName && normalizeName(fromName) && normalizeName(fromName) === normalizeName(orgName));
-  if (isOwnOrg) {
-    warnings.push(
-      `Vendor looks like your own organisation (${orgName || orgGst}).`,
-    );
-  }
-  return warnings;
 };

@@ -189,6 +189,88 @@ export const useTrashActions = (organizationId) => {
       invalidate();
     };
 
+    // Correction 23: a trashed bill can go back to a DIFFERENT list, not
+    // only the one it was deleted from. There is no single endpoint for
+    // that and there should not be — "move out of trash" is restore
+    // followed by move, and both already exist and are already tested.
+    // Doing it in two calls keeps the move path, which rewrites a bill
+    // into another module's tables, exactly as it is.
+    //
+    // Tally only: the move endpoint is Tally's. Zoho rows are filtered
+    // out before this is called.
+    const TRASH_SLUG_TO_MODULE = {
+      'purchase-voucher': 'vendor',
+      'journal-entry': 'expense',
+      'payment-voucher': 'payment',
+      'sales-voucher': 'sales',
+      'receipt-voucher': 'receipt',
+    };
+
+    const restoreMany = async (rows) => {
+      const failed = [];
+      for (const row of rows) {
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          await restore(row);
+        } catch (err) {
+          failed.push({ row, err });
+        }
+      }
+      invalidate();
+      return failed;
+    };
+
+    const moveOutOfTrash = async (rows, toModule) => {
+      const failed = [];
+      const bySource = new Map();
+      for (const row of rows) {
+        const from = TRASH_SLUG_TO_MODULE[row.type];
+        if (row.module !== 'tally' || !from) {
+          failed.push({ row, err: new Error('This document type cannot be moved') });
+          continue;
+        }
+        if (from === toModule) {
+          // Already the right list — a plain restore is the whole job.
+          try {
+            // eslint-disable-next-line no-await-in-loop
+            await restore(row);
+          } catch (err) {
+            failed.push({ row, err });
+          }
+          continue;
+        }
+        if (!bySource.has(from)) bySource.set(from, []);
+        bySource.get(from).push(row);
+      }
+
+      for (const [from, group] of bySource) {
+        try {
+          // Out of the trash first: the move endpoint only sees live
+          // bills, and leaving a half-moved row deleted would hide it
+          // from both lists.
+          // eslint-disable-next-line no-await-in-loop
+          for (const row of group) await restore(row);
+          // eslint-disable-next-line no-await-in-loop
+          await apiFetch(`tally/org/${organizationId}/bills/move/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              from,
+              to: toModule,
+              bill_ids: group.map((r) => r.id),
+            }),
+          });
+        } catch (err) {
+          // The restore stands even when the move is refused, so the
+          // bills are on a list rather than lost. The caller says so.
+          group.forEach((row) => failed.push({ row, err }));
+        }
+      }
+
+      invalidate();
+      return failed;
+    };
+
     const deleteForever = async (row) => {
       if (row.module === 'zoho') {
         await deleteZohoTrashItemForever({ organizationId, type: row.type, id: row.id });
@@ -229,6 +311,6 @@ export const useTrashActions = (organizationId) => {
       return { deleted_count: total, message: `${total} document(s) permanently deleted` };
     };
 
-    return { restore, deleteForever, empty };
+    return { restore, restoreMany, moveOutOfTrash, deleteForever, empty };
   }, [organizationId, queryClient]);
 };

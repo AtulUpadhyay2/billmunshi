@@ -58,7 +58,6 @@ const DuplicateDetectionModal = ({ isOpen, onClose, duplicateData }) => {
         duplicate_count,
         max_similarity,
         duplicate_bills = [],
-        warning_message
     } = duplicateData;
 
     const getMatchReasonLabel = (reason) => MATCH_LABELS[reason] || reason;
@@ -142,9 +141,6 @@ const DuplicateDetectionModal = ({ isOpen, onClose, duplicateData }) => {
                             <p className="font-semibold text-amber-900 dark:text-amber-300">
                                 This bill may already be in the books
                             </p>
-                            <div className="text-slate-700 dark:text-slate-300 leading-relaxed break-words">
-                                {warning_message}
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -264,19 +260,6 @@ const DuplicateDetectionModal = ({ isOpen, onClose, duplicateData }) => {
                     </div>
                 </div>
 
-                {/* What happens next */}
-                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2 text-[12px]">
-                    <div className="flex items-start gap-2">
-                        <Icon
-                            icon="heroicons:information-circle"
-                            className="text-slate-500 dark:text-slate-400 text-sm shrink-0 mt-0.5"
-                        />
-                        <div className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                            The bill was uploaded successfully. Review the bills above
-                            and take action if it is the same one.
-                        </div>
-                    </div>
-                </div>
             </div>
         </Modal>
     );

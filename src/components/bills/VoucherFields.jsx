@@ -35,7 +35,7 @@ export const FLAT_FIELD =
  * line, because a rejection nobody sees is a rejection that did not
  * happen.
  */
-export const FieldCell = ({ label, hint, error, required, children }) => (
+export const FieldCell = ({ label, hint, error, required, missing, children }) => (
   <div className="bg-white dark:bg-slate-900 px-2.5 py-1 min-w-0">
     <span
       title={hint || undefined}
@@ -60,7 +60,15 @@ export const FieldCell = ({ label, hint, error, required, children }) => (
       {required && <span className="sr-only"> (required)</span>}
       {hint && <span aria-hidden="true"> ·</span>}
     </span>
-    {children}
+    {/* Correction 27: a required field that is still empty is ringed
+        in rose from the moment the form opens, not only once Verify
+        has refused it. The asterisk says the field is required; the
+        ring says this one is the field still to fill. */}
+    {missing ? (
+      <div className="rounded-md ring-2 ring-rose-300 dark:ring-rose-800">{children}</div>
+    ) : (
+      children
+    )}
     {error && (
       <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
         {error}

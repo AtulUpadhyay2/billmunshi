@@ -225,10 +225,15 @@ export const useGetParentLedgers = (organizationId, options = {}) => {
  * Get all Tally ledgers for an organization
  */
 export const useGetTallyLedgers = (organizationId, options = {}) => {
+  // `withUsage` adds the voucher count and the expense-ledger flag the
+  // chart-of-accounts page shows (Correction 28). It is off by default
+  // because computing it walks every voucher relation, and most callers
+  // only want the master list.
+  const { withUsage = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ['tallyLedgers', organizationId],
+    queryKey: ['tallyLedgers', organizationId, withUsage],
     queryFn: async () => {
-      const response = await apiFetch(`tally/org/${organizationId}/ledgers/`, {
+      const response = await apiFetch(`tally/org/${organizationId}/ledgers/${withUsage ? '?with_usage=1' : ''}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -237,7 +242,7 @@ export const useGetTallyLedgers = (organizationId, options = {}) => {
       return response;
     },
     enabled: !!organizationId,
-    ...options,
+    ...queryOptions,
   });
 };
 

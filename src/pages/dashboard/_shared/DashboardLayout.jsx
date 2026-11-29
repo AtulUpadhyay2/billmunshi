@@ -925,7 +925,7 @@ const DashboardLayout = ({
           <InsightsSection
             data={insightsData}
             isLoading={isInsightsLoading}
-            onOpenModule={(mod) => {
+            onOpenModule={(mod, billId) => {
               const route = {
                 purchase: "vendor-bill",
                 journal: expenseRoute,
@@ -933,7 +933,8 @@ const DashboardLayout = ({
                 sales: "sales-bill",
                 receipt: "receipt-voucher",
               }[mod];
-              if (route) navigate(`${baseRoute}/${route}`);
+              // A bill id lands on the bill; without one, its list.
+              if (route) navigate(`${baseRoute}/${route}${billId ? `/${billId}` : ""}`);
             }}
           />
         </>

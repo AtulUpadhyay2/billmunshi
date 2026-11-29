@@ -350,21 +350,19 @@ const CurrencyBox = ({
           <span className="font-semibold text-slate-700 dark:text-slate-300">
             {cbic?.notification ? `CBIC ${cbic.notification}` : "CBIC"}
           </span>
-          {cbic?.effective_from ? `, in force from ${cbic.effective_from}` : ""}. CBIC
-          publishes imports and exports at different rates;{" "}
+          {cbic?.effective_from ? `, in force from ${cbic.effective_from}` : ""}.{" "}
           {certain
-            ? `this voucher is on the ${side} side.`
-            : `the ${side} column is preselected for this voucher type, but a payment or receipt can sit on either side — check it.`}
+            ? `Imports and exports are notified separately; this voucher is on the ${side} side.`
+            : `Imports and exports are notified separately — check the ${side} side is right.`}
         </p>
       )}
 
       {pendingForeign && !hasNotified && (
         <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-400">
           <Icon icon="heroicons:exclamation-triangle" className="inline text-xs mr-1" />
-          CBIC notified rates are unavailable
+          No CBIC notified rate
           {cbic?.detail ? "" : " for this currency"}. The market rate below is
-          indicative only — for a customs or GST-on-imports figure, read the rate
-          off the notification and type it in.
+          indicative only — type the notified rate in.
         </p>
       )}
 

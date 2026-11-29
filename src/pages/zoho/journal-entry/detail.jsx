@@ -1271,36 +1271,12 @@ const ZohoJournalEntryDetail = () => {
                           />
                         </svg>
                         <span>
-                          <strong>Warning:</strong> The selected vendor
-                          belongs to a different organization. This may
-                          cause issues during sync.
+                          The selected vendor belongs to a different
+                          organization.
                         </span>
                       </div>
                     )}
 
-                  {/* Vendor Not Found Warning */}
-                  {analysedData?.from?.name &&
-                    !journalEntryForm.selectedVendor && (
-                      <div className="mt-3">
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                          <svg
-                            className="w-3 h-3 mr-1.5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
-                            />
-                          </svg>
-                          Vendor not found in the list, please add new
-                          vendor
-                        </div>
-                      </div>
-                    )}
 
                 </div>
                 <div className="text-left sm:text-right shrink-0">

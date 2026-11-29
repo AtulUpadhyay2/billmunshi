@@ -57,11 +57,7 @@ import {
 } from "@/utils/taxBase";
 import { toast } from "sonner";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
-import {
-  GST_RATE_PERCENTS,
-  gstRateLabel,
-  gstRateOptionsFor,
-} from "@/constants/gstRates";
+import { GST_RATE_PERCENTS, gstRateLabel, gstRateOptionsFor, LEGACY_GST_RATE_PERCENTS } from "@/constants/gstRates";
 import { useDeleteTallySalesBill } from "@/services/tally/tallySalesBillService";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 
@@ -898,6 +894,180 @@ const TallySalesBillDetail = () => {
     setGstHeadOverride(head);
     setProducts((prev) => applyLineTaxes(prev, { interState: nextInterState }));
   };
+
+  // Correction 17 — adding a GST head by hand.
+  //
+  // The tax rows on this screen are derived: a line carries a rate, the
+  // rate makes a bucket, the bucket renders as CGST + SGST or as IGST.
+  // That is right when extraction read the tax off the bill, and leaves
+  // no way forward when it did not — a bill whose GST the OCR missed
+  // entirely shows "GST — no taxable lines" and nothing to type into.
+  //
+  // So "add CGST" is not a new kind of row bolted beside the derived
+  // ones; it gives the lines the rate they are missing and picks the
+  // head, which produces exactly the same rows the extractor would have.
+  // Everything downstream — the editable amount, the ledger dropdown,
+  // the RCM mirror, the sync payload — keeps working unchanged, because
+  // nothing downstream can tell the difference.
+  //
+  // CGST and SGST are one choice, not two: GST does not have one without
+  // the other, so either link produces the pair.
+  const DEFAULT_MANUAL_GST_RATE = "18%";
+
+  const handleAddGstHead = (head) => {
+    handleGstHeadChange(head);
+    setProducts((prev) => {
+      const rated = prev.map((p) => {
+        const rate = parseGstRate(p.gst);
+        if (rate !== null && Number(rate) > 0) return p;
+        return {
+          ...p,
+          gst: DEFAULT_MANUAL_GST_RATE,
+          ...resolveLineTaxLedgers(DEFAULT_MANUAL_GST_RATE),
+        };
+      });
+      return applyLineTaxes(rated, { interState: head === "IGST" });
+    });
+  };
+
+  // Removing a tax row removes the rate that produced it. Zeroing the
+  // amounts alone would leave the row on screen with 0.00 in it, which
+  // is not what "remove" means anywhere else on this page.
+  const handleRemoveGstRate = (rateKey) => {
+    setProducts((prev) =>
+      applyLineTaxes(
+        prev.map((p) =>
+          parseGstRate(p.gst) === rateKey
+            ? {
+                ...p,
+                gst: "",
+                cgst: 0,
+                sgst: 0,
+                igst: 0,
+                cgst_ledger: null,
+                sgst_ledger: null,
+                igst_ledger: null,
+                cgst_ledger_cleared: true,
+                sgst_ledger_cleared: true,
+                igst_ledger_cleared: true,
+              }
+            : p,
+        ),
+      ),
+    );
+  };
+
+  // A bill whose tax is recorded only at bill level.
+  //
+  // The tax rows on this screen are built from the per-line GST rate.
+  // That holds for anything the extractor read off an invoice, and
+  // breaks for a bill whose tax reached us some other way — a voucher
+  // moved here from the Payment or Journal stack, where tax lives on
+  // the voucher and not on its lines, is the common one. Such a bill
+  // arrives with ``igst`` (or cgst/sgst) set, every line blank, and the
+  // screen then shows "GST — no taxable lines / 0.00" beside a Total
+  // that plainly includes the tax.
+  //
+  // It is not only a display fault. The sync payload builds its GST
+  // rows from the lines too, so the voucher went out with the party
+  // credited the full amount and no tax row to balance it against.
+  //
+  // So the rate is recovered from the figures that are there: tax over
+  // taxable value, matched to the nearest real slab. The stored amounts
+  // are then written onto the lines as they stand rather than
+  // recomputed, so what was read off the bill is what posts — the rate
+  // only decides which bucket the row lands in and what the row says
+  // it was charged on.
+  //
+  // Once per bill, and only when there is nothing to lose: every line
+  // blank, and a bill-level figure to recover. A bill whose lines
+  // already carry rates is never touched.
+  const billLevelTaxHealedRef = useRef(false);
+  useEffect(() => {
+    if (billLevelTaxHealedRef.current || isLocked) return;
+    if (!products || products.length === 0) return;
+
+    const cgst = parseFloat(billSummaryForm.cgst) || 0;
+    const sgst = parseFloat(billSummaryForm.sgst) || 0;
+    const igst = parseFloat(billSummaryForm.igst) || 0;
+    const billTax = cgst + sgst + igst;
+    if (billTax <= 0) return;
+
+    const linesCarryRate = products.some((p) => {
+      const r = parseGstRate(p.gst);
+      return r !== null && Number(r) > 0;
+    });
+    const linesCarryTax = products.some(
+      (p) =>
+        (parseFloat(p.cgst) || 0) !== 0 ||
+        (parseFloat(p.sgst) || 0) !== 0 ||
+        (parseFloat(p.igst) || 0) !== 0,
+    );
+    if (linesCarryRate || linesCarryTax) {
+      billLevelTaxHealedRef.current = true;
+      return;
+    }
+
+    const taxable = products.reduce((sum, p) => sum + netLineAmount(p), 0);
+    if (taxable <= 0) return;
+
+    // Nearest real slab. An invoice's own rounding means the quotient
+    // is rarely exactly 18, so matching has to be by proximity — but
+    // only to a slab that exists, and only if it is close enough that
+    // no other slab is a better reading.
+    const slabs = [...GST_RATE_PERCENTS, ...LEGACY_GST_RATE_PERCENTS]
+      .filter((r) => r > 0)
+      .sort((a, b) => a - b);
+    const implied = (billTax / taxable) * 100;
+    const slab = slabs.reduce((best, r) =>
+      Math.abs(r - implied) < Math.abs(best - implied) ? r : best,
+    );
+    if (Math.abs(slab - implied) > 1) return;
+
+    const head = igst > 0 ? "IGST" : "CGST_SGST";
+    const rateText = `${slab}%`;
+    const ledgers = resolveLineTaxLedgers(rateText);
+
+    // Share the stored figures over the lines by value, last line
+    // absorbing the rounding residual, so the per-line amounts add back
+    // to exactly what the bill recorded.
+    const split = (totalAmount) => {
+      const out = [];
+      let allocated = 0;
+      products.forEach((p, i) => {
+        let share;
+        if (i === products.length - 1) share = totalAmount - allocated;
+        else share = (totalAmount * netLineAmount(p)) / taxable;
+        share = Math.round(share * 100) / 100;
+        allocated = Math.round((allocated + share) * 100) / 100;
+        out.push(share);
+      });
+      return out;
+    };
+    const cgstSplit = split(cgst);
+    const sgstSplit = split(sgst);
+    const igstSplit = split(igst);
+
+    billLevelTaxHealedRef.current = true;
+    setGstHeadOverride(head);
+    setProducts((prev) =>
+      prev.map((p, i) => ({
+        ...p,
+        gst: rateText,
+        ...ledgers,
+        cgst: cgstSplit[i].toFixed(2),
+        sgst: sgstSplit[i].toFixed(2),
+        igst: igstSplit[i].toFixed(2),
+      })),
+    );
+  }, [
+    products,
+    billSummaryForm.cgst,
+    billSummaryForm.sgst,
+    billSummaryForm.igst,
+    isLocked,
+  ]);
+
 
   // Validation helper functions
   const isCustomerRequired = !customerForm.selectedCustomer;
@@ -3800,12 +3970,9 @@ const TallySalesBillDetail = () => {
         billId={billId}
         scanOpen={scanOpen}
         onToggleScan={() => setScanOpen((v) => !v)}
-        // No notice across the top any more. Everything it carried was
-        // either a blank mandatory field — which the field itself now
-        // says, by staying outlined — or a warning, which has moved to
-        // BillAdvisories beside the totals. A banner listing fields the
-        // operator can already see outlined is a second thing to read
-        // and it pushed the bill below the fold.
+        // No notice across the top. A blank mandatory field says so by
+        // staying outlined; a banner repeating those fields was a second
+        // thing to read and it pushed the bill below the fold.
         scan={
             <div className="bg-slate-50 dark:bg-slate-900/60 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-[400px] lg:h-[calc(100vh-10.5rem)] flex flex-col">
               {billInfo?.file ? (
@@ -4125,10 +4292,6 @@ const TallySalesBillDetail = () => {
                       already says a customer is needed, and the + button
                       beside the picker is how one gets added. */}
 
-                  {/* The OCR party cross-check used to sit here, under
-                      the picker. It reads beside the totals now, with
-                      the other advisories — see BillAdvisories. */}
-
                   {/* Customer GST match indicator. Green tick when the
                       picked Tally customer's GSTIN matches the bill GST;
                       rose banner listing both values when they differ.
@@ -4191,11 +4354,6 @@ const TallySalesBillDetail = () => {
                             Tally customer GST:{" "}
                             <span className="font-mono">{tallyGst}</span>
                           </div>
-                          {billGstUnreadable && (
-                            <div className="mt-1 text-[11px] opacity-90">
-                              Not a valid GSTIN — likely a scan error.
-                            </div>
-                          )}
                         </div>
                       </div>
                     );
@@ -4224,16 +4382,11 @@ const TallySalesBillDetail = () => {
                       }
                       className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
                     />
-                    {customerForm.customerGST &&
-                      (isValidGstin(customerForm.customerGST) ? (
-                        <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
-                          ✓ valid
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
-                          fails its check digit
-                        </span>
-                      ))}
+                    {customerForm.customerGST && !isValidGstin(customerForm.customerGST) && (
+                      <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
+                        fails its check digit
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="text-left sm:text-right shrink-0">
@@ -5308,6 +5461,8 @@ const TallySalesBillDetail = () => {
                               label="IGST"
                               rate={`${Number(b.rate)}% on ${cur}${(b.taxable || 0).toFixed(2)}`}
                               cur={cur}
+                              onRemove={isLocked ? undefined : () => handleRemoveGstRate(b.rate)}
+                              removeTitle={`Remove the ${Number(b.rate)}% IGST row`}
                               control={taxPick(b, "igst", igstLedgerOptions)}
                               amount={
                                 <EditableTaxAmount
@@ -5325,6 +5480,8 @@ const TallySalesBillDetail = () => {
                                 label="CGST"
                                 rate={`${Number(b.rate)}% on ${cur}${(b.taxable || 0).toFixed(2)}`}
                                 cur={cur}
+                                onRemove={isLocked ? undefined : () => handleRemoveGstRate(b.rate)}
+                                removeTitle={`Remove the ${Number(b.rate)}% CGST and SGST rows`}
                                 control={taxPick(b, "cgst", cgstLedgerOptions)}
                                 amount={
                                   <EditableTaxAmount
@@ -5357,8 +5514,28 @@ const TallySalesBillDetail = () => {
 
                         {postTax.map(adjustmentLine)}
 
-                        {unused.length > 0 && !isLocked && (
+                        {/* Correction 17: the GST heads join the
+                            adjustment "+" links, so a bill whose tax the
+                            extractor missed can be completed here
+                            instead of line by line. */}
+                        {!isLocked && (
                           <div className="flex flex-wrap gap-2 py-2">
+                            {rated.length === 0 &&
+                              [
+                                { head: "CGST_SGST", label: "+ CGST", title: "Add CGST and SGST at 18%" },
+                                { head: "CGST_SGST", label: "+ SGST", title: "Add CGST and SGST at 18%" },
+                                { head: "IGST", label: "+ IGST", title: "Add IGST at 18%" },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  title={opt.title}
+                                  onClick={() => handleAddGstHead(opt.head)}
+                                  className="text-[11.5px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
                             {unused.map((row) => (
                               <button
                                 key={row.key}

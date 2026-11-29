@@ -1173,9 +1173,8 @@ const ZohoExpenseBillDetail = () => {
                           />
                         </svg>
                         <span>
-                          <strong>Warning:</strong> The selected vendor
-                          belongs to a different organization. This may
-                          cause issues during sync.
+                          The selected vendor belongs to a different
+                          organization.
                         </span>
                       </div>
                     )}

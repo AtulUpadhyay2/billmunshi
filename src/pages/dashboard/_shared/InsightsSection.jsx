@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Icon } from "@iconify/react";
 
 /**
@@ -103,6 +103,8 @@ const ATTENTION = [
 ];
 
 const InsightsSection = ({ data, isLoading, onOpenModule }) => {
+  // Only the extraction row has anything behind it, so only it opens.
+  const [showFlagged, setShowFlagged] = useState(false);
   if (isLoading) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -121,6 +123,7 @@ const InsightsSection = ({ data, isLoading, onOpenModule }) => {
   const net = Number(gst.net || 0);
   const payable = net > 0;
   const attention = data.attention || {};
+  const flaggedBills = data.flagged_bills || [];
   const stale = data.stale_unsynced || [];
   const parties = [
     ...(data.top_vendors || []).map((p) => ({ ...p, side: "Vendor" })),
@@ -177,32 +180,73 @@ const InsightsSection = ({ data, isLoading, onOpenModule }) => {
         <div className="space-y-1">
           {ATTENTION.map((row) => {
             const n = Number(attention[row.key] || 0);
+            // The extraction count used to be a dead end — it said how
+            // many bills wanted a second look and gave no way to reach
+            // them. It opens into the list now; the other three counts
+            // have no list behind them and stay as they were.
+            const openable = row.key === "flagged" && n > 0 && flaggedBills.length > 0;
+            const open = openable && showFlagged;
+            const Row = openable ? "button" : "div";
             return (
-              <div
-                key={row.key}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
-                  n > 0
-                    ? "bg-slate-50 dark:bg-slate-800/50"
-                    : "opacity-45"
-                }`}
-              >
-                <Icon icon={row.icon} className={`text-sm shrink-0 ${row.tone}`} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-200 truncate">
-                    {row.label}
-                  </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {row.why}
-                  </p>
-                </div>
-                <span
-                  className={`font-mono text-[15px] font-semibold ${
-                    n > 0 ? row.tone : "text-slate-400 dark:text-slate-600"
-                  }`}
+              <React.Fragment key={row.key}>
+                <Row
+                  {...(openable
+                    ? {
+                        type: "button",
+                        onClick: () => setShowFlagged((v) => !v),
+                        "aria-expanded": open,
+                        title: "Show the bills that were flagged",
+                      }
+                    : {})}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${
+                    n > 0 ? "bg-slate-50 dark:bg-slate-800/50" : "opacity-45"
+                  } ${openable ? "cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800" : ""}`}
                 >
-                  {n}
-                </span>
-              </div>
+                  <Icon icon={row.icon} className={`text-sm shrink-0 ${row.tone}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                      {row.label}
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {row.why}
+                    </p>
+                  </div>
+                  <span
+                    className={`font-mono text-[15px] font-semibold ${
+                      n > 0 ? row.tone : "text-slate-400 dark:text-slate-600"
+                    }`}
+                  >
+                    {n}
+                  </span>
+                  {openable && (
+                    <Icon
+                      icon={open ? "heroicons:chevron-up" : "heroicons:chevron-down"}
+                      className="shrink-0 text-xs text-slate-400 dark:text-slate-500"
+                    />
+                  )}
+                </Row>
+
+                {open && (
+                  <div className="max-h-[200px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-lg bg-slate-50/60 dark:bg-slate-800/30 px-2">
+                    {flaggedBills.map((b) => (
+                      <button
+                        key={`${b.module}-${b.id}`}
+                        type="button"
+                        onClick={() => onOpenModule?.(b.module, b.id)}
+                        className="block w-full py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer px-1 -mx-1 rounded"
+                      >
+                        <p className="truncate font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                          {b.name}
+                        </p>
+                        <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                          <span className="capitalize">{b.module}</span>
+                          {b.reasons?.length ? ` · ${b.reasons.join(" · ")}` : ""}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </React.Fragment>
             );
           })}
         </div>

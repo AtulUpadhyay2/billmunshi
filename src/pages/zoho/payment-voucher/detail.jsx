@@ -834,24 +834,10 @@ const ZohoPaymentVoucherDetail = () => {
                     {partiesData?.results?.length === 0 &&
                       !partiesLoading && (
                         <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700">
-                          No vendors found. Please sync vendors from
-                          Zoho first.
+                          Sync vendors from Zoho first.
                         </div>
                       )}
 
-                    {analysedData?.from?.name &&
-                      !paymentForm.selectedParty && (
-                        <div className="mt-2">
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                            <Icon
-                              icon="heroicons:exclamation-triangle"
-                              className="w-3 h-3"
-                            />
-                            Vendor not found in the list, please add new
-                            vendor
-                          </div>
-                        </div>
-                      )}
                   </div>
                     </div>
 
@@ -889,11 +875,6 @@ const ZohoPaymentVoucherDetail = () => {
                       disabled={isLocked}
                     />
                   </div>
-                  {/* Analysis never guesses this: the account is not
-                      printed on the document. */}
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    The account the money left from.
-                  </p>
                     </div>
 
                 </div>
@@ -1105,8 +1086,7 @@ const ZohoPaymentVoucherDetail = () => {
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
                   {appliedDocs.length === 0 ? (
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Nothing applied — the payment posts as an unapplied
-                      credit against the vendor.
+                      Nothing applied — posts as an unapplied credit.
                     </p>
                   ) : (
                     appliedDocs.map((row, index) => (

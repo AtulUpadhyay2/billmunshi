@@ -1215,20 +1215,6 @@ const ZohoSalesBillDetail = () => {
                       </div>
                     )}
 
-                    {/* Customer Not Found Warning */}
-                    {analysedData?.to?.name &&
-                      !customerForm.selectedCustomer && (
-                        <div className="mt-2">
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                            <Icon
-                              icon="heroicons:exclamation-triangle"
-                              className="w-3 h-3"
-                            />
-                            Customer not found in the list, please add new
-                            customer
-                          </div>
-                        </div>
-                      )}
                   </div>
 
                 </div>

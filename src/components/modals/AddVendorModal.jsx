@@ -213,9 +213,8 @@ const AddVendorModal = ({
           />
           {nameGstMismatch && (
             <p className="mt-1 text-[11px] leading-snug text-amber-600 dark:text-amber-400">
-              This GSTIN belongs to a business whose name starts with
-              "{gstinNameInitial(gstIn)}". Check the party name on the bill —
-              OCR may have picked the customer or the invoice software's name.
+              This GSTIN belongs to a name starting with
+              "{gstinNameInitial(gstIn)}".
             </p>
           )}
         </div>
@@ -267,9 +266,6 @@ const AddVendorModal = ({
                 <option key={p} value={p} />
               ))}
             </datalist>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Pick an existing parent, or type a new one.
-            </p>
           </div>
         </div>
 
@@ -282,9 +278,7 @@ const AddVendorModal = ({
             className="mt-px shrink-0 text-sm text-slate-400 dark:text-slate-500"
           />
           <span>
-            The {partyConfig.noun.toLowerCase()} is created in Billmunshi immediately and
-            queued for Tally sync. Tally's TCP will import it in the next poll
-            cycle, usually within ~30 seconds.
+            Created now; Tally imports it within about 30 seconds.
           </span>
         </p>
       </form>

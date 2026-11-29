@@ -105,6 +105,7 @@ const Accuracy = lazy(() => import("./pages/workspace/accuracy"));
 // Settings
 const Members = lazy(() => import("./pages/settings/members"));
 const SupportAccess = lazy(() => import("./pages/settings/support-access"));
+const Billing = lazy(() => import("./pages/settings/billing"));
 
 // Clients
 const Clients = lazy(() => import("./pages/client"));
@@ -378,6 +379,7 @@ function App() {
           {/** Settings */}
           <Route path="members" element={<Members />} />
           <Route path="settings/support-access" element={<SupportAccess />} />
+          <Route path="settings/billing" element={<Billing />} />
 
           {/* Clients */}
           <Route path="clients" element={<Clients />} />

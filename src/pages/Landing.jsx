@@ -7,6 +7,7 @@ import Seo from '@/components/Seo';
 import BrandMark, { BrandWordmark } from '@/components/BrandMark';
 import { CookieSettingsLink } from '@/components/cookies';
 import { PAGE_SEO, buildFaqSchema } from '@/config/seo';
+import { getApiUrl } from '@/config/api';
 import { SupportChatLauncher } from '@/components/support/SupportChat';
 
 // The marketing page is a fixed dark canvas. It does not follow the app's
@@ -229,8 +230,111 @@ const NAV_LINKS = [
     { href: '#how-it-helps', label: 'Why Billmunshi' },
     { href: '#how-it-works', label: 'How it works' },
     { href: '#integrations', label: 'Integrations' },
+    { href: '#pricing', label: 'Pricing' },
     { href: '#faq', label: 'FAQ' },
 ];
+
+/* The footer offers the client app. The org-scoped help endpoint needs a
+   token and an organization, and this page has neither, so it reads the
+   public list of active releases. An empty list renders nothing: a
+   download link that leads nowhere is worse than no link. */
+/* The footer's icon row, all of it administered rather than written
+   here: the Android build comes from the app releases, the rest from the
+   social links table. Marketing adds a channel in the admin and it
+   appears; nothing ships for it. Either request failing just means fewer
+   icons — the footer is never broken by a dead marketing link. */
+const SOCIAL_ICONS = {
+    youtube: 'simple-icons:youtube',
+    linkedin: 'simple-icons:linkedin',
+    x: 'simple-icons:x',
+    facebook: 'simple-icons:facebook',
+    instagram: 'simple-icons:instagram',
+    whatsapp: 'simple-icons:whatsapp',
+};
+
+const useFooterLinks = () => {
+    const [links, setLinks] = useState([]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const json = (path) =>
+            fetch(getApiUrl(path))
+                .then((res) => (res.ok ? res.json() : []))
+                .catch(() => []);
+
+        Promise.all([json('/tally/app-downloads/'), json('/site/social-links/')]).then(
+            ([apps, socials]) => {
+                if (cancelled) return;
+                const android = (Array.isArray(apps) ? apps : []).find(
+                    (row) => row.platform === 'android' && row.url,
+                );
+                const rows = [];
+                if (android) {
+                    rows.push({
+                        key: 'android',
+                        icon: 'simple-icons:android',
+                        url: android.url,
+                        label: `Download the Billmunshi Android app (v${android.version})`,
+                    });
+                }
+                (Array.isArray(socials) ? socials : []).forEach((row) => {
+                    const icon = SOCIAL_ICONS[row.platform];
+                    if (!icon || !row.url) return;
+                    rows.push({
+                        key: row.platform,
+                        icon,
+                        url: row.url,
+                        label: `Billmunshi on ${row.label}`,
+                    });
+                });
+                setLinks(rows);
+            },
+        );
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    return links;
+};
+
+
+const PLANS_ENDPOINT = '/plans/public/';
+
+const usePublicPlans = () => {
+    const [plans, setPlans] = useState(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch(getApiUrl(PLANS_ENDPOINT))
+            .then((res) => (res.ok ? res.json() : null))
+            .then((body) => {
+                if (cancelled) return;
+                const rows = Array.isArray(body) ? body : body?.results;
+                setPlans(Array.isArray(rows) ? rows : []);
+            })
+            // An empty list, not a crash: the section hides itself rather
+            // than showing prices nobody has published.
+            .catch(() => !cancelled && setPlans([]));
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    return plans;
+};
+
+const inr = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+/* `features` is a JSON column, so it arrives as a list on some rows and
+   as an object on others. Only strings are shown. */
+const planFeatures = (features) => {
+    if (Array.isArray(features)) return features.filter((item) => typeof item === 'string');
+    if (features && typeof features === 'object') {
+        return Object.values(features).filter((item) => typeof item === 'string');
+    }
+    return [];
+};
 
 const ThemeToggle = ({ theme, onToggle, className = '' }) => (
     <button
@@ -271,6 +375,8 @@ const Landing = () => {
 
     useRevealOnScroll();
     const typedWord = useTypedWord(TYPED_WORDS);
+    const footerLinks = useFooterLinks();
+    const plans = usePublicPlans();
 
     const stats = [
         { value: '70%', label: 'Hours saved in bill processing' },
@@ -769,6 +875,111 @@ const Landing = () => {
                     </div>
                 </section>
 
+                {/* Nothing until the plans arrive. A "Pricing" heading over
+                    an empty row says the product has no prices, which is
+                    worse than the section not being there yet. */}
+                {plans?.length > 0 && (
+                <section id="pricing" data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                    <h2 className="text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">Pricing</h2>
+                    <p className="mt-4 max-w-[48ch] text-pretty text-base leading-relaxed text-[var(--lp-muted)] sm:text-lg">
+                        Priced on the bills you actually process and the people who need an account.
+                        Start on the trial; move up when the volume asks for it.
+                    </p>
+
+                    <div className="mt-12 grid gap-5 lg:grid-cols-3">
+                        {plans.map((plan, index) => {
+                            /* The middle card is the one most firms land on, so it
+                               carries the only filled button in the row. */
+                            const recommended = plans.length === 3 && index === 1;
+                            const free = Number(plan.price) === 0;
+                            const cadence = free
+                                ? `for ${plan.trial_days || 30} days`
+                                : plan.billing_cycle === 'YEARLY'
+                                  ? '/year'
+                                  : '/month';
+                            /* A paid plan is bought from inside the
+                               product — the checkout needs an organisation
+                               to bill and a signed-in user to bill it to.
+                               Registration is the first step either way;
+                               the trial starts there and Plan & billing is
+                               where it is upgraded. */
+                            const cta = free
+                                ? { to: '/auth/register', label: 'Start for Free' }
+                                : { to: '/auth/register', label: 'Get started' };
+                            return (
+                                <article
+                                    key={plan.code || plan.name}
+                                    className={`flex flex-col rounded-xl border bg-[var(--lp-panel)] p-6 transition-colors sm:p-8 ${
+                                        recommended
+                                            ? 'border-[var(--green)]/50'
+                                            : 'border-[var(--lp-line)] hover:border-[var(--green)]/40'
+                                    }`}
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <h3 className="text-lg font-semibold tracking-[-0.03em] text-[var(--lp-fg)]">
+                                            {plan.name}
+                                        </h3>
+                                        {recommended && (
+                                            <span className="shrink-0 rounded-full bg-[var(--green-wash)] px-2.5 py-1 text-[10px] font-semibold tracking-[0.1em] text-[var(--green-hi)]">
+                                                MOST POPULAR
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <p className="mt-2 min-h-[2.75rem] text-sm leading-relaxed text-[var(--lp-muted)]">
+                                        {plan.description}
+                                    </p>
+
+                                    <p className="mt-6 flex items-baseline gap-1.5">
+                                        <span className="text-4xl font-semibold tabular-nums tracking-[-0.04em] text-[var(--lp-fg)]">
+                                            ₹{inr.format(Number(plan.price) || 0)}
+                                        </span>
+                                        <span className="text-sm text-[var(--lp-muted)]">{cadence}</span>
+                                    </p>
+
+                                    <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-[var(--lp-line)]">
+                                        {[
+                                            [plan.monthly_bill_quota, free ? 'bills' : 'bills / month'],
+                                            [plan.max_users, 'users'],
+                                        ].map(([value, label]) => (
+                                            <div key={label} className="bg-[var(--lp-bg)] px-4 py-3">
+                                                <dt className="text-xl font-semibold tabular-nums tracking-[-0.03em] text-[var(--green-hi)]">
+                                                    {value == null ? '—' : inr.format(Number(value))}
+                                                </dt>
+                                                <dd className="mt-0.5 text-[13px] text-[var(--lp-muted)]">{label}</dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+
+                                    <ul className="mt-6 flex-1 space-y-3 text-sm leading-relaxed text-[var(--lp-muted-2)]">
+                                        {planFeatures(plan.features).map((feature) => (
+                                            <li key={feature} className="flex gap-3">
+                                                <Icon
+                                                    icon="heroicons:check-circle"
+                                                    className="mt-0.5 shrink-0 text-base text-[var(--green)]"
+                                                />
+                                                <span>{feature}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+
+                                    <Link
+                                        to={cta.to}
+                                        className={`${recommended ? primaryBtn : secondaryBtn} mt-8 w-full`}
+                                    >
+                                        {cta.label}
+                                    </Link>
+                                </article>
+                            );
+                        })}
+                    </div>
+
+                    <p className="mt-6 text-[13px] text-[var(--lp-muted)]">
+                        Prices in INR, exclusive of GST. No credit card for the trial.
+                    </p>
+                </section>
+                )}
+
                 <section data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
                     {/* The closing ask was left-aligned in a half-empty row,
                         which read as another body section rather than the end
@@ -861,6 +1072,23 @@ const Landing = () => {
                             <p className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--lp-muted)]">
                                 Bill capture and accounting entries, with the accuracy your books need.
                             </p>
+                            {footerLinks.length > 0 && (
+                                <div className="mt-5 flex flex-wrap items-center gap-2">
+                                    {footerLinks.map((link) => (
+                                        <a
+                                            key={link.key}
+                                            href={link.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            aria-label={link.label}
+                                            title={link.label}
+                                            className={`inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--lp-line-2)] text-[var(--lp-muted-2)] transition hover:border-[var(--green)] hover:text-[var(--lp-fg)] ${focusRing}`}
+                                        >
+                                            <Icon icon={link.icon} className="text-lg" />
+                                        </a>
+                                    ))}
+                                </div>
+                            )}
                             <a href="mailto:support@billmunshi.com" className={`mt-5 inline-flex items-center gap-2 text-sm text-[var(--lp-muted-2)] transition hover:text-[var(--lp-fg)] ${focusRing}`}>
                                 <Icon icon="heroicons:envelope" className="text-base" />
                                 support@billmunshi.com

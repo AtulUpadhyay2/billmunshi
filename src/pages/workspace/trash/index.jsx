@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
+import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/react";
 import TablePagination from "@/components/ui/TablePagination";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import FileViewerModal from "@/components/modals/FileViewerModal";
@@ -20,6 +21,16 @@ import { CONTROL_SEARCH } from "@/constants/ui";
  * every filter key is `module:slug`. The Approvals queue solved the same
  * ambiguity the same way.
  */
+
+// Where a trashed Tally document can be sent. Same five lists the
+// bill pages' own "Move to" offers, named the same way.
+const MOVE_TARGETS = [
+  { key: "vendor", label: "Purchase Voucher", icon: "heroicons:document-text" },
+  { key: "sales", label: "Sales Voucher", icon: "heroicons:document-currency-rupee" },
+  { key: "expense", label: "Journal Entry", icon: "heroicons:book-open" },
+  { key: "payment", label: "Payment Voucher", icon: "heroicons:credit-card" },
+  { key: "receipt", label: "Receipt Voucher", icon: "heroicons:banknotes" },
+];
 
 const btnBase =
   "inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50";
@@ -174,6 +185,69 @@ const Trash = () => {
     const t = types.find((x) => x.module === scope && x.slug === slug);
     return t ? `${t.module_label} ${t.label}` : slug;
   }, [typeFilter, types]);
+
+  // Correction 23: pick several documents and send them somewhere —
+  // back where they were, or to a different voucher list. Keyed by
+  // module:type:id because an id alone is only unique within a type.
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const selKey = (item) => `${rowKey(item)}:${item.id}`;
+  const selectedRows = useMemo(
+    () => pageRows.filter((r) => selectedKeys.has(selKey(r))),
+    [pageRows, selectedKeys],
+  );
+  const allOnPageSelected =
+    pageRows.length > 0 && pageRows.every((r) => selectedKeys.has(selKey(r)));
+
+  const toggleRow = (item) =>
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      const k = selKey(item);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+
+  const toggleAllOnPage = () =>
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) pageRows.forEach((r) => next.delete(selKey(r)));
+      else pageRows.forEach((r) => next.add(selKey(r)));
+      return next;
+    });
+
+  // Only Tally documents can change list, and only while they are still
+  // Draft or Analysed — the move endpoint refuses anything further
+  // along, and offering it here would just produce a row of failures.
+  const movableRows = useMemo(
+    () =>
+      selectedRows.filter(
+        (r) => r.module === "tally" && ["Draft", "Analysed"].includes(r.status),
+      ),
+    [selectedRows],
+  );
+
+  const runBulk = async (label, fn) => {
+    setBulkBusy(true);
+    try {
+      const failed = await fn();
+      const ok = selectedRows.length - failed.length;
+      if (ok > 0) globalToast.success(`${ok} document(s) ${label}`);
+      if (failed.length > 0) {
+        globalToast.error(
+          `${failed.length} could not be ${label}: ` +
+            (failed[0].err?.response?.data?.detail ||
+              failed[0].err?.message ||
+              "unknown error"),
+        );
+      }
+      setSelectedKeys(new Set());
+      refetch();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const handleRestore = async (item) => {
     setRestoringIds((p) => new Set([...p, item.id]));
@@ -392,6 +466,80 @@ const Trash = () => {
           </div>
         )}
 
+        {/* Correction 23: the bar only exists while something is picked,
+            so the page is unchanged for the common case of restoring
+            one document. */}
+        {selectedRows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-3 md:px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-blue-50/60 dark:bg-blue-950/20">
+            <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+              {selectedRows.length} selected
+            </span>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => runBulk("restored", () => actions.restoreMany(selectedRows))}
+              className={btnNeutral}
+            >
+              <Icon
+                icon={bulkBusy ? "heroicons:arrow-path" : "heroicons:arrow-uturn-left"}
+                className={`text-sm ${bulkBusy ? "animate-spin" : ""}`}
+              />
+              Restore
+            </button>
+
+            <Menu as="div" className="relative">
+              <MenuButton className={btnNeutral} disabled={bulkBusy || movableRows.length === 0}>
+                <Icon icon="heroicons:arrow-right-circle" className="text-sm" />
+                Move to
+                <Icon icon="heroicons:chevron-down" className="text-xs" />
+              </MenuButton>
+              <MenuItems
+                anchor="bottom start"
+                className="mt-1 w-56 z-50 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg dark:shadow-black/40 focus:outline-none py-1"
+              >
+                {MOVE_TARGETS.map((t) => (
+                  <MenuItem key={t.key}>
+                    {({ focus }) => (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runBulk("moved", () =>
+                            actions.moveOutOfTrash(movableRows, t.key),
+                          )
+                        }
+                        className={`w-full text-left px-2.5 py-1.5 text-xs font-medium flex items-center gap-2 ${
+                          focus ? "bg-slate-50 dark:bg-slate-800" : ""
+                        } text-slate-900 dark:text-white`}
+                      >
+                        <Icon icon={t.icon} className="text-sm text-blue-600 shrink-0" />
+                        {t.label}
+                      </button>
+                    )}
+                  </MenuItem>
+                ))}
+              </MenuItems>
+            </Menu>
+
+            {/* Said once, here, rather than greying rows the user has
+                already picked: the count is what they need to reconcile
+                against what they selected. */}
+            {movableRows.length !== selectedRows.length && (
+              <span className="text-[11px] text-amber-700 dark:text-amber-500">
+                {selectedRows.length - movableRows.length} of these cannot be moved —
+                only Tally documents still in Draft or Analysed can change list.
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSelectedKeys(new Set())}
+              className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+
         {/* Body — dimmed while a refetch is in flight, since the rows on
             screen are the previous response's until the new one lands. */}
         <div
@@ -433,6 +581,15 @@ const Trash = () => {
             <table className="w-full">
               <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                 <tr>
+                  <th className={`${thBase} w-8`}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all on this page"
+                      checked={allOnPageSelected}
+                      onChange={toggleAllOnPage}
+                      className="w-3.5 h-3.5 cursor-pointer accent-blue-600"
+                    />
+                  </th>
                   <th className={thBase}>Document</th>
                   <th className={thBase}>Module</th>
                   <th className={thBase}>Type</th>
@@ -451,6 +608,15 @@ const Trash = () => {
                     key={`${rowKey(item)}-${item.id}`}
                     className="group border-b border-slate-100 dark:border-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                   >
+                    <td className={tdBase}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.name || "document"}`}
+                        checked={selectedKeys.has(selKey(item))}
+                        onChange={() => toggleRow(item)}
+                        className="w-3.5 h-3.5 cursor-pointer accent-blue-600"
+                      />
+                    </td>
                     <td className={tdBase}>
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
