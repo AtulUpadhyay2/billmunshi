@@ -58,7 +58,6 @@ const useTypedWord = (words) => {
 
 const useRevealOnScroll = () => {
     useLayoutEffect(() => {
-        const nodes = Array.from(document.querySelectorAll('[data-reveal]'));
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
         if (reduced || typeof IntersectionObserver === 'undefined') return;
@@ -76,8 +75,27 @@ const useRevealOnScroll = () => {
             { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
         );
 
-        nodes.forEach((el) => observer.observe(el));
+        const observeAll = () => {
+            document
+                .querySelectorAll('[data-reveal]:not([data-reveal="shown"])')
+                .forEach((el) => observer.observe(el));
+        };
+        observeAll();
+
+        /* A section that is not in the DOM on the first pass was never
+           observed, and an unobserved section keeps the opacity-0 the
+           `reveal-ready` class gave it — invisible for good. The pricing
+           block waits on a fetch, so it arrives after this effect has
+           run and did exactly that. Watching for new nodes keeps the
+           effect honest for anything else rendered late.
+
+           Re-observing an element already being observed is a no-op, so
+           running the sweep again on every mutation is safe. */
+        const mutations = new MutationObserver(observeAll);
+        mutations.observe(document.body, { childList: true, subtree: true });
+
         return () => {
+            mutations.disconnect();
             observer.disconnect();
             document.documentElement.classList.remove('reveal-ready');
         };
