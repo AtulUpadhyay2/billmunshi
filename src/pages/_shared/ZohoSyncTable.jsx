@@ -123,7 +123,7 @@ const ZohoSyncTable = ({
           No workspace selected
         </p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view {title.toLowerCase()}.
+          Please select an organization to view {title.toLowerCase()}.
         </p>
       </div>
     );

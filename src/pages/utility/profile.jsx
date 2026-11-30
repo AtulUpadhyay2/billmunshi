@@ -1,7 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { toast } from "sonner";
 import Icon from "@/components/ui/Icon";
-import { useGetProfileQuery } from "@/store/api/auth/authApiSlice";
+import {
+  useGetProfileQuery,
+  useUpdateProfileMutation,
+  useUpdateOrganizationMutation,
+} from "@/store/api/auth/authApiSlice";
+import { setSelectedOrganization } from "@/store/api/auth/authSlice";
+import { cleanGstinInput, gstinFormatError } from "@/utils/gstin";
 import Loading from "@/components/Loading";
 import ChangePasswordModal from "@/components/modals/ChangePasswordModal";
 
@@ -52,10 +60,125 @@ const Chip = ({ tone = "slate", icon, children }) => (
   </span>
 );
 
+// Correction 8: the fields the client asked to be editable — the user's
+// own name, the company name and the GST number. The name sits on the
+// user, the other two on the organisation, so an edit here is two
+// separate saves and the company half only appears to an org admin.
+const FIELD_LABEL =
+  "text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400";
+const FIELD_INPUT =
+  "mt-1 w-full h-8 px-2.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
+const BTN_SM =
+  "inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed";
+const BTN_SM_SOFT = `${BTN_SM} text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800`;
+const BTN_SM_PRIMARY = `${BTN_SM} text-white bg-blue-600 hover:bg-blue-700`;
+
 const profile = () => {
-  const { data: userProfile, error, isLoading } = useGetProfileQuery();
+  const { data: userProfile, error, isLoading, refetch } = useGetProfileQuery();
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] =
     useState(false);
+
+  const dispatch = useDispatch();
+  const { selectedOrganization } = useSelector((state) => state.auth);
+  const [updateProfileApi, { isLoading: savingName }] =
+    useUpdateProfileMutation();
+  const [updateOrganizationApi, { isLoading: savingOrg }] =
+    useUpdateOrganizationMutation();
+
+  const [editingName, setEditingName] = useState(false);
+  const [nameForm, setNameForm] = useState({ first_name: "", last_name: "" });
+  const [editingOrg, setEditingOrg] = useState(false);
+  const [orgForm, setOrgForm] = useState({ name: "", gst_number: "" });
+
+  // The organisation row carried in `organizations` is the one the
+  // header is switched to, and it is what the rest of the app reads, so
+  // the form is seeded from it rather than from the membership list.
+  const activeOrg =
+    (userProfile?.organizations || []).find(
+      (o) => o.id === selectedOrganization?.id,
+    ) ||
+    userProfile?.organizations?.[0] ||
+    null;
+  const isOrgAdmin = activeOrg?.role === "ADMIN";
+
+  useEffect(() => {
+    setNameForm({
+      first_name: userProfile?.first_name || "",
+      last_name: userProfile?.last_name || "",
+    });
+  }, [userProfile?.first_name, userProfile?.last_name]);
+
+  useEffect(() => {
+    setOrgForm({
+      name: activeOrg?.name || "",
+      gst_number: activeOrg?.gst_number || "",
+    });
+  }, [activeOrg?.name, activeOrg?.gst_number]);
+
+  const orgGstError = gstinFormatError(orgForm.gst_number);
+
+  const saveName = async () => {
+    const first = nameForm.first_name.trim();
+    if (!first) {
+      toast.error("First name is required");
+      return;
+    }
+    try {
+      await updateProfileApi({
+        first_name: first,
+        last_name: nameForm.last_name.trim(),
+      }).unwrap();
+      await refetch();
+      setEditingName(false);
+      toast.success("Name updated");
+    } catch (err) {
+      toast.error(
+        err?.data?.detail || err?.data?.first_name?.[0] || "Could not save name",
+      );
+    }
+  };
+
+  const saveOrg = async () => {
+    const name = orgForm.name.trim();
+    if (!name) {
+      toast.error("Company name is required");
+      return;
+    }
+    const gst = cleanGstinInput(orgForm.gst_number);
+    if (gst && orgGstError) {
+      toast.error(orgGstError);
+      return;
+    }
+    try {
+      const response = await updateOrganizationApi({
+        organizationId: activeOrg.id,
+        name,
+        gst_number: gst,
+      }).unwrap();
+      const saved = response?.data;
+      // Keep the header and every org-scoped query on the new name
+      // without a reload; they all read `selectedOrganization`.
+      if (saved && selectedOrganization?.id === saved.id) {
+        dispatch(
+          setSelectedOrganization({
+            ...selectedOrganization,
+            name: saved.name,
+            gst_number: saved.gst_number,
+          }),
+        );
+      }
+      await refetch();
+      setEditingOrg(false);
+      toast.success("Company details updated");
+    } catch (err) {
+      toast.error(
+        err?.data?.detail ||
+          err?.data?.gst_number?.[0] ||
+          err?.data?.name?.[0] ||
+          "Could not save company details",
+      );
+    }
+  };
 
   if (isLoading) {
     return (
@@ -192,8 +315,78 @@ const profile = () => {
           <div className={CARD}>
             <div className={CARD_HEAD}>
               <span className={CARD_TITLE}>Personal Information</span>
+              {editingName ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditingName(false)}
+                    disabled={savingName}
+                    className={BTN_SM_SOFT}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={saveName}
+                    disabled={savingName}
+                    className={BTN_SM_PRIMARY}
+                  >
+                    {savingName ? "Saving…" : "Save"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setEditingName(true)}
+                  className={BTN_SM_SOFT}
+                >
+                  <Icon icon="heroicons:pencil-square" className="text-xs" />
+                  Edit name
+                </button>
+              )}
             </div>
             <div className="p-3.5 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <span className="shrink-0 w-7 h-7 rounded-md bg-slate-50 dark:bg-slate-800/60 ring-1 ring-slate-200 dark:ring-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center">
+                  <Icon icon="heroicons:user" className="text-sm" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className={FIELD_LABEL}>User name</div>
+                  {editingName ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={nameForm.first_name}
+                        onChange={(e) =>
+                          setNameForm((prev) => ({
+                            ...prev,
+                            first_name: e.target.value,
+                          }))
+                        }
+                        placeholder="First name"
+                        className={FIELD_INPUT}
+                      />
+                      <input
+                        type="text"
+                        value={nameForm.last_name}
+                        onChange={(e) =>
+                          setNameForm((prev) => ({
+                            ...prev,
+                            last_name: e.target.value,
+                          }))
+                        }
+                        placeholder="Last name"
+                        className={FIELD_INPUT}
+                      />
+                    </div>
+                  ) : (
+                    <div className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                      {userProfile?.full_name || "Not set"}
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="flex items-start gap-2.5">
                 <span className="shrink-0 w-7 h-7 rounded-md bg-slate-50 dark:bg-slate-800/60 ring-1 ring-slate-200 dark:ring-slate-700 text-slate-500 dark:text-slate-400 flex items-center justify-center">
                   <Icon icon="heroicons:envelope" className="text-sm" />
@@ -323,6 +516,117 @@ const profile = () => {
         </div>
 
         <div className="lg:col-span-6 col-span-12 space-y-3">
+          {/* Company details. Editable by an org admin; a member sees the
+              same values without the controls, because the endpoint
+              refuses them anyway. */}
+          {activeOrg && (
+            <div className={CARD}>
+              <div className={CARD_HEAD}>
+                <span className={CARD_TITLE}>Company Details</span>
+                {isOrgAdmin ? (
+                  editingOrg ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingOrg(false)}
+                        disabled={savingOrg}
+                        className={BTN_SM_SOFT}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={saveOrg}
+                        disabled={savingOrg}
+                        className={BTN_SM_PRIMARY}
+                      >
+                        {savingOrg ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEditingOrg(true)}
+                      className={BTN_SM_SOFT}
+                    >
+                      <Icon
+                        icon="heroicons:pencil-square"
+                        className="text-xs"
+                      />
+                      Edit
+                    </button>
+                  )
+                ) : (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Admins only
+                  </span>
+                )}
+              </div>
+              <div className="p-3.5 space-y-3">
+                <div>
+                  <div className={FIELD_LABEL}>Company name</div>
+                  {editingOrg ? (
+                    <input
+                      type="text"
+                      value={orgForm.name}
+                      onChange={(e) =>
+                        setOrgForm((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      placeholder="Registered company name"
+                      className={FIELD_INPUT}
+                    />
+                  ) : (
+                    <div className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-white">
+                      {activeOrg.name}
+                    </div>
+                  )}
+                  {/* Correction 10 lives on the other side of this field:
+                      a name shorter than the one the bills print is what
+                      made them come back flagged External. */}
+                  {editingOrg && (
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Use the name as it appears on your bills. Bills are
+                      matched against it.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <div className={FIELD_LABEL}>GST no</div>
+                  {editingOrg ? (
+                    <>
+                      <input
+                        type="text"
+                        value={orgForm.gst_number}
+                        onChange={(e) =>
+                          setOrgForm((prev) => ({
+                            ...prev,
+                            gst_number: e.target.value.toUpperCase(),
+                          }))
+                        }
+                        placeholder="15-character GSTIN"
+                        maxLength={15}
+                        className={`${FIELD_INPUT} font-mono uppercase ${
+                          orgGstError
+                            ? "border-rose-400 dark:border-rose-700"
+                            : ""
+                        }`}
+                      />
+                      {orgGstError && (
+                        <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                          {orgGstError}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="mt-0.5 text-xs font-semibold font-mono text-slate-900 dark:text-white">
+                      {activeOrg.gst_number || "Not set"}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Organizations */}
           {userProfile?.organizations &&
             userProfile.organizations.length > 0 && (

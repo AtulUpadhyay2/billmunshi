@@ -172,9 +172,14 @@ const TallyAccountInfo = () => {
   // Derive the canonical Tally API base URL from the backend response.
   // - Prefer an explicit `base_url` field if the backend provides one.
   // - Otherwise trim any existing endpoint URL (.../org/<id>/<resource>/) back to .../org/<id>/.
+  // Correction 9: shown without a trailing slash. The Tally config
+  // appends its own path to this, so a slash here became a double slash
+  // in every call it made. Trimmed on the way out of the backend too;
+  // trimmed again here so an older response is displayed the same way.
   const apiBaseUrl = useMemo(() => {
     if (!helpData) return "";
-    if (helpData.base_url) return helpData.base_url;
+    const trim = (value) => String(value).replace(/\/+$/, "");
+    if (helpData.base_url) return trim(helpData.base_url);
     const sample =
       helpData.ledgers ||
       helpData.masters ||
@@ -182,14 +187,14 @@ const TallyAccountInfo = () => {
       helpData.expense_bills_sync_external;
     if (!sample) return "";
     const match = String(sample).match(/^(.*\/org\/[^/]+\/)/);
-    return match ? match[1] : sample;
+    return trim(match ? match[1] : sample);
   }, [helpData]);
 
   // Same logic for the TCP download — use backend-provided URL when available.
   const tcpDownloadUrl = useMemo(() => {
     if (!helpData) return "";
     if (helpData.tcp_download_url) return helpData.tcp_download_url;
-    if (apiBaseUrl) return `${apiBaseUrl}download-tcp/`;
+    if (apiBaseUrl) return `${apiBaseUrl}/download-tcp/`;
     return "";
   }, [helpData, apiBaseUrl]);
 
@@ -224,7 +229,7 @@ const TallyAccountInfo = () => {
           No workspace selected
         </p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view account information.
+          Please select an organization to view account information.
         </p>
       </div>
     );

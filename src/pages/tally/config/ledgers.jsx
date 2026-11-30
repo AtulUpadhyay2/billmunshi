@@ -107,7 +107,7 @@ const Ledgers = () => {
           No workspace selected
         </p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view chart of accounts.
+          Please select an organization to view chart of accounts.
         </p>
       </div>
     );

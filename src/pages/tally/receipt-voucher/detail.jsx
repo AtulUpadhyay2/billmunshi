@@ -2815,7 +2815,7 @@ const TallyReceiptVoucherDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view receipt voucher details.
+          Please select an organization to view receipt voucher details.
         </p>
       </div>
     );
@@ -4463,6 +4463,18 @@ const TallyReceiptVoucherDetail = () => {
                                   label="Round off"
                                   cur={cur}
                                   value={money(taxSummaryForm.round_off)}
+                                />
+                              ) : null}
+                              {/* Correction 12: the grand line below already
+                                  drops by the withheld amount, but nothing said
+                                  why — the rows above added up to a different
+                                  figure and the TDS appeared nowhere. */}
+                              {parseFloat(taxSummaryForm.tds) ? (
+                                <TotalLine
+                                  label="TDS"
+                                  note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "credit"}`}
+                                  cur={cur}
+                                  value={money(taxSummaryForm.tds)}
                                 />
                               ) : null}
                               <TotalLine

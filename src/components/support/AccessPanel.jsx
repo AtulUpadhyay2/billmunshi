@@ -560,7 +560,7 @@ export const SupportAccessBanner = () => {
         Access live
       </span>
       <span className="text-xs font-semibold truncate">
-        {session.organizationName || "Client account"}
+        {session.organizationName || "Organization account"}
       </span>
       {session.codeLabel && (
         <span className="hidden sm:inline font-mono text-[11px] text-white/80 shrink-0">

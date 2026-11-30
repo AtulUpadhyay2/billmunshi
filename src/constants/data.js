@@ -245,7 +245,7 @@ export const menuItems = [
     link: "/settings/billing",
   },
   {
-    title: "Clients",
+    title: "Organizations",
     isHide: true,
     icon: "heroicons-outline:user-group",
     link: "/clients",
@@ -383,7 +383,7 @@ export const topMenu = [
         childicon: "heroicons-outline:users",
       },
       {
-        childtitle: "Clients",
+        childtitle: "Organizations",
         childlink: "/clients",
         childicon: "heroicons-outline:user-group",
       },

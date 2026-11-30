@@ -24,6 +24,7 @@ const ZohoExpenseBill = () => {
         title: "Expense bills",
         subtitle: "Upload, analyse and post expense bills directly to Zoho Books.",
         billLabel: "expense bill",
+        dateLabel: "Voucher date",
         moveTargetLabel: "Vendor Bill",
         detailRoute: "/zoho/expense-bill",
         uploadTitle: "Upload expense bills",

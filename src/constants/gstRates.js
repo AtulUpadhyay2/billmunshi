@@ -3,12 +3,12 @@
  * rate → ledger mapping.
  *
  * GST 2.0 (in force from 22 Sep 2025) removed the 12% and 28% slabs and
- * added 40%. A bill dated before that — or one already saved — can still
+ * added 40%. 0.25% and 3% are the bullion / precious-metal slabs. A bill dated before that — or one already saved — can still
  * carry 12% / 28%. Those values are kept exactly as they are (see
  * `withCurrentRate`), so an old bill never shows one rate while saving
  * another.
  */
-export const GST_RATE_PERCENTS = [0, 5, 18, 40];
+export const GST_RATE_PERCENTS = [0, 0.25, 3, 5, 18, 40];
 
 /** Slabs that no longer exist, still accepted on older bills. */
 export const LEGACY_GST_RATE_PERCENTS = [12, 28];

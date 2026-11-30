@@ -78,7 +78,7 @@ const ClientList = () => {
       const response = await apiClient.get("/org/");
       setClients(response.data.data || []);
     } catch (error) {
-      toast.error("Failed to fetch clients list");
+      toast.error("Failed to fetch organizations list");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -184,10 +184,10 @@ const ClientList = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-            Clients
+            Organizations
           </h1>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Manage all your client workspaces from one place.
+            Manage all your organization workspaces from one place.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -206,7 +206,7 @@ const ClientList = () => {
             className={btnPrimary}
           >
             <Icon icon="heroicons:plus" className="text-sm" />
-            Add new client
+            Add new organization
           </button>
         </div>
       </div>
@@ -214,7 +214,7 @@ const ClientList = () => {
       {/* Compact stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 shrink-0">
         {[
-          { label: "Total clients", value: stats.total, icon: "heroicons:building-office-2" },
+          { label: "Total organizations", value: stats.total, icon: "heroicons:building-office-2" },
           { label: "Active", value: stats.active, icon: "heroicons:check-badge" },
           { label: "Pending", value: stats.pending, icon: "heroicons:clock" },
           { label: "Inactive", value: stats.inactive, icon: "heroicons:no-symbol" },
@@ -248,7 +248,7 @@ const ClientList = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search clients, owner, GSTIN…"
+              placeholder="Search organizations, owner, GSTIN…"
               className={CONTROL_SEARCH}
             />
           </div>
@@ -300,7 +300,7 @@ const ClientList = () => {
             <table className="min-w-full">
               <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                 <tr>
-                  <th className={thBase}>Client</th>
+                  <th className={thBase}>Organization</th>
                   <th className={`${thBase} hidden md:table-cell`}>Unique ID</th>
                   <th className={`${thBase} hidden lg:table-cell`}>GSTIN</th>
                   <th className={`${thBase} hidden md:table-cell`}>Owner</th>
@@ -321,12 +321,12 @@ const ClientList = () => {
                         />
                       </div>
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        {searchQuery || statusFilter !== "ALL" ? "No clients match your filters" : "No clients yet"}
+                        {searchQuery || statusFilter !== "ALL" ? "No organizations match your filters" : "No organizations yet"}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                         {searchQuery || statusFilter !== "ALL"
                           ? "Try a different keyword or change the filter."
-                          : "Create your first client to get started."}
+                          : "Create your first organization to get started."}
                       </p>
                       {!searchQuery && statusFilter === "ALL" && (
                         <button
@@ -335,7 +335,7 @@ const ClientList = () => {
                           className={`mt-3 ${btnPrimary}`}
                         >
                           <Icon icon="heroicons:plus" className="text-sm" />
-                          Add new client
+                          Add new organization
                         </button>
                       )}
                     </td>
@@ -447,7 +447,7 @@ const ClientList = () => {
 
       {/* Create Modal */}
       <Modal
-        title="Create new client"
+        title="Add new organization"
         labelclassName="btn-outline-dark"
         activeModal={showCreateModal}
         onClose={() => {
@@ -458,7 +458,7 @@ const ClientList = () => {
         <form onSubmit={handleCreateClient} className="space-y-3">
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Client name <span className="text-rose-500">*</span>
+              Organization name <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <Icon icon="heroicons:building-office" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none" />
@@ -466,7 +466,7 @@ const ClientList = () => {
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Enter client / organization name"
+                placeholder="Enter organization name"
                 required
                 className={CONTROL_SEARCH}
               />
@@ -548,7 +548,7 @@ const ClientList = () => {
               ) : (
                 <>
                   <Icon icon="heroicons:plus" className="text-sm" />
-                  Create client
+                  Create organization
                 </>
               )}
             </button>

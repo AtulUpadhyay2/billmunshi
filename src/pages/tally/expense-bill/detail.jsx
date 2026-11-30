@@ -2706,7 +2706,7 @@ const TallyExpenseBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view journal entry details.
+          Please select an organization to view journal entry details.
         </p>
       </div>
     );
@@ -4368,6 +4368,21 @@ const TallyExpenseBillDetail = () => {
                                   value={money(taxSummaryForm.round_off)}
                                 />
                               ) : null}
+                              {/* Correction 12: picking a TDS rate computed an
+                                  amount that then appeared in no total on this
+                                  panel, so the rate looked like it did nothing.
+                                  Withholding does not change what the bill came
+                                  to — Entry total stays the invoice figure — it
+                                  changes what the party is left owed, which is
+                                  the balancing "Payable / Paid" row below. */}
+                              {parseFloat(taxSummaryForm.tds) ? (
+                                <TotalLine
+                                  label="TDS"
+                                  note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "credit"}`}
+                                  cur={cur}
+                                  value={money(taxSummaryForm.tds)}
+                                />
+                              ) : null}
                               <TotalLine
                                 grand
                                 label="Entry total"
@@ -4395,6 +4410,15 @@ const TallyExpenseBillDetail = () => {
                                   />
                                 </>
                               )}
+                              {parseFloat(taxSummaryForm.tds) ? (
+                                <TotalLine
+                                  compare
+                                  label="Payable / Paid"
+                                  note="after TDS"
+                                  cur={cur}
+                                  value={money(taxSummaryForm.vendorAmount)}
+                                />
+                              ) : null}
                             </div>
                           </div>
                         );

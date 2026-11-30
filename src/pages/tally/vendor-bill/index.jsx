@@ -24,6 +24,7 @@ const TallyVendorBill = () => {
         title: "Purchase Vouchers",
         subtitle: "Create purchase voucher in Tally by BM automation.",
         billLabel: "purchase voucher",
+        dateLabel: "Invoice date",
         moveTargetLabel: "Journal Entry",
         detailRoute: "/tally/vendor-bill",
         uploadTitle: "Upload purchase vouchers",

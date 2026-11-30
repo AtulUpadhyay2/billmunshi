@@ -93,3 +93,30 @@ export const netOfTax = (taxableValue, rateText, inclusive) => {
   const value = parseFloat(taxableValue) || 0;
   return inclusive ? value - taxOnLine(value, rateText, inclusive) : value;
 };
+
+/**
+ * Correction 6 — the two halves of an intra-state tax are equal.
+ *
+ * CGST and SGST are each exactly half the GST on a supply; a bill or an
+ * OCR read that gives 766.66 against 766.67 is off by a rounding step,
+ * not describing two different taxes. Tally and the GST returns both
+ * reject an unequal pair, so the pair is evened out and the stray paise
+ * is left to Round Off.
+ *
+ * Only a rounding-sized gap is closed. A wider gap is a real reading
+ * problem and stays as it is, so the extraction check still reports it
+ * instead of being papered over.
+ */
+export const EQUAL_HALVES_TOLERANCE = 0.05;
+
+export const evenGstHalves = (cgstValue, sgstValue) => {
+  const cgst = parseFloat(cgstValue) || 0;
+  const sgst = parseFloat(sgstValue) || 0;
+  if (!cgst || !sgst) return { cgst, sgst, changed: false };
+  const gap = Math.abs(cgst - sgst);
+  if (gap === 0 || gap > EQUAL_HALVES_TOLERANCE) {
+    return { cgst, sgst, changed: false };
+  }
+  const half = Math.round(((cgst + sgst) / 2) * 100) / 100;
+  return { cgst: half, sgst: half, changed: true };
+};

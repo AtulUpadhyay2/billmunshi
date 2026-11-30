@@ -890,7 +890,7 @@ const BillsList = ({
           <Icon icon="heroicons:building-office" className="text-lg" />
         </div>
         <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">No workspace selected</p>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Please select a client to view {copy.billLabel}s.</p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Please select an organization to view {copy.billLabel}s.</p>
       </div>
     );
   }
@@ -1145,7 +1145,16 @@ const BillsList = ({
                   <th className={thBase}>Document</th>
                   <th className={thBase}>Status</th>
                   <th className={`${thBase} hidden lg:table-cell`}>Uploaded by</th>
-                  <th className={`${thBase} hidden md:table-cell`}>Created</th>
+                  {/* The date the document itself carries, which is the
+                      date the voucher gets in Tally. The next column is
+                      when the file was uploaded here — our own
+                      bookkeeping, not what anyone reconciles against. The
+                      label comes per list because an "invoice date" on a
+                      receipt voucher would be wrong. */}
+                  <th className={`${thBase} hidden md:table-cell`}>
+                    {copy?.dateLabel || "Bill date"}
+                  </th>
+                  <th className={`${thBase} hidden md:table-cell`}>Uploaded on</th>
                   <th className={thBase}>Action</th>
                   <th className={`${thBase} ltr:text-right rtl:text-left w-20`}>Control</th>
                 </tr>
@@ -1153,7 +1162,7 @@ const BillsList = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-3 py-10 text-center">
+                    <td colSpan={9} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon icon={searchQuery ? "heroicons:magnifying-glass" : "heroicons:document-text"} className="text-lg" />
                       </div>
@@ -1323,6 +1332,18 @@ const BillsList = ({
                         </td>
                         <td className={`${tdBase} hidden lg:table-cell text-[11px] text-slate-700 dark:text-slate-300 truncate max-w-40`}>
                           {bill.uploaded_by_name || "—"}
+                        </td>
+                        <td className={`${tdBase} hidden md:table-cell`}>
+                          <div className="inline-flex items-center gap-1 text-[11px] whitespace-nowrap">
+                            <Icon icon="heroicons:document-text" className="text-xs text-slate-400" />
+                            {bill.bill_date ? (
+                              <span className="text-slate-800 dark:text-slate-200">
+                                {formatDate(bill.bill_date)}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-600">—</span>
+                            )}
+                          </div>
                         </td>
                         <td className={`${tdBase} hidden md:table-cell`}>
                           <div className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
@@ -1574,6 +1595,21 @@ const BillsList = ({
                   <span className="font-semibold">
                     {selectedExternalBill.analysed_data?.to?.name || "Unknown"}
                   </span>
+                </p>
+                {/* Correction 10: the flag was reported without the name it
+                    was compared against, so an organisation registered
+                    under a short trade name had no way to see that the
+                    short name was the whole reason. */}
+                <p className="mt-0.5">
+                  Your organization:{" "}
+                  <span className="font-semibold">
+                    {selectedOrganization?.name || "—"}
+                  </span>
+                </p>
+                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Names that differ only in length are matched
+                  automatically. If these are the same company, correct your
+                  organization name under Settings and re-analyse.
                 </p>
               </div>
             </div>

@@ -1002,7 +1002,7 @@ const ZohoVendorBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view vendor bill details.
+          Please select an organization to view vendor bill details.
         </p>
       </div>
     );

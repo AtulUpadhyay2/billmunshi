@@ -23,6 +23,7 @@ const TallyReceiptVoucher = () => {
         title: "Receipt Vouchers",
         subtitle: "Create receipt voucher in Tally by BM automation.",
         billLabel: "receipt voucher",
+        dateLabel: "Voucher date",
         detailRoute: "/tally/receipt-voucher",
         uploadTitle: "Upload receipt vouchers",
       }}

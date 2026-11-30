@@ -56,6 +56,7 @@ import {
   totalLineDiscount,
   taxOnLine,
   netOfTax,
+  evenGstHalves,
 } from "@/utils/taxBase";
 import { toast } from "sonner";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
@@ -175,13 +176,16 @@ const computeLineTax = (
     return { cgst: "0.00", sgst: "0.00", igst: "0.00" };
   if (isInterState)
     return { cgst: "0.00", sgst: "0.00", igst: total.toFixed(2) };
-  // Round one half and give the other the remainder. Rounding both
-  // independently turns a 18.91 total into 9.46 + 9.46 = 18.92 — a
-  // paisa the bill never charged, on every line with odd paise.
-  const cgst = Math.round((total / 2) * 100) / 100;
+  // Correction 6: CGST and SGST are equal halves, always. Giving one of
+  // them the remainder kept the pair's sum exact but printed 766.66
+  // against 766.67, which is not a split GST returns or Tally will
+  // accept — the two components of an intra-state tax are equal by law.
+  // The half-paisa that no longer fits lands in Round Off, which is
+  // computed at verify precisely to absorb this.
+  const half = Math.round((total / 2) * 100) / 100;
   return {
-    cgst: cgst.toFixed(2),
-    sgst: (total - cgst).toFixed(2),
+    cgst: half.toFixed(2),
+    sgst: half.toFixed(2),
     igst: "0.00",
   };
 };
@@ -1065,9 +1069,14 @@ const TallyVendorBillDetail = () => {
       });
       return out;
     };
-    const cgstSplit = split(cgst);
-    const sgstSplit = split(sgst);
+    // Correction 6: split the intra-state tax as one figure, then give
+    // each line equal halves. Splitting CGST and SGST separately let the
+    // residual land on a different line for each, so a line could come
+    // out 766.66 against 766.67 even when the bill totals agreed.
     const igstSplit = split(igst);
+    const intraSplit = split(Number((cgst + sgst).toFixed(2)));
+    const cgstSplit = intraSplit.map((v) => Math.round((v / 2) * 100) / 100);
+    const sgstSplit = cgstSplit;
 
     billLevelTaxHealedRef.current = true;
     setGstHeadOverride(head);
@@ -1088,6 +1097,33 @@ const TallyVendorBillDetail = () => {
     billSummaryForm.igst,
     isLocked,
   ]);
+
+  // Correction 6 — even out a CGST/SGST pair that the invoice or the OCR
+  // read a paisa apart. Runs once the lines are up and only on a
+  // rounding-sized gap, so a genuinely odd pair is left for the
+  // extraction check to report rather than quietly reshaped.
+  const halvesEvenedRef = useRef(false);
+  useEffect(() => {
+    if (halvesEvenedRef.current || isLocked) return;
+    if (!products || products.length === 0) return;
+    const carriesTax = products.some(
+      (p) => (parseFloat(p.cgst) || 0) !== 0 || (parseFloat(p.sgst) || 0) !== 0,
+    );
+    if (!carriesTax) return;
+    const anyUneven = products.some(
+      (p) => evenGstHalves(p.cgst, p.sgst).changed,
+    );
+    halvesEvenedRef.current = true;
+    if (!anyUneven) return;
+    setProducts((prev) =>
+      prev.map((p) => {
+        const { cgst, sgst, changed } = evenGstHalves(p.cgst, p.sgst);
+        return changed
+          ? { ...p, cgst: cgst.toFixed(2), sgst: sgst.toFixed(2) }
+          : p;
+      }),
+    );
+  }, [products, isLocked]);
 
   // Correction 24 — reverse charge on a bill that prints no GST.
   //
@@ -3821,7 +3857,7 @@ const TallyVendorBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view purchase voucher details.
+          Please select an organization to view purchase voucher details.
         </p>
       </div>
     );
@@ -4753,11 +4789,11 @@ const TallyVendorBillDetail = () => {
                   {/* Enhanced Products Table - Scrollable */}
                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[400px]">
                     <div className="overflow-x-auto max-h-[600px] overflow-y-auto min-h-[350px]">
-                      <table className="w-full min-w-[1000px]">
+                      <table className="w-full min-w-[1180px]">
                         <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                           <tr>
                             {productSync && (
-                              <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[150px]">
+                              <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[260px]">
                                 Item Name{" "}
                                 <span className="text-red-500">*</span>
                               </th>
@@ -4774,7 +4810,7 @@ const TallyVendorBillDetail = () => {
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[100px]">
                               HSN / SAC
                             </th>
-                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[150px]">
+                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[220px]">
                               Purchase Ledger{" "}
                               <span className="text-red-500">*</span>
                             </th>

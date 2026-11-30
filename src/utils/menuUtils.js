@@ -189,10 +189,13 @@ export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
         return true;
       }
 
-      // Handle individual Settings items (Members, Clients, Subscriptions)
+      // Handle individual Settings items (Members, Organizations,
+      // Subscriptions). Correction 1 renamed the Clients entry to
+      // Organizations; this gate matches on the title, so it had to
+      // move with it or the item would have disappeared from the menu.
       if (
         item.title === "Members" ||
-        item.title === "Clients" ||
+        item.title === "Organizations" ||
         item.title === "Subscriptions"
       ) {
         return true;

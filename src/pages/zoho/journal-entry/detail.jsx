@@ -873,7 +873,7 @@ const ZohoJournalEntryDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select a client to view journal entry details.
+          Please select an organization to view journal entry details.
         </p>
       </div>
     );

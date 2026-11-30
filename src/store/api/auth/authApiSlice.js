@@ -58,6 +58,25 @@ export const authApi = apiSlice.injectEndpoints({
         method: "GET",
       }),
     }),
+    // Correction 8: the profile page could show a name but not change
+    // one. ``me/`` has accepted PATCH all along; nothing called it.
+    updateProfile: builder.mutation({
+      query: (body) => ({
+        url: "me/",
+        method: "PATCH",
+        body,
+      }),
+    }),
+    // Company name and GST number live on the organisation, and the
+    // endpoint is admin-only — the form is hidden for a member rather
+    // than shown and then refused.
+    updateOrganization: builder.mutation({
+      query: ({ organizationId, ...body }) => ({
+        url: `org/${organizationId}/update/`,
+        method: "PATCH",
+        body,
+      }),
+    }),
     changePassword: builder.mutation({
       query: (data) => ({
         url: "auth/password/change/",
@@ -78,6 +97,8 @@ export const {
   useLoginMutation,
   useGetProfileQuery,
   useLazyGetProfileQuery,
+  useUpdateProfileMutation,
+  useUpdateOrganizationMutation,
   useChangePasswordMutation,
   useGetOrganizationsQuery,
   useLazyGetOrganizationsQuery,

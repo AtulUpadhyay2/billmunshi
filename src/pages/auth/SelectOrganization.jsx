@@ -123,7 +123,7 @@ const SelectOrganization = () => {
         navigate("/dashboard");
       }
     } catch (error) {
-      toast.error("Failed to select client");
+      toast.error("Failed to select organization");
     } finally {
       setIsSelecting(false);
     }
@@ -237,7 +237,7 @@ const SelectOrganization = () => {
           </span>
           <span className="text-slate-400">Signed in</span>
           <span className="text-slate-700 hidden sm:inline">·</span>
-          <span className="hidden sm:inline">Choose a client to continue</span>
+          <span className="hidden sm:inline">Choose an organization to continue</span>
         </div>
       </div>
 
@@ -281,7 +281,7 @@ const SelectOrganization = () => {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
               <h1 className="text-2xl md:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
-                Select a client
+                Select an organization
               </h1>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Choose the workspace you want to continue with. You can switch
@@ -298,10 +298,10 @@ const SelectOrganization = () => {
                   <Icon icon="heroicons:building-office" className="text-3xl" />
                 </div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2 tracking-tight">
-                  No clients found
+                  No organizations found
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 max-w-md mx-auto">
-                  You don't have any clients yet. Create your first client
+                  You don't have any organizations yet. Create your first one
                   workspace to get started.
                 </p>
                 <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -311,7 +311,7 @@ const SelectOrganization = () => {
                     className={BTN_PRIMARY}
                   >
                     <Icon icon="heroicons:plus" className="text-base" />
-                    Create client
+                    Create organization
                   </button>
                   <button
                     type="button"
@@ -354,7 +354,7 @@ const SelectOrganization = () => {
                       <span className="font-semibold text-slate-900 dark:text-white">
                         {filtered.length}
                       </span>{" "}
-                      of {organizations.length} client
+                      of {organizations.length} organization
                       {organizations.length !== 1 ? "s" : ""}
                     </span>
                   </div>
@@ -369,7 +369,7 @@ const SelectOrganization = () => {
                           <span className="sr-only">Select</span>
                         </th>
                         <th className={`${TH} text-left`}>
-                          Client
+                          Organization
                         </th>
                         <th className={`${TH} text-left hidden md:table-cell`}>
                           Unique ID
@@ -394,7 +394,7 @@ const SelectOrganization = () => {
                               className="text-4xl text-slate-300 dark:text-slate-700 mx-auto mb-3"
                             />
                             <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                              No clients match your search
+                              No organizations match your search
                             </p>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                               Try different keywords or clear the filter.
@@ -507,7 +507,7 @@ const SelectOrganization = () => {
                           icon="heroicons:cursor-arrow-rays"
                           className="text-slate-400 text-lg shrink-0"
                         />
-                        <span>Select a client to continue.</span>
+                        <span>Select an organization to continue.</span>
                       </>
                     )}
                   </div>
@@ -518,7 +518,7 @@ const SelectOrganization = () => {
                       className={BTN_SECONDARY}
                     >
                       <Icon icon="heroicons:plus" className="text-base" />
-                      Add new client
+                      Add new organization
                     </button>
                     <button
                       type="button"
@@ -554,7 +554,7 @@ const SelectOrganization = () => {
 
       {/* Create Modal */}
       <Modal
-        title="Create new client"
+        title="Add new organization"
         labelclassName="btn-outline-dark"
         activeModal={showCreateModal}
         onClose={() => {
@@ -565,7 +565,7 @@ const SelectOrganization = () => {
         <form onSubmit={handleCreateOrganization} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Client name <span className="text-rose-500">*</span>
+              Organization name <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <Icon
@@ -578,7 +578,7 @@ const SelectOrganization = () => {
                 onChange={(e) =>
                   setFormData({ ...formData, name: e.target.value })
                 }
-                placeholder="Enter client / organization name"
+                placeholder="Enter organization name"
                 required
                 className={CONTROL_SEARCH}
               />
@@ -675,7 +675,7 @@ const SelectOrganization = () => {
               ) : (
                 <>
                   <Icon icon="heroicons:plus" className="text-base" />
-                  Create client
+                  Create organization
                 </>
               )}
             </button>

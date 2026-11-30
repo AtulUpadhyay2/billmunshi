@@ -23,6 +23,7 @@ const ZohoSalesBill = () => {
         title: "Sales invoices",
         subtitle: "Upload, analyse and post sales invoices directly to Zoho Books.",
         billLabel: "sales invoice",
+        dateLabel: "Invoice date",
         detailRoute: "/zoho/sales-bill",
         uploadTitle: "Upload sales invoices",
       }}

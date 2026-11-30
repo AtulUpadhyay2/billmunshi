@@ -24,6 +24,7 @@ const TallyExpenseBill = () => {
         title: "Journal Entries",
         subtitle: "Create journal entry in Tally by BM automation.",
         billLabel: "journal entry",
+        dateLabel: "Voucher date",
         moveTargetLabel: "Purchase Voucher",
         detailRoute: "/tally/journal-entry",
         uploadTitle: "Upload journal entries",

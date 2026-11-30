@@ -221,7 +221,25 @@ const UploadBillModal = ({
   const [tuningId, setTuningId] = useState(null);
   const fileInputRef = useRef(null);
 
+  // The dialog stays mounted between openings, so the chosen target has
+  // to be applied when it OPENS. It was only being applied on close,
+  // against whatever `defaultTarget` happened to be at that moment —
+  // which is the previous opening's. Opening it from the Journal row
+  // then showed Purchase, from Payment showed Journal, and so on: every
+  // target one behind, and files uploaded into the wrong voucher type
+  // by anyone who trusted the picker.
+  //
+  // Keyed on the open/closed transition rather than on `defaultTarget`
+  // itself, so a prop change while the dialog is open cannot overwrite
+  // a choice the user has just made in the picker.
+  const wasOpenRef = useRef(isOpen);
   useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (justOpened) {
+      setTarget(defaultTarget);
+      return;
+    }
     if (!isOpen) {
       setItems([]);
       setIsUploading(false);
