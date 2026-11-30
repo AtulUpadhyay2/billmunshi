@@ -580,15 +580,6 @@ const profile = () => {
                       {activeOrg.name}
                     </div>
                   )}
-                  {/* Correction 10 lives on the other side of this field:
-                      a name shorter than the one the bills print is what
-                      made them come back flagged External. */}
-                  {editingOrg && (
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      Use the name as it appears on your bills. Bills are
-                      matched against it.
-                    </p>
-                  )}
                 </div>
                 <div>
                   <div className={FIELD_LABEL}>GST no</div>

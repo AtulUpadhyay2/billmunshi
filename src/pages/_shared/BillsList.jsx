@@ -1596,20 +1596,13 @@ const BillsList = ({
                     {selectedExternalBill.analysed_data?.to?.name || "Unknown"}
                   </span>
                 </p>
-                {/* Correction 10: the flag was reported without the name it
-                    was compared against, so an organisation registered
-                    under a short trade name had no way to see that the
-                    short name was the whole reason. */}
+                {/* Correction 10: the flag was reported without the name
+                    it was compared against. */}
                 <p className="mt-0.5">
                   Your organization:{" "}
                   <span className="font-semibold">
                     {selectedOrganization?.name || "—"}
                   </span>
-                </p>
-                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  Names that differ only in length are matched
-                  automatically. If these are the same company, correct your
-                  organization name under Settings and re-analyse.
                 </p>
               </div>
             </div>

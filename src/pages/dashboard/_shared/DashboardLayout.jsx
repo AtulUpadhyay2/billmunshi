@@ -516,6 +516,11 @@ const DashboardLayout = ({
     (Number(fin.total_receipt_amount) || 0);
   const gstNet = Number(insightsData?.gst?.net ?? 0);
   const gstPayable = gstNet > 0;
+  // The two figures the net is the difference of, rather than a second
+  // sentence saying what the label above already says.
+  const gstBreakdown = `Input ${formatCurrency(
+    insightsData?.gst?.input?.tax,
+  )} · Output ${formatCurrency(insightsData?.gst?.output?.tax)}`;
   const destination = isTally ? "Tally" : "Zoho Books";
 
   // Split the way a set of books is: what went out against what came
@@ -615,11 +620,7 @@ const DashboardLayout = ({
           <StatTile
             label={gstPayable ? "GST payable" : "GST credit in hand"}
             value={formatCurrency(Math.abs(gstNet))}
-            sublabel={
-              gstPayable
-                ? "Output tax exceeds input credit"
-                : "Input credit carried forward"
-            }
+            sublabel={gstBreakdown}
             icon="heroicons:scale"
             accent={gstPayable ? "amber" : "emerald"}
           />
