@@ -173,9 +173,11 @@ export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
         return enabledModuleNames.includes("tally");
       }
 
-      // Handle Tally Settings with children (Account Info, Config, Ledgers, Masters)
+      // Handle Tally Settings with children (Account Info, Config, Ledgers, Masters).
+      // Matched on the title, so the rename had to come here too or the
+      // entry would have vanished from the menu for every Tally org.
       if (
-        item.title === "Settings" &&
+        item.title === "Tally Settings" &&
         item.child &&
         item.child.some(
           (child) => child.childlink && child.childlink.startsWith("/tally/"),

@@ -44,6 +44,7 @@ import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
 import { isValidGstin } from "@/utils/gstin";
+import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import {
@@ -317,6 +318,7 @@ const TallySalesBillDetail = () => {
     invoiceNumber: "",
     customerGST: "",
     dateIssued: "",
+    voucherDate: "",
     dueDate: "",
     selectedCustomer: null,
     // Printed on the invoice and extracted since e-invoicing went in,
@@ -374,6 +376,7 @@ const TallySalesBillDetail = () => {
   // State for date validation errors
   const [dateErrors, setDateErrors] = useState({
     dateIssued: "",
+    voucherDate: "",
     dueDate: "",
   });
 
@@ -1511,6 +1514,10 @@ const TallySalesBillDetail = () => {
           (data.dateIssued
             ? new Date(data.dateIssued).toISOString().split("T")[0]
             : ""),
+        // Correction 2: the date Tally will post the voucher under.
+        // Today unless the bill already carries one.
+        voucherDate:
+          toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate:
           tally?.due_date ||
           (data.dueDate
@@ -3288,6 +3295,7 @@ const TallySalesBillDetail = () => {
           // `2024-04-01` in IST after midnight — the payload silently
           // shifted by a day. Ship the string verbatim.
           bill_date: (customerForm.dateIssued || "").slice(0, 10),
+          voucher_date: (customerForm.voucherDate || "").slice(0, 10),
           due_date: (customerForm.dueDate || "").slice(0, 10),
           total_amount: parseFloat(billSummaryForm.total) || 0,
           consolidate: isConsolidated,
@@ -4490,6 +4498,21 @@ const TallySalesBillDetail = () => {
                             ? "border-rose-500 dark:border-rose-500"
                             : ""
                         }`}
+                      />
+                    </FieldCell>
+
+                    <FieldCell label="Voucher date">
+                      <input
+                        type="date"
+                        name="voucherDate"
+                        value={customerForm.voucherDate}
+                        onChange={(e) =>
+                          handleFormChange("voucherDate", e.target.value)
+                        }
+                        min="1900-01-01"
+                        max="2100-12-31"
+                        disabled={isLocked}
+                        className={FLAT_FIELD}
                       />
                     </FieldCell>
 

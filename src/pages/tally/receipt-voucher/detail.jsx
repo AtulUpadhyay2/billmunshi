@@ -40,6 +40,8 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { findVendorOption } from "@/utils/vendorMatch";
+import { isValidGstin } from "@/utils/gstin";
+import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
@@ -160,6 +162,7 @@ const TallyReceiptVoucherDetail = () => {
   const [billForm, setBillForm] = useState({
     billNumber: "",
     billDate: "",
+    voucherDate: "",
     dueDate: "",
     customerName: "",
     companyId: "",
@@ -240,6 +243,7 @@ const TallyReceiptVoucherDetail = () => {
   // State for date validation errors
   const [dateErrors, setDateErrors] = useState({
     billDate: "",
+    voucherDate: "",
     dueDate: "",
   });
 
@@ -1018,6 +1022,11 @@ const TallyReceiptVoucherDetail = () => {
           if (Number.isNaN(d.getTime())) return "";
           return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
         })(),
+        // Correction 2: the date Tally will post the voucher under.
+        // Today unless the bill already carries one, because that is the
+        // day the entry is being made.
+        voucherDate:
+          toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate: (() => {
           const raw =
             tally?.due_date ||
@@ -1185,7 +1194,10 @@ const TallyReceiptVoucherDetail = () => {
             chart_of_accounts: chartOfAccountsName,
             chart_of_accounts_id: chartOfAccountsId,
             amount: item.amount ? toMoneyString(item.amount, item.amount) : "",
-            debit_or_credit: item.debit_or_credit || "debit",
+            // Correction 1: a receipt credits the income ledger — debit
+            // was the wrong side, and every voucher had to be flipped by
+            // hand before it would balance.
+            debit_or_credit: item.debit_or_credit || "credit",
           };
         });
       } else if (tally?.products && tally.products.length > 0) {
@@ -1221,7 +1233,7 @@ const TallyReceiptVoucherDetail = () => {
             chart_of_accounts: chartOfAccountsName,
             chart_of_accounts_id: chartOfAccountsId,
             amount: item.amount ? toMoneyString(item.amount, item.amount) : "",
-            debit_or_credit: item.debit_or_credit || "debit",
+            debit_or_credit: item.debit_or_credit || "credit",
           };
         });
       } else if (rawAnalysedItems.length > 0) {
@@ -1240,7 +1252,7 @@ const TallyReceiptVoucherDetail = () => {
             item.amount != null
               ? item.amount
               : (item.price || 0) * (item.quantity || 0) || "",
-          debit_or_credit: "debit",
+          debit_or_credit: "credit",
         }));
       } else {
         // Initialize with empty expense item if no items exist
@@ -1252,7 +1264,7 @@ const TallyReceiptVoucherDetail = () => {
             chart_of_accounts: "",
             chart_of_accounts_id: null,
             amount: "",
-            debit_or_credit: "debit",
+            debit_or_credit: "credit",
           },
         ];
       }
@@ -2175,7 +2187,7 @@ const TallyReceiptVoucherDetail = () => {
         chart_of_accounts: "",
         chart_of_accounts_id: null,
         amount: "",
-        debit_or_credit: "debit",
+        debit_or_credit: "credit",
       },
     ]);
   };
@@ -2207,7 +2219,7 @@ const TallyReceiptVoucherDetail = () => {
     const groups = new Map();
     rows.forEach((row) => {
       const key = `${row.chart_of_accounts_id || "no-ledger"}|${
-        row.debit_or_credit || "debit"
+        row.debit_or_credit || "credit"
       }`;
       const existing = groups.get(key);
       if (existing) {
@@ -2320,7 +2332,7 @@ const TallyReceiptVoucherDetail = () => {
       item_details: item.item_details || "",
       ...resolveCOA(item),
       amount: item.amount ? toMoneyString(item.amount, item.amount) : "",
-      debit_or_credit: item.debit_or_credit || "debit",
+      debit_or_credit: item.debit_or_credit || "credit",
     });
 
     if (newConsolidateStatus) {
@@ -2411,6 +2423,7 @@ const TallyReceiptVoucherDetail = () => {
         voucher: billForm.billNumber || "",
         bill_no: billForm.billNumber || "",
         bill_date: billForm.billDate || "",
+        voucher_date: billForm.voucherDate || "",
         due_date: billForm.dueDate || "",
         total: formatDecimal(billForm.totalAmount),
         company_id: selectedCustomer?.company || billForm.companyId || "Unknown",
@@ -2501,7 +2514,7 @@ const TallyReceiptVoucherDetail = () => {
             chart_of_accounts_id: item.chart_of_accounts_id || null,
             chart_of_accounts: coaLedger?.name || "",
             amount: formatDecimal(item.amount),
-            debit_or_credit: item.debit_or_credit || "debit",
+            debit_or_credit: item.debit_or_credit || "credit",
           };
         }),
         consolidate: isConsolidated,
@@ -2517,7 +2530,7 @@ const TallyReceiptVoucherDetail = () => {
                   chart_of_accounts_id: item.chart_of_accounts_id || null,
                   chart_of_accounts: coaLedger?.name || "",
                   amount: formatDecimal(item.amount),
-                  debit_or_credit: item.debit_or_credit || "debit",
+                  debit_or_credit: item.debit_or_credit || "credit",
                 };
               }),
             }
@@ -3369,6 +3382,63 @@ const TallyReceiptVoucherDetail = () => {
                       {analysedData.to.address}
                     </div>
                   )}
+                  {/* Correction 5: the party's GSTIN belongs beside the
+                      party, the way the purchase page already shows it.
+                      It was three fields away in the details grid, so
+                      picking a customer appeared to fill nothing in. */}
+                  <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                    <input
+                      type="text"
+                      name="customerGST"
+                      value={billForm.customerGST}
+                      onChange={(e) =>
+                        handleFormChange("customerGST", e.target.value)
+                      }
+                      placeholder="GSTIN not on the receipt"
+                      aria-label="GST number"
+                      disabled={isLocked}
+                      readOnly={
+                        billForm.selectedCustomer &&
+                        billForm.selectedCustomer.gst_in &&
+                        !isLocked
+                      }
+                      className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
+                    />
+                    {billForm.customerGST &&
+                      !isValidGstin(billForm.customerGST) && (
+                        <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
+                          fails its check digit
+                        </span>
+                      )}
+                  </div>
+                  {(() => {
+                    const billGst = (analysedData?.to?.gst_number || "").trim();
+                    const tallyGst = (
+                      billForm.selectedCustomer?.gst_in || ""
+                    ).trim();
+                    if (!billGst || !tallyGst) return null;
+                    if (billGst.toUpperCase() === tallyGst.toUpperCase())
+                      return null;
+                    return (
+                      <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-[12px] text-rose-800 dark:text-rose-300">
+                        <Icon
+                          icon="heroicons:exclamation-triangle"
+                          className="text-base shrink-0 mt-0.5"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold">
+                            GSTIN on the receipt doesn't match Tally
+                          </div>
+                          <div className="mt-0.5">
+                            Receipt: <span className="font-mono">{billGst}</span>
+                          </div>
+                          <div className="mt-0.5">
+                            Tally: <span className="font-mono">{tallyGst}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
@@ -3426,6 +3496,20 @@ const TallyReceiptVoucherDetail = () => {
                     />
                   </FieldCell>
 
+                  <FieldCell label="Voucher date">
+                    <input
+                      type="date"
+                      value={billForm.voucherDate}
+                      onChange={(e) =>
+                        handleFormChange("voucherDate", e.target.value)
+                      }
+                      min="1900-01-01"
+                      max="2100-12-31"
+                      disabled={isLocked}
+                      className={FLAT_FIELD}
+                    />
+                  </FieldCell>
+
                   <FieldCell label="Due date" error={dateErrors.dueDate}>
                     <input
                       type="date"
@@ -3457,19 +3541,6 @@ const TallyReceiptVoucherDetail = () => {
                       optionValueKey="id"
                       disabled={isLocked}
                       size="sm"
-                    />
-                  </FieldCell>
-
-                  <FieldCell label="GST number">
-                    <input
-                      type="text"
-                      value={billForm.customerGST}
-                      onChange={(e) =>
-                        handleFormChange("customerGST", e.target.value)
-                      }
-                      placeholder="not on the bill"
-                      disabled={isLocked}
-                      className={`${FLAT_FIELD} font-mono`}
                     />
                   </FieldCell>
 

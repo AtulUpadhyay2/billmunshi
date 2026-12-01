@@ -11,6 +11,10 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
  * scale; it is kept as a prop so the ~40 existing call sites don't have to
  * change.
  */
+// Keep in step with `max-w-[min(34rem,...)]` on the panel below: the
+// measurement that picks an edge has to know how wide the panel may get.
+const PANEL_MAX_PX = 544;
+
 const SIZE_STYLES = {
   md: {
     label: "pr-6",
@@ -75,6 +79,9 @@ const SearchableDropdown = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [openUpward, setOpenUpward] = useState(false);
+  // Correction 7: the panel grows past the trigger, so it has to be told
+  // which edge to grow from or it runs off the right of the window.
+  const [alignRight, setAlignRight] = useState(false);
   const dropdownRef = useRef(null);
   const searchInputRef = useRef(null);
 
@@ -158,6 +165,11 @@ const SearchableDropdown = ({
       const shouldOpenUpward =
         spaceBelow < dropdownHeight && spaceAbove > dropdownHeight;
       setOpenUpward(shouldOpenUpward);
+
+      // The panel is no longer the width of its trigger, so a control in
+      // a narrow right-hand column would open off-screen. Grow from
+      // whichever edge has the room.
+      setAlignRight(window.innerWidth - rect.left < PANEL_MAX_PX);
     }
   };
 
@@ -291,9 +303,14 @@ const SearchableDropdown = ({
       {/* Dropdown Menu */}
       {isOpen && (
         <div
-          className={`absolute z-[999999] w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg dark:shadow-black/40 overflow-hidden ${
+          /* Correction 7: `w-full` tied the panel to the trigger, and a
+             trigger in a table column is narrow — so stock item names
+             were cut off and nobody could tell two of them apart. The
+             panel now takes the width its content needs, down to the
+             trigger's width and up to a cap. */
+          className={`absolute z-[999999] min-w-full w-max max-w-[min(34rem,calc(100vw-2rem))] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg dark:shadow-black/40 overflow-hidden ${
             openUpward ? "bottom-full mb-1" : "top-full mt-1"
-          }`}
+          } ${alignRight ? "right-0" : "left-0"}`}
         >
           {/* Search Input */}
           <div className="p-2 border-b border-slate-200 dark:border-slate-700">
@@ -351,7 +368,7 @@ const SearchableDropdown = ({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate">
+                      <span className="min-w-0 break-words">
                         {getOptionDisplay(option)}
                       </span>
                       {isSelected && (

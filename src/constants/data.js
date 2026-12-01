@@ -187,7 +187,7 @@ export const menuItems = [
 
 
   {
-    title: "Settings",
+    title: "Tally Settings",
     icon: "heroicons-outline:cog",
     link: "#",
     isHide: true,

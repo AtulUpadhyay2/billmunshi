@@ -9,6 +9,7 @@ import { CookieSettingsLink } from '@/components/cookies';
 import { PAGE_SEO, buildFaqSchema } from '@/config/seo';
 import { getApiUrl } from '@/config/api';
 import { SupportChatLauncher } from '@/components/support/SupportChat';
+import { WhatsAppLauncher } from '@/components/support/WhatsAppButton';
 
 // The marketing page is a fixed dark canvas. It does not follow the app's
 // light/dark class, so an unauthenticated visit still reads as one theme.
@@ -1144,6 +1145,7 @@ const Landing = () => {
             </footer>
 
             <SupportChatLauncher />
+            <WhatsAppLauncher />
         </div>
     );
 };

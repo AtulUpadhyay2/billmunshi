@@ -37,6 +37,7 @@ import { globalToast } from "@/utils/toast";
 import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
+import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
@@ -223,6 +224,7 @@ const TallyExpenseBillDetail = () => {
   const [billForm, setBillForm] = useState({
     billNumber: "",
     billDate: "",
+    voucherDate: "",
     dueDate: "",
     vendorName: "",
     companyId: "",
@@ -285,6 +287,7 @@ const TallyExpenseBillDetail = () => {
   // State for date validation errors
   const [dateErrors, setDateErrors] = useState({
     billDate: "",
+    voucherDate: "",
     dueDate: "",
   });
 
@@ -979,6 +982,11 @@ const TallyExpenseBillDetail = () => {
           if (Number.isNaN(d.getTime())) return "";
           return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
         })(),
+        // Correction 2: the date Tally will post the voucher under.
+        // Today unless the bill already carries one, because that is the
+        // day the entry is being made.
+        voucherDate:
+          toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate: (() => {
           const raw =
             tally?.due_date ||
@@ -2311,6 +2319,7 @@ const TallyExpenseBillDetail = () => {
         voucher: billForm.billNumber || "",
         bill_no: billForm.billNumber || "",
         bill_date: billForm.billDate || "",
+        voucher_date: billForm.voucherDate || "",
         due_date: billForm.dueDate || "",
         total: formatDecimal(billForm.totalAmount),
         company_id: selectedVendor?.company || billForm.companyId || "Unknown",
@@ -3311,6 +3320,20 @@ const TallyExpenseBillDetail = () => {
                       value={billForm.billDate}
                       onChange={(e) =>
                         handleDateChange("billDate", e.target.value)
+                      }
+                      min="1900-01-01"
+                      max="2100-12-31"
+                      disabled={isLocked}
+                      className={FLAT_FIELD}
+                    />
+                  </FieldCell>
+
+                  <FieldCell label="Voucher date">
+                    <input
+                      type="date"
+                      value={billForm.voucherDate}
+                      onChange={(e) =>
+                        handleFormChange("voucherDate", e.target.value)
                       }
                       min="1900-01-01"
                       max="2100-12-31"

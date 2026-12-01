@@ -10,6 +10,7 @@ import Logo from "./Tools/Logo";
 import Profile from "./Tools/Profile";
 import OrgSwitcher from "./Tools/OrgSwitcher";
 import { SupportChatHeaderButton } from "@/components/support/SupportChat";
+import { WhatsAppHeaderButton } from "@/components/support/WhatsAppButton";
 import useRtl from "@/hooks/useRtl";
 import useMobileMenu from "@/hooks/useMobileMenu";
 
@@ -113,6 +114,7 @@ const Header = ({ className = "custom-class" }) => {
             <div className="hidden md:block w-px h-5 bg-slate-200 dark:bg-slate-800" />
             {/* Correction 51: support chat (name / email / message). */}
             <SupportChatHeaderButton />
+            <WhatsAppHeaderButton />
             <SwitchDark />
             {width >= breakpoints.md && <Profile />}
             {/* `<` not `<=`: with `<=` this rendered at exactly 768px at the

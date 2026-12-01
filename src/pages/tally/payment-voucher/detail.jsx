@@ -39,6 +39,8 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { findVendorOption } from "@/utils/vendorMatch";
+import { isValidGstin } from "@/utils/gstin";
+import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
@@ -166,6 +168,7 @@ const TallyPaymentVoucherDetail = () => {
   const [billForm, setBillForm] = useState({
     billNumber: "",
     billDate: "",
+    voucherDate: "",
     dueDate: "",
     vendorName: "",
     companyId: "",
@@ -251,6 +254,7 @@ const TallyPaymentVoucherDetail = () => {
   // State for date validation errors
   const [dateErrors, setDateErrors] = useState({
     billDate: "",
+    voucherDate: "",
     dueDate: "",
   });
 
@@ -979,6 +983,11 @@ const TallyPaymentVoucherDetail = () => {
           if (Number.isNaN(d.getTime())) return "";
           return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
         })(),
+        // Correction 2: the date Tally will post the voucher under.
+        // Today unless the bill already carries one, because that is the
+        // day the entry is being made.
+        voucherDate:
+          toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate: (() => {
           const raw =
             tally?.due_date ||
@@ -2434,6 +2443,7 @@ const TallyPaymentVoucherDetail = () => {
         voucher: billForm.billNumber || "",
         bill_no: billForm.billNumber || "",
         bill_date: billForm.billDate || "",
+        voucher_date: billForm.voucherDate || "",
         due_date: billForm.dueDate || "",
         total: formatDecimal(billForm.totalAmount),
         company_id: selectedVendor?.company || billForm.companyId || "Unknown",
@@ -3393,6 +3403,59 @@ const TallyPaymentVoucherDetail = () => {
                       {analysedData.from.address}
                     </div>
                   )}
+                  {/* Correction 5, same gap as the receipt voucher: the
+                      party's GSTIN sits beside the party, as on the
+                      purchase page, not in the details grid. */}
+                  <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                    <input
+                      type="text"
+                      name="vendorGST"
+                      value={billForm.vendorGST}
+                      onChange={(e) =>
+                        handleFormChange("vendorGST", e.target.value)
+                      }
+                      placeholder="GSTIN not on the voucher"
+                      aria-label="GST number"
+                      disabled={isLocked}
+                      readOnly={
+                        billForm.selectedVendor &&
+                        billForm.selectedVendor.gst_in &&
+                        !isLocked
+                      }
+                      className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
+                    />
+                    {billForm.vendorGST && !isValidGstin(billForm.vendorGST) && (
+                      <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
+                        fails its check digit
+                      </span>
+                    )}
+                  </div>
+                  {(() => {
+                    const billGst = (analysedData?.from?.gst_number || "").trim();
+                    const tallyGst = (billForm.selectedVendor?.gst_in || "").trim();
+                    if (!billGst || !tallyGst) return null;
+                    if (billGst.toUpperCase() === tallyGst.toUpperCase())
+                      return null;
+                    return (
+                      <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-[12px] text-rose-800 dark:text-rose-300">
+                        <Icon
+                          icon="heroicons:exclamation-triangle"
+                          className="text-base shrink-0 mt-0.5"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold">
+                            GSTIN on the voucher doesn't match Tally
+                          </div>
+                          <div className="mt-0.5">
+                            Voucher: <span className="font-mono">{billGst}</span>
+                          </div>
+                          <div className="mt-0.5">
+                            Tally: <span className="font-mono">{tallyGst}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
@@ -3450,6 +3513,20 @@ const TallyPaymentVoucherDetail = () => {
                     />
                   </FieldCell>
 
+                  <FieldCell label="Voucher date">
+                    <input
+                      type="date"
+                      value={billForm.voucherDate}
+                      onChange={(e) =>
+                        handleFormChange("voucherDate", e.target.value)
+                      }
+                      min="1900-01-01"
+                      max="2100-12-31"
+                      disabled={isLocked}
+                      className={FLAT_FIELD}
+                    />
+                  </FieldCell>
+
                   <FieldCell label="Due date" error={dateErrors.dueDate}>
                     <input
                       type="date"
@@ -3481,19 +3558,6 @@ const TallyPaymentVoucherDetail = () => {
                       optionValueKey="id"
                       disabled={isLocked}
                       size="sm"
-                    />
-                  </FieldCell>
-
-                  <FieldCell label="GST number">
-                    <input
-                      type="text"
-                      value={billForm.vendorGST}
-                      onChange={(e) =>
-                        handleFormChange("vendorGST", e.target.value)
-                      }
-                      placeholder="not on the bill"
-                      disabled={isLocked}
-                      className={`${FLAT_FIELD} font-mono`}
                     />
                   </FieldCell>
 
