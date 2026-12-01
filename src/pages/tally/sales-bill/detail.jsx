@@ -1514,14 +1514,12 @@ const TallySalesBillDetail = () => {
           (data.dateIssued
             ? new Date(data.dateIssued).toISOString().split("T")[0]
             : ""),
-        // Correction 2: the date Tally posts the voucher under. See the
-        // receipt page — an older bill has none stored, and the sync
-        // payload falls back to the bill's own date, so the screen has
-        // to show that rather than today.
+        // Correction 2: the date Tally posts the voucher under. Today
+        // until somebody chooses otherwise, and frozen once Tally has
+        // confirmed the voucher — never the bill's own date, which is
+        // the invoice's and is left exactly as the OCR read it.
         voucherDate:
-          toDateInputValue(tally?.voucher_date) ||
-          toDateInputValue(tally?.bill_date || data?.dateIssued) ||
-          todayInputValue(),
+          toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate:
           tally?.due_date ||
           (data.dueDate
