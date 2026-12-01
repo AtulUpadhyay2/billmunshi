@@ -23,7 +23,7 @@ const ZohoPaymentVoucher = () => {
         title: "Payments",
         subtitle: "Upload, analyse and post vendor payments directly to Zoho Books.",
         billLabel: "payment",
-        dateLabel: "Voucher date",
+        dateLabel: "Bill date",
         detailRoute: "/zoho/payment-voucher",
         uploadTitle: "Upload payments",
       }}

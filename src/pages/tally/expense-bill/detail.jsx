@@ -982,11 +982,16 @@ const TallyExpenseBillDetail = () => {
           if (Number.isNaN(d.getTime())) return "";
           return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
         })(),
-        // Correction 2: the date Tally will post the voucher under.
-        // Today unless the bill already carries one, because that is the
-        // day the entry is being made.
+        // Correction 2: the date Tally posts the voucher under. A bill
+        // analysed since this field existed carries today's date already.
+        // An older one carries nothing, and then the bill's own date is
+        // shown — because that is what the sync payload falls back to,
+        // so the screen says what was actually sent. Showing today there
+        // would claim a synced voucher was dated today, which it wasn't.
         voucherDate:
-          toDateInputValue(tally?.voucher_date) || todayInputValue(),
+          toDateInputValue(tally?.voucher_date) ||
+          toDateInputValue(tally?.bill_date || data?.dateIssued) ||
+          todayInputValue(),
         dueDate: (() => {
           const raw =
             tally?.due_date ||
