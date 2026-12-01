@@ -1145,15 +1145,14 @@ const BillsList = ({
                   <th className={thBase}>Document</th>
                   <th className={thBase}>Status</th>
                   <th className={`${thBase} hidden lg:table-cell`}>Uploaded by</th>
-                  {/* The date the document itself carries, which is the
-                      date the voucher gets in Tally. The next column is
-                      when the file was uploaded here — our own
-                      bookkeeping, not what anyone reconciles against. The
-                      label comes per list because an "invoice date" on a
-                      receipt voucher would be wrong. */}
-                  <th className={`${thBase} hidden md:table-cell`}>
-                    {copy?.dateLabel || "Bill date"}
-                  </th>
+                  {/* The date Tally posts the voucher under. The column
+                      used to carry the bill's own date and was named for
+                      it — "Invoice date" on some lists, "Bill date" on
+                      others — which left two different dates sharing one
+                      word once a real voucher date existed. One date,
+                      one name. The next column is when the file was
+                      uploaded here, which is our own bookkeeping. */}
+                  <th className={`${thBase} hidden md:table-cell`}>Voucher date</th>
                   <th className={`${thBase} hidden md:table-cell`}>Uploaded on</th>
                   <th className={thBase}>Action</th>
                   <th className={`${thBase} ltr:text-right rtl:text-left w-20`}>Control</th>
@@ -1336,9 +1335,9 @@ const BillsList = ({
                         <td className={`${tdBase} hidden md:table-cell`}>
                           <div className="inline-flex items-center gap-1 text-[11px] whitespace-nowrap">
                             <Icon icon="heroicons:document-text" className="text-xs text-slate-400" />
-                            {bill.bill_date ? (
+                            {bill.voucher_date ? (
                               <span className="text-slate-800 dark:text-slate-200">
-                                {formatDate(bill.bill_date)}
+                                {formatDate(bill.voucher_date)}
                               </span>
                             ) : (
                               <span className="text-slate-400 dark:text-slate-600">—</span>

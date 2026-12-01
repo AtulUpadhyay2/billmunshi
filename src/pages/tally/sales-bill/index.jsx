@@ -23,7 +23,6 @@ const TallySalesBill = () => {
         title: "Sales Vouchers",
         subtitle: "Create sales voucher in Tally by BM automation.",
         billLabel: "sales voucher",
-        dateLabel: "Invoice date",
         detailRoute: "/tally/sales-bill",
         uploadTitle: "Upload sales vouchers",
       }}

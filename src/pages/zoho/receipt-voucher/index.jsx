@@ -23,7 +23,6 @@ const ZohoReceiptVoucher = () => {
         title: "Receipts",
         subtitle: "Upload, analyse and post customer payments directly to Zoho Books.",
         billLabel: "receipt",
-        dateLabel: "Bill date",
         detailRoute: "/zoho/receipt-voucher",
         uploadTitle: "Upload receipts",
       }}

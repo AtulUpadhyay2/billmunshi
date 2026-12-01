@@ -24,7 +24,6 @@ const ZohoJournalEntry = () => {
         title: "Journal entries",
         subtitle: "Upload, analyse and post journal entries directly to Zoho Books.",
         billLabel: "journal entry",
-        dateLabel: "Bill date",
         moveTargetLabel: "Vendor Bill",
         detailRoute: "/zoho/journal-entry",
         uploadTitle: "Upload journal entries",
