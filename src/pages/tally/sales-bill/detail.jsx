@@ -3,6 +3,7 @@ import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
+import SuggestionChip, { suggestionFor } from "@/components/bills/SuggestionChip";
 import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
@@ -731,6 +732,10 @@ const TallySalesBillDetail = () => {
     () => customerBillData?.analyzed_bill || {},
     [customerBillData],
   );
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty. The server sends nothing for a
+  // field that already carries a value.
+  const suggestions = customerBillData?.suggestions || {};
 
   // Every figure below is printed in the bill's own currency. This was
   // a hardcoded ₹ in about twenty places per page, so a dollar invoice
@@ -5420,6 +5425,7 @@ const TallySalesBillDetail = () => {
 
 
                   const ledgerPick = (row) => (
+                    <div className="min-w-0">
                     <QuickAddGroup
                       kind="ledger"
                       disabled={isLocked}
@@ -5445,6 +5451,13 @@ const TallySalesBillDetail = () => {
                         triggerClassName="rounded-r-none"
                       />
                     </QuickAddGroup>
+                    <SuggestionChip
+                      suggestion={suggestionFor(suggestions, row)}
+                      filled={!!row.ledgerId}
+                      disabled={isLocked}
+                      onApply={(s) => row.onSelect(s.value)}
+                    />
+                    </div>
                   );
 
                   const taxPick = (bucket, taxType, options) => (

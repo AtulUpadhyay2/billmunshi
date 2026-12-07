@@ -43,4 +43,19 @@ const SuggestionChip = ({ suggestion, filled, disabled, onApply }) => {
   );
 };
 
+/**
+ * The suggestion for one adjustment row.
+ *
+ * The rows are data-driven and their ``key`` is already the model's
+ * field prefix — ``round_off`` for ``round_off_taxes`` — so the field
+ * is derived rather than listed a second time. A row whose field does
+ * not follow that shape names it: the bank/cash row is keyed
+ * ``amount_paid`` on both the payment and the receipt voucher but
+ * carries a different field on each.
+ */
+export const suggestionFor = (suggestions, row) => {
+  if (!suggestions || !row) return null;
+  return suggestions[row.suggestField || `${row.key}_taxes`] || null;
+};
+
 export default SuggestionChip;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
+import SuggestionChip from "@/components/bills/SuggestionChip";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -117,6 +118,9 @@ const ZohoPaymentVoucherDetail = () => {
 
   const analysedData = paymentData?.analysed_data || {};
   const zohoData = paymentData?.zoho_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = paymentData?.suggestions || {};
 
   const isSynced =
     paymentData?.status === "Synced" || paymentData?.status === "Posted";
@@ -919,6 +923,14 @@ const ZohoPaymentVoucherDetail = () => {
                       loadingMessage="Loading accounts..."
                       noOptionsMessage="No accounts found"
                       disabled={isLocked}
+                    />
+                    <SuggestionChip
+                      suggestion={suggestions.paid_through_account}
+                      filled={!!paymentForm.selectedAccount}
+                      disabled={isLocked}
+                      onApply={(hit) =>
+                        handleFormChange("selectedAccount", hit.value)
+                      }
                     />
                   </FieldCell>
 

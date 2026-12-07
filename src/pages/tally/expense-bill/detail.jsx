@@ -3,6 +3,7 @@ import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
+import SuggestionChip, { suggestionFor } from "@/components/bills/SuggestionChip";
 import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
@@ -390,6 +391,9 @@ const TallyExpenseBillDetail = () => {
   const billInfo = expenseBillData || {};
   const analysedData = billInfo?.analysed_data || {};
   const tallyAnalysedData = billInfo?.analyzed_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = billInfo?.suggestions || {};
 
   // Every figure below is printed in the bill's own currency. This was
   // a hardcoded ₹ in about twenty places per page, so a dollar invoice
@@ -4175,6 +4179,7 @@ const TallyExpenseBillDetail = () => {
                               {cur}{(parseFloat(taxSummaryForm.tds) || 0).toFixed(2)}
                             </span>
                           </div>
+                          <div className="min-w-0">
                           <QuickAddGroup
                             kind="ledger"
                             disabled={isLocked}
@@ -4216,6 +4221,13 @@ const TallyExpenseBillDetail = () => {
                               size="sm"
                             />
                           </QuickAddGroup>
+                          <SuggestionChip
+                            suggestion={suggestions.tds_taxes}
+                            filled={!!taxSummaryForm.tdsLedgerId}
+                            disabled={isLocked}
+                            onApply={(hit) => handleTdsLedgerSelect(hit.value)}
+                          />
+                          </div>
                           <select
                             value={taxSummaryForm.tdsDebitCredit || "debit"}
                             onChange={(e) =>
@@ -4282,6 +4294,7 @@ const TallyExpenseBillDetail = () => {
                               }
                               className={amountCls}
                             />
+                            <div className="min-w-0">
                             <QuickAddGroup
                               kind="ledger"
                               disabled={isLocked}
@@ -4321,6 +4334,13 @@ const TallyExpenseBillDetail = () => {
                                 size="sm"
                               />
                             </QuickAddGroup>
+                            <SuggestionChip
+                              suggestion={suggestionFor(suggestions, r)}
+                              filled={!!r.ledgerId}
+                              disabled={isLocked}
+                              onApply={(hit) => r.onSelect(hit.value)}
+                            />
+                            </div>
                             <select
                               value={taxSummaryForm[r.typeField] || r.defaultType}
                               onChange={(e) =>

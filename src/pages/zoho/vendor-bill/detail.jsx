@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
+import SuggestionChip from "@/components/bills/SuggestionChip";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -169,6 +170,9 @@ const ZohoVendorBillDetail = () => {
   // Extract analysed_data from the API response
   const analysedData = vendorBillData?.analysed_data || {};
   const zohoData = vendorBillData?.zoho_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = vendorBillData?.suggestions || {};
 
   // Check if bill is synced or posted (disable inputs only for synced/posted, not verified)
   const isSynced =
@@ -2085,6 +2089,12 @@ const ZohoVendorBillDetail = () => {
                               </div>
                             )}
                           />
+                          <SuggestionChip
+                            suggestion={suggestions.tds_tcs_id}
+                            filled={!!selectedTdsTcs}
+                            disabled={isLocked}
+                            onApply={(hit) => setSelectedTdsTcs(hit.value)}
+                          />
                           {vendorForm.is_tax &&
                             tdsTcsData?.results?.length === 0 &&
                             !tdsTcsLoading && (
@@ -2257,6 +2267,14 @@ const ZohoVendorBillDetail = () => {
                           loadingMessage="Loading accounts..."
                           noOptionsMessage="No accounts found"
                           disabled={isLocked}
+                        />
+                        <SuggestionChip
+                          suggestion={suggestions.discount_account}
+                          filled={!!discountForm.discount_account}
+                          disabled={isLocked}
+                          onApply={(hit) =>
+                            handleDiscountChange("discount_account", hit.value)
+                          }
                         />
                       </div>
                     </div>

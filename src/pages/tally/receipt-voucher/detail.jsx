@@ -3,7 +3,7 @@ import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
-import SuggestionChip from "@/components/bills/SuggestionChip";
+import SuggestionChip, { suggestionFor } from "@/components/bills/SuggestionChip";
 import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
@@ -4301,6 +4301,7 @@ const TallyReceiptVoucherDetail = () => {
                       // Amount is derived, never typed:
                       //   line items + GST + round off + other adjustment
                       key: "amount_paid",
+                      suggestField: "receipt_mode",
                       label: "Amount Paid",
                       hint: "auto",
                       hintTitle:
@@ -4393,6 +4394,7 @@ const TallyReceiptVoucherDetail = () => {
                               {cur}{(parseFloat(taxSummaryForm.tds) || 0).toFixed(2)}
                             </span>
                           </div>
+                          <div className="min-w-0">
                           <QuickAddGroup
                             kind="ledger"
                             disabled={isLocked}
@@ -4434,6 +4436,13 @@ const TallyReceiptVoucherDetail = () => {
                               size="sm"
                             />
                           </QuickAddGroup>
+                          <SuggestionChip
+                            suggestion={suggestions.tds_taxes}
+                            filled={!!taxSummaryForm.tdsLedgerId}
+                            disabled={isLocked}
+                            onApply={(hit) => handleTdsLedgerSelect(hit.value)}
+                          />
+                          </div>
                           <select
                             value={taxSummaryForm.tdsDebitCredit || "credit"}
                             onChange={(e) =>
@@ -4523,9 +4532,21 @@ const TallyReceiptVoucherDetail = () => {
                                 r.missing && !isLocked
                                   ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
                                   : "";
+                              const chip = (
+                                <SuggestionChip
+                                  suggestion={suggestionFor(suggestions, r)}
+                                  filled={!!r.ledgerId}
+                                  disabled={isLocked}
+                                  onApply={(hit) => r.onSelect(hit.value)}
+                                />
+                              );
                               return r.noQuickAdd ? (
-                                <div className={ringed}>{picker}</div>
+                                <div className="min-w-0">
+                                  <div className={ringed}>{picker}</div>
+                                  {chip}
+                                </div>
                               ) : (
+                                <div className="min-w-0">
                                 <QuickAddGroup
                                   kind="ledger"
                                   disabled={isLocked}
@@ -4541,6 +4562,8 @@ const TallyReceiptVoucherDetail = () => {
                                 >
                                   {picker}
                                 </QuickAddGroup>
+                                {chip}
+                                </div>
                               );
                             })()}
                             <select

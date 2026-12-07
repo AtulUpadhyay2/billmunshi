@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
+import SuggestionChip from "@/components/bills/SuggestionChip";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -164,6 +165,9 @@ const ZohoJournalEntryDetail = () => {
   const journalInfo = journalEntryData || {};
   const analysedData = journalEntryData?.analysed_data || {};
   const zohoJournalData = journalEntryData?.zoho_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = journalEntryData?.suggestions || {};
 
   // Check if journal entry is synced or posted (disable inputs only for synced/posted, not verified)
   const isSynced =
@@ -1865,6 +1869,14 @@ const ZohoJournalEntryDetail = () => {
                                 </div>
                               )}
                               className="text-xs"
+                            />
+                            <SuggestionChip
+                              suggestion={suggestions.vendor_coa}
+                              filled={!!taxAndOtherItems.vendorAccountId}
+                              disabled={isLocked}
+                              onApply={(hit) =>
+                                handleVendorAccountSelect(hit.value)
+                              }
                             />
                           </div>
                         </div>
