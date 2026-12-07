@@ -3,6 +3,7 @@ import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
+import SuggestionChip from "@/components/bills/SuggestionChip";
 import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
@@ -412,6 +413,9 @@ const TallyReceiptVoucherDetail = () => {
   const billInfo = expenseBillData || {};
   const analysedData = billInfo?.analysed_data || {};
   const tallyAnalysedData = billInfo?.analyzed_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = billInfo?.suggestions || {};
 
   // Every figure below is printed in the bill's own currency. This was
   // a hardcoded ₹ in about twenty places per page, so a dollar invoice
@@ -3578,6 +3582,12 @@ const TallyReceiptVoucherDetail = () => {
                       optionValueKey="id"
                       disabled={isLocked}
                       size="sm"
+                    />
+                    <SuggestionChip
+                      suggestion={suggestions.receipt_mode}
+                      filled={!!billForm.selectedReceiptMode}
+                      disabled={isLocked}
+                      onApply={(s) => handleReceiptModeSelect(s.value)}
                     />
                   </FieldCell>
 
