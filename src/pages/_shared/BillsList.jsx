@@ -12,6 +12,12 @@ import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import { globalToast } from "@/utils/toast";
 import { notifyUploadResult, notifyUploadError } from "@/utils/uploadFeedback";
 import { CONTROL_SEARCH } from "@/constants/ui";
+import {
+  MOVE_LABELS,
+  MOVE_ICONS,
+  moveCost as voucherMoveCost,
+  moveTargetsFor,
+} from "@/constants/voucherMove";
 
 
 // One shared button scale for every toolbar in the app: a 28px control row
@@ -77,53 +83,6 @@ const useNoUploadTargets = () => NO_UPLOAD_TARGETS;
  *
  * One table per module, read by both the menu and the modal.
  */
-const MOVE_LABELS = {
-  tally: {
-    vendor: "Purchase Voucher",
-    // Tally has no separate journal module: its expense screen is
-    // titled "Journal Entries".
-    expense: "Journal Entry",
-    // The other three arrived once the move endpoint stopped being
-    // written as vendor/expense branches. A Payment wrongly filed as a
-    // Purchase had to be deleted and re-uploaded before this.
-    sales: "Sales Voucher",
-    payment: "Payment Voucher",
-    receipt: "Receipt Voucher",
-  },
-  zoho: {
-    vendor: "Purchase Voucher",
-    expense: "Expense",
-    journal: "Journal Voucher",
-    sales: "Sales Invoice",
-    payment: "Payment Voucher",
-    receipt: "Receipt Voucher",
-  },
-};
-
-const MOVE_ICONS = {
-  vendor: "heroicons:receipt-refund",
-  expense: "heroicons:credit-card",
-  journal: "heroicons:book-open",
-  sales: "heroicons:document-currency-rupee",
-  payment: "heroicons:banknotes",
-  receipt: "heroicons:inbox-arrow-down",
-};
-
-/* A voucher records an amount paid or received, not what was bought, so
-   it holds no line items and a move into one discards them. */
-const NO_LINE_ITEMS = new Set(["payment", "receipt"]);
-
-/* Which side of the ledger each type sits on. A vendor is not a
-   customer, so a move across sides cannot carry the party mapping. */
-const LEDGER_SIDE = {
-  vendor: "purchase",
-  expense: "purchase",
-  journal: "purchase",
-  payment: "purchase",
-  sales: "sales",
-  receipt: "sales",
-};
-
 /*
  * Stand-in for pages that cannot move bills anywhere (Sales, Receipt).
  * A hook, not a plain object, so the hook-call order below stays the
@@ -406,13 +365,8 @@ const BillsList = ({
   // menu, the modal and the toast cannot disagree.
   const moveLabels = MOVE_LABELS[module] || MOVE_LABELS.zoho;
   const labelFor = (key) => moveLabels[key] || copy.moveTargetLabel;
-  const resolvedMoveTargets = (
-    moveTargets || Object.keys(moveLabels)
-  ).filter((key) => key !== moveFrom && moveLabels[key]);
-  const moveCost = (key) => ({
-    dropsLines: NO_LINE_ITEMS.has(key) && !NO_LINE_ITEMS.has(moveFrom),
-    dropsParty: LEDGER_SIDE[key] !== LEDGER_SIDE[moveFrom],
-  });
+  const resolvedMoveTargets = moveTargetsFor(module, moveFrom, moveTargets);
+  const moveCost = (key) => voucherMoveCost(moveFrom, key);
 
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -505,16 +459,44 @@ const BillsList = ({
     refetchIntervalInBackground: false,
   };
 
-  const { data: allCountData } = useGetBills(countQuery, countOpts);
-  const { data: draftCountData } = useGetBills(
+  const { data: allCountData, refetch: refetchAllCount } = useGetBills(
+    countQuery, countOpts
+  );
+  const { data: draftCountData, refetch: refetchDraftCount } = useGetBills(
     { ...countQuery, status: "draft" }, countOpts
   );
-  const { data: analysedCountData } = useGetBills(
+  const { data: analysedCountData, refetch: refetchAnalysedCount } = useGetBills(
     { ...countQuery, status: "analysed" }, countOpts
   );
-  const { data: syncedCountData } = useGetBills(
+  const { data: syncedCountData, refetch: refetchSyncedCount } = useGetBills(
     { ...countQuery, status: "synced" }, countOpts
   );
+
+  // Correction 31: the tab badges have to move when a row does.
+  //
+  // They poll only while something is still processing, and a bill that
+  // has just posted to Tally is not processing — so the counts stopped
+  // refreshing at the moment they went stale. The list showed one row
+  // reading "Synced · Posted" above badges still reading "Analysed 1,
+  // Synced 0", which is what the client read as the bill not being
+  // linked to anything.
+  //
+  // Keyed on the list's own payload, so the badges are recounted
+  // whenever the rows change for any reason — sync, verify, move,
+  // delete or a manual refresh — rather than each of those having to
+  // remember to invalidate four more queries.
+  const countsKey = JSON.stringify(
+    (billsData?.results || []).map((b) => [b.id, b.status, b.tally_synced]),
+  );
+  useEffect(() => {
+    if (!selectedOrganization?.id) return;
+    refetchAllCount();
+    refetchDraftCount();
+    refetchAnalysedCount();
+    refetchSyncedCount();
+    // The refetch functions are stable for a given query key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countsKey, selectedOrganization?.id]);
 
   const counts = {
     all: allCountData?.count ?? 0,
@@ -601,6 +583,29 @@ const BillsList = ({
   // server — no client-side slicing. Slicing here was the reason a 118-bill
   // list only ever showed the paginator's first 25 rows.
   const paged = billsData?.results || [];
+  // The Zoho lists share this table and carry no voucher date, so there
+  // the column was a heading over a column of dashes. Driven off the
+  // rows, not the module, so it goes wherever the feed stops sending one.
+  const showVoucherDate = paged.some((b) => b.voucher_date);
+  // Correction 32: the extra columns the client's format asks for.
+  // Driven off the rows, like the voucher date, so the Zoho lists —
+  // which share this table and send none of them — are not given five
+  // headings over five columns of dashes.
+  const showBillFacts = paged.some(
+    (b) =>
+      b.vendor_name ||
+      b.invoice_no ||
+      b.invoice_amount ||
+      b.gst_amount ||
+      b.ledger_name,
+  );
+  const extraCols = (showVoucherDate ? 1 : 0) + (showBillFacts ? 5 : 0);
+  const money = (v) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n)
+      ? n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : null;
+  };
 
   // Total across the whole result set, not just this page. Falls back to the
   // page length so a non-paginated response still renders sensibly.
@@ -1152,8 +1157,23 @@ const BillsList = ({
                       word once a real voucher date existed. One date,
                       one name. The next column is when the file was
                       uploaded here, which is our own bookkeeping. */}
-                  <th className={`${thBase} hidden md:table-cell`}>Voucher date</th>
+                  {showVoucherDate && (
+                    <th className={`${thBase} hidden md:table-cell`}>Voucher date</th>
+                  )}
                   <th className={`${thBase} hidden md:table-cell`}>Uploaded on</th>
+                  {showBillFacts && (
+                    <>
+                      <th className={`${thBase} hidden xl:table-cell`}>Vendor name</th>
+                      <th className={`${thBase} hidden xl:table-cell`}>Invoice no.</th>
+                      <th className={`${thBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
+                        Invoice amount
+                      </th>
+                      <th className={`${thBase} hidden xl:table-cell ltr:text-right rtl:text-left`}>
+                        GST amount
+                      </th>
+                      <th className={`${thBase} hidden 2xl:table-cell`}>Ledger</th>
+                    </>
+                  )}
                   <th className={thBase}>Action</th>
                   <th className={`${thBase} ltr:text-right rtl:text-left w-20`}>Control</th>
                 </tr>
@@ -1161,7 +1181,7 @@ const BillsList = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-3 py-10 text-center">
+                    <td colSpan={8 + extraCols} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon icon={searchQuery ? "heroicons:magnifying-glass" : "heroicons:document-text"} className="text-lg" />
                       </div>
@@ -1332,6 +1352,7 @@ const BillsList = ({
                         <td className={`${tdBase} hidden lg:table-cell text-[11px] text-slate-700 dark:text-slate-300 truncate max-w-40`}>
                           {bill.uploaded_by_name || "—"}
                         </td>
+                        {showVoucherDate && (
                         <td className={`${tdBase} hidden md:table-cell`}>
                           <div className="inline-flex items-center gap-1 text-[11px] whitespace-nowrap">
                             <Icon icon="heroicons:document-text" className="text-xs text-slate-400" />
@@ -1344,12 +1365,42 @@ const BillsList = ({
                             )}
                           </div>
                         </td>
+                        )}
                         <td className={`${tdBase} hidden md:table-cell`}>
                           <div className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
                             <Icon icon="heroicons:calendar" className="text-xs text-slate-400" />
                             {formatDate(bill.created_at)}
                           </div>
                         </td>
+                        {showBillFacts && (
+                          <>
+                            <td className={`${tdBase} hidden xl:table-cell text-[11px] text-slate-700 dark:text-slate-300 truncate max-w-44`}>
+                              {bill.vendor_name || (
+                                <span className="text-slate-400 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+                            <td className={`${tdBase} hidden xl:table-cell text-[11px] font-mono text-slate-700 dark:text-slate-300 truncate max-w-32`}>
+                              {bill.invoice_no || (
+                                <span className="text-slate-400 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+                            <td className={`${tdBase} hidden lg:table-cell text-[11px] tabular-nums ltr:text-right rtl:text-left text-slate-800 dark:text-slate-200 whitespace-nowrap`}>
+                              {money(bill.invoice_amount) || (
+                                <span className="text-slate-400 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+                            <td className={`${tdBase} hidden xl:table-cell text-[11px] tabular-nums ltr:text-right rtl:text-left text-slate-600 dark:text-slate-400 whitespace-nowrap`}>
+                              {money(bill.gst_amount) || (
+                                <span className="text-slate-400 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+                            <td className={`${tdBase} hidden 2xl:table-cell text-[11px] text-slate-700 dark:text-slate-300 truncate max-w-44`}>
+                              {bill.ledger_name || (
+                                <span className="text-slate-400 dark:text-slate-600">—</span>
+                              )}
+                            </td>
+                          </>
+                        )}
                         <td className={tdBase}>
                           <ActionCell
                             bill={bill}

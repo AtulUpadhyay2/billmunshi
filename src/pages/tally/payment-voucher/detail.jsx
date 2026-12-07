@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
+import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
+import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
   FieldCell,
@@ -26,7 +28,8 @@ import {
   useGetTallyPaymentVoucherDetails,
   useVerifyTallyPaymentVoucher,
   useSyncTallyPaymentVoucher,
-} from "@/services/tally/tallyPaymentVoucherService";
+
+  useMoveTallyPaymentVouchers,} from "@/services/tally/tallyPaymentVoucherService";
 import {
   useGetTallyVendorLedgers,
   useGetTallyTdsLedgers,
@@ -372,6 +375,24 @@ const TallyPaymentVoucherDetail = () => {
   // rendered its totals labelled as rupees.
   const cur = currencySymbol(tallyAnalysedData?.currency);
 
+  // Currency correction: the screen shows rupees on a foreign bill.
+  // The amounts are stored in the currency the document was raised in
+  // and the sync payload already converts them for Tally, so the
+  // operator was reading one figure while Tally received another.
+  // Only the display converts; what is stored stays in the billing
+  // currency, so correcting the rate later re-states the voucher.
+  const fx = Number(tallyAnalysedData?.exchange_rate) || 1;
+  const isForeign =
+    (tallyAnalysedData?.currency || "INR") !== "INR" && fx > 0 && fx !== 1;
+  const billingCur = cur;
+  const showCur = isForeign ? "\u20b9" : cur;
+  const toInr = (v) => (parseFloat(v) || 0) * (isForeign ? fx : 1);
+  const fromInr = (v) => {
+    const n = parseFloat(v);
+    if (!Number.isFinite(n)) return v;
+    return isForeign ? (n / fx).toFixed(2) : v;
+  };
+
   // Disable inputs only when bill is fully posted to Tally (tally_synced is true)
   // Locked, not "verified": a verified bill can be corrected and
   // verified again. What closes the voucher for editing is it having
@@ -690,7 +711,7 @@ const TallyPaymentVoucherDetail = () => {
     if (isTotalOutOfBalance())
       errors.push(
         `Lines plus tax come to ${cur}${billTotalMatch.currentTotal.toFixed(2)}; ` +
-          `the invoice says ${cur}${billTotalMatch.billTotal.toFixed(2)}`,
+          `the invoice says ${showCur}${toInr(billTotalMatch.billTotal).toFixed(2)}`,
       );
     return errors;
   };
@@ -2295,6 +2316,39 @@ const TallyPaymentVoucherDetail = () => {
       0,
     );
 
+    // Correction 20: the GST rows have to come down with the lines.
+    //
+    // They were left at the figure worked out on the gross, so turning
+    // the switch on produced a voucher whose lines said 59,322.03 and
+    // whose tax still said 12,600 — ₹10,677.97 adrift from the bill it
+    // is meant to match. Extracting tax from an inclusive amount
+    // divides both by the same (1 + rate), so the rows scale together.
+    setGstLines((prev) => {
+      if (!prev || !prev.length) return prev;
+      if (!next) {
+        return prev.map((line) =>
+          line.amount_gross === undefined || line.amount_gross === null
+            ? line
+            : { ...line, amount: line.amount_gross, amount_gross: undefined },
+        );
+      }
+      const grossLines = expenseItems.reduce(
+        (sum, item) => sum + (parseFloat(item.amount || 0) || 0),
+        0,
+      );
+      if (!grossLines || !tax) return prev;
+      const rate = tax / grossLines;
+      return prev.map((line) => {
+        const amount = parseFloat(line.amount || 0) || 0;
+        if (!amount) return line;
+        return {
+          ...line,
+          amount_gross: line.amount,
+          amount: (amount / (1 + rate)).toFixed(2),
+        };
+      });
+    });
+
     setExpenseItems((prev) => {
       if (!prev.length) return prev;
 
@@ -2312,12 +2366,27 @@ const TallyPaymentVoucherDetail = () => {
       );
       if (!gross || !tax) return prev;
 
+      // Correction 20: extract the tax, do not subtract it.
+      //
+      // The GST rows were worked out as a percentage OF the gross —
+      // 18% of 70,000 is 12,600 — so taking them off the gross left
+      // 57,400. But if the line already contains its GST then 70,000
+      // IS the tax-inclusive figure, and the taxable value is
+      // 70,000 / 1.18 = 59,322.03. The old arithmetic understated
+      // every inclusive line, and by more the higher the rate.
+      //
+      // The rate is read back off the figures already on the voucher
+      // rather than from a rate field, because a voucher can carry
+      // several rates at once and this keeps the two in step whatever
+      // the operator has entered.
+      const rate = tax / gross;
+
       // Apportioned by share, because a voucher can carry several
       // ledger lines under one tax figure and a flat split would move
       // money between them.
       return prev.map((item) => {
         const amount = parseFloat(item.amount || 0) || 0;
-        const taxable = amount - (tax * amount) / gross;
+        const taxable = amount / (1 + rate);
         return {
           ...item,
           amount_gross: item.amount,
@@ -2865,11 +2934,16 @@ const TallyPaymentVoucherDetail = () => {
             type="button"
             onClick={handleBackClick}
             className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
-            title="Back to journal entries"
+            title="Back to payment vouchers"
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
           </button>
           <div className="min-w-0">
+            {/* Correction 33: the document number alone does not say
+                 which kind of voucher this is. */}
+            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+              Payment voucher
+            </div>
             <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
               {billInfo?.bill_munshi_name || "Payment voucher"}
             </h1>
@@ -2934,6 +3008,17 @@ const TallyPaymentVoucherDetail = () => {
             <Icon icon="heroicons:trash" className="text-sm" />
             Trash
           </button>
+          {/* Correction 15: filing a voucher under the wrong type is
+              something you notice while reading it, not while scanning
+              the list. Locked once posted, like Trash. */}
+          <MoveVoucherMenu
+            billId={billId}
+            module="tally"
+            from="payment"
+            useMoveBills={useMoveTallyPaymentVouchers}
+            disabled={isLocked}
+            onMoved={() => navigate("/tally/payment-voucher")}
+          />
           <button
             type="button"
             onClick={() => navigate(`/tally/payment-voucher/${expenseBillData?.next_bill}`)}
@@ -3034,47 +3119,22 @@ const TallyPaymentVoucherDetail = () => {
         </div>
       )}
 
-      {/* Only when the sync FAILED.
-          The green "Successfully synced to Tally" panel said what the
-          status chip beside the bill number already says, and it said
-          it in a full-width box above the document. A failure still
-          gets one: that is the case where there is something to read
-          and somewhere to go. */}
+      {/* Only when the sync FAILED. The green "Successfully synced to
+          Tally" panel said what the status chip beside the bill number
+          already says, and it said it in a full-width box above the
+          document. A failure still gets one: that is the case where
+          there is something to read and somewhere to go. */}
       {billInfo?.tally_sync_message && !billInfo?.tally_synced && (
-        <div
-          className={`flex items-start gap-2.5 p-3 rounded-xl border ${
-            billInfo?.tally_synced
-              ? "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/60"
-              : "bg-rose-50/60 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/60"
-          }`}
-        >
+        <div className="flex items-start gap-2.5 p-3 rounded-xl border bg-rose-50/60 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/60">
           <Icon
-            icon={billInfo?.tally_synced ? "heroicons:check-circle" : "heroicons:x-circle"}
-            className={`text-base shrink-0 mt-0.5 ${
-              billInfo?.tally_synced
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
+            icon="heroicons:x-circle"
+            className="text-base shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
           />
           <div className="text-sm">
-            <p
-              className={`font-semibold ${
-                billInfo?.tally_synced
-                  ? "text-emerald-800 dark:text-emerald-300"
-                  : "text-rose-800 dark:text-rose-300"
-              }`}
-            >
-              {billInfo?.tally_synced
-                ? "Successfully synced to Tally"
-                : "Tally sync failed"}
+            <p className="font-semibold text-rose-800 dark:text-rose-300">
+              Tally sync failed
             </p>
-            <p
-              className={`mt-1 text-xs whitespace-pre-wrap ${
-                billInfo?.tally_synced
-                  ? "text-emerald-700/80 dark:text-emerald-400/80"
-                  : "text-rose-700/80 dark:text-rose-400/80"
-              }`}
-            >
+            <p className="mt-1 text-xs whitespace-pre-wrap text-rose-700/80 dark:text-rose-400/80">
               {billInfo.tally_sync_message}
             </p>
           </div>
@@ -3309,7 +3369,11 @@ const TallyPaymentVoucherDetail = () => {
                   IS the picker — the same control, dressed as the
                   document's title. */}
               <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
+                {/* Correction 9.3: sized to its content, as the purchase
+                    page already is. `flex-1` stretched this column to
+                    fill the row, which dragged the party picker out to
+                    the full width of the card. */}
+                <div className="min-w-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
                     Paid to
                   
@@ -3431,32 +3495,6 @@ const TallyPaymentVoucherDetail = () => {
                       </span>
                     )}
                   </div>
-                  {(() => {
-                    const billGst = (analysedData?.from?.gst_number || "").trim();
-                    const tallyGst = (billForm.selectedVendor?.gst_in || "").trim();
-                    if (!billGst || !tallyGst) return null;
-                    if (billGst.toUpperCase() === tallyGst.toUpperCase())
-                      return null;
-                    return (
-                      <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-[12px] text-rose-800 dark:text-rose-300">
-                        <Icon
-                          icon="heroicons:exclamation-triangle"
-                          className="text-base shrink-0 mt-0.5"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-semibold">
-                            GSTIN on the voucher doesn't match Tally
-                          </div>
-                          <div className="mt-0.5">
-                            Voucher: <span className="font-mono">{billGst}</span>
-                          </div>
-                          <div className="mt-0.5">
-                            Tally: <span className="font-mono">{tallyGst}</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
@@ -3562,13 +3600,26 @@ const TallyPaymentVoucherDetail = () => {
                     />
                   </FieldCell>
 
+                  {/* Currency correction: two boxes, not one. The
+                      accounting currency is always the rupee — that is
+                      what posts to Tally — while the billing currency
+                      is whatever the document was raised in. */}
                   <FieldCell
-                    label="Currency"
+                    label="Accounting currency"
+                    hint="Vouchers always post to Tally in rupees"
+                  >
+                    <div className={`${FLAT_FIELD} flex items-center text-slate-500 dark:text-slate-400`}>
+                      INR — Indian Rupee
+                    </div>
+                  </FieldCell>
+
+                  <FieldCell
+                    label="Billing currency"
                     hint={
                       tallyAnalysedData?.currency &&
                       tallyAnalysedData.currency !== "INR"
                         ? `1 ${tallyAnalysedData.currency} = ${tallyAnalysedData.exchange_rate} INR`
-                        : "Vouchers post to Tally in rupees"
+                        : "As read from the document"
                     }
                   >
                     <select
@@ -3686,9 +3737,14 @@ const TallyPaymentVoucherDetail = () => {
                   </div>
 
                   {/* Enhanced Expense Items Table - Scrollable */}
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[400px]">
+                  {/* Correction 30: sized to its rows. A fixed 400px floor
+                      left about 300px of white space under a
+                      single line and pushed the GST box below the
+                      fold, which is why it read as missing. The
+                      scroller below still caps a long bill. */}
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
                     <div className="overflow-x-auto">
-                      <div className="max-h-[600px] overflow-y-auto min-h-[350px]">
+                      <div className="max-h-[600px] overflow-y-auto">
                         <table className="w-full min-w-[800px]">
                           <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                             <tr>
@@ -3809,6 +3865,20 @@ const TallyPaymentVoucherDetail = () => {
                                     min="0"
                                     step="0.01"
                                   />
+                                  {/* Correction 16: the box holds the
+                                      taxable value while "Lines include
+                                      GST" is on, so the figure printed
+                                      on the document would otherwise
+                                      vanish from the screen and there
+                                      would be nothing left to reconcile
+                                      against. The slot keeps its height
+                                      either way, so the row does not
+                                      move when the switch is flipped. */}
+                                  <div className="mt-1 h-[13px] text-right text-[10px] leading-[13px] text-slate-500 dark:text-slate-400">
+                                    {item.amount_gross
+                                      ? `Gross ${cur}${(parseFloat(item.amount_gross) || 0).toFixed(2)}`
+                                      : null}
+                                  </div>
                                 </td>
 
                                 {/* Debit/Credit Type */}
@@ -4531,8 +4601,9 @@ const TallyPaymentVoucherDetail = () => {
                           input and the agreement as a caption beside
                           it — a different shape for the same job. */}
                       {(() => {
-                        const money = (v) =>
-                          (parseFloat(v) || 0).toFixed(2);
+                        // Currency correction: converted here, so every
+                        // figure in this panel is in rupees at once.
+                        const money = (v) => toInr(v).toFixed(2);
                         const lines = expenseItems.reduce(
                           (sum, it) => sum + (parseFloat(it.amount) || 0),
                           0,
@@ -4545,19 +4616,30 @@ const TallyPaymentVoucherDetail = () => {
                         return (
                           <div className="flex flex-col gap-4 px-3 pt-4 pb-3 lg:flex-row lg:items-start lg:justify-end">
                             {/* The column that was blank on every voucher. */}
+                            {/* Corrections 6 and 8: the voucher's
+                                warnings live here, in the column that
+                                was blank on every voucher, rather than
+                                under the party. Renders nothing when
+                                there is nothing to say. */}
                             <div className="min-w-0 lg:flex-1">
+                              <VoucherNotices
+                                billGst={analysedData?.from?.gst_number}
+                                tallyGst={billForm.selectedVendor?.gst_in}
+                                partyLabel="vendor"
+                                source="voucher"
+                              />
                             </div>
                             <div className="w-full sm:max-w-[340px] lg:shrink-0">
                               <TotalLine
                                 label="Line items"
                                 note={`${expenseItems.length} item${expenseItems.length === 1 ? "" : "s"}`}
-                                cur={cur}
+                                cur={showCur}
                                 value={money(lines)}
                               />
                               {gst !== 0 && (
                                 <TotalLine
                                   label="GST"
-                                  cur={cur}
+                                  cur={showCur}
                                   value={money(gst)}
                                 />
                               )}
@@ -4567,7 +4649,7 @@ const TallyPaymentVoucherDetail = () => {
                                   note={
                                     taxSummaryForm.other_adjustment_debit_or_credit
                                   }
-                                  cur={cur}
+                                  cur={showCur}
                                   value={money(
                                     taxSummaryForm.other_adjustment,
                                   )}
@@ -4576,7 +4658,7 @@ const TallyPaymentVoucherDetail = () => {
                               {parseFloat(taxSummaryForm.round_off) ? (
                                 <TotalLine
                                   label="Round off"
-                                  cur={cur}
+                                  cur={showCur}
                                   value={money(taxSummaryForm.round_off)}
                                 />
                               ) : null}
@@ -4588,14 +4670,14 @@ const TallyPaymentVoucherDetail = () => {
                                 <TotalLine
                                   label="TDS"
                                   note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "credit"}`}
-                                  cur={cur}
+                                  cur={showCur}
                                   value={money(taxSummaryForm.tds)}
                                 />
                               ) : null}
                               <TotalLine
                                 grand
                                 label="Amount paid"
-                                cur={cur}
+                                cur={showCur}
                                 value={money(amountPaidComputed)}
                               />
                               {billTotalMatch.hasBillValue && (
@@ -4603,8 +4685,8 @@ const TallyPaymentVoucherDetail = () => {
                                   <TotalLine
                                     compare
                                     label="Printed on the bill"
-                                    cur={cur}
-                                    value={billTotalMatch.billTotal.toFixed(2)}
+                                    cur={showCur}
+                                    value={toInr(billTotalMatch.billTotal).toFixed(2)}
                                   />
                                   <TotalLine
                                     compare

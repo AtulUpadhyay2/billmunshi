@@ -87,11 +87,40 @@ export const FieldCell = ({ label, hint, error, required, missing, children }) =
  * needed that clip to hide the corner cells' own square backgrounds,
  * so the rounding goes instead. It reads as what it is: a table.
  */
-export const FieldGrid = ({ children }) => (
-  <div className="mt-1.5 grid grid-cols-2 md:grid-cols-3 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
-    {children}
-  </div>
-);
+export const FieldGrid = ({ children }) => {
+  // The dividers are the slate backdrop showing through a 1px gap
+  // between white cells. That is what left a grey block beside Billing
+  // currency: a last row that does not fill its columns exposes the
+  // backdrop with no cell over it. The row is completed with blank
+  // cells instead, so the grid closes off square whatever it holds.
+  //
+  // How many are needed depends on the breakpoint — three columns from
+  // md, two below it — and CSS cannot be asked at render time, so both
+  // answers are worked out here and the fillers are shown by class.
+  const count = React.Children.toArray(children).length;
+  const padSmall = count % 2 === 1 ? 1 : 0;
+  const padLarge = count % 3 === 0 ? 0 : 3 - (count % 3);
+  const show = (n) => {
+    const small = padSmall >= n;
+    const large = padLarge >= n;
+    if (small && large) return "block";
+    if (small) return "block md:hidden";
+    if (large) return "hidden md:block";
+    return null;
+  };
+
+  return (
+    <div className="mt-1.5 grid grid-cols-2 md:grid-cols-3 gap-px bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800">
+      {children}
+      {[1, 2].map((n) => {
+        const cls = show(n);
+        return cls ? (
+          <div key={`pad-${n}`} aria-hidden="true" className={`${cls} bg-white dark:bg-slate-900`} />
+        ) : null;
+      })}
+    </div>
+  );
+};
 
 /**
  * The party picker at the head of a voucher, dressed as its title.

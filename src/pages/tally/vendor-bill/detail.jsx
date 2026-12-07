@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
+import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
+import VoucherNotices from "@/components/bills/VoucherNotices";
 import TaxBaseToggle from "@/components/bills/TaxBaseToggle";
 import {
   FLAT_FIELD,
@@ -24,7 +26,8 @@ import {
   useUpdateTallyVendorBill,
   useVerifyTallyVendorBill,
   useSyncTallyVendorBill,
-} from "@/services/tally/tallyVendorBillService";
+
+  useMoveTallyVendorBills,} from "@/services/tally/tallyVendorBillService";
 import {
   useGetTallyLedgers,
   useGetTallyVendorLedgers,
@@ -58,6 +61,7 @@ import {
   taxOnLine,
   netOfTax,
   evenGstHalves,
+  rateOf,
 } from "@/utils/taxBase";
 import { toast } from "sonner";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
@@ -121,6 +125,32 @@ const normalizeQty = (value) => {
  * and 32222.40 / 60 = 537.04, which are exactly the rates printed on the bill.
  * When price × quantity already agrees with the amount, nothing is touched.
  */
+/**
+ * Correction 16: what the Amount box shows while "Lines include GST" is
+ * on, and what a value typed into it means.
+ *
+ * The stored amount is always the gross the invoice printed — that is
+ * the number anybody reconciles against, and rewriting it would lose
+ * it. Only the display is converted, and a typed figure is converted
+ * straight back, so flipping the switch twice leaves the line exactly
+ * as it was.
+ */
+const grossToTaxable = (product) => {
+  const gross = parseFloat(product?.amount);
+  if (!Number.isFinite(gross)) return product?.amount ?? "";
+  const rate = rateOf(product?.gst);
+  if (!rate) return product.amount;
+  return (gross / (1 + rate / 100)).toFixed(2);
+};
+
+const taxableToGross = (typed, gstText) => {
+  const taxable = parseFloat(typed);
+  if (!Number.isFinite(taxable)) return typed;
+  const rate = rateOf(gstText);
+  if (!rate) return typed;
+  return (taxable * (1 + rate / 100)).toFixed(2);
+};
+
 const reconcileLine = (rawPrice, rawQty, rawAmount) => {
   const quantity = normalizeQty(rawQty);
   const qty = parseFloat(quantity) || 1;
@@ -727,6 +757,31 @@ const TallyVendorBillDetail = () => {
   // a hardcoded ₹ in about twenty places per page, so a dollar invoice
   // rendered its totals labelled as rupees.
   const cur = currencySymbol(tallyAnalysedData?.currency);
+
+  // Currency correction: the screen shows rupees on a foreign bill.
+  //
+  // The amounts are stored in the currency the document was raised in,
+  // and the sync payload already converts them on the way to Tally —
+  // so the operator was reading dollars while Tally received rupees,
+  // with no way to tell what had actually been posted. Everything the
+  // screen shows is converted at the stored rate; the figure the
+  // document printed stays beside it so the bill can still be checked
+  // against the paper.
+  //
+  // Only the display converts. What is stored stays in the billing
+  // currency, so correcting the rate later re-states the voucher
+  // instead of being impossible.
+  const fx = Number(tallyAnalysedData?.exchange_rate) || 1;
+  const isForeign =
+    (tallyAnalysedData?.currency || "INR") !== "INR" && fx > 0 && fx !== 1;
+  const billingCur = cur;
+  const showCur = isForeign ? "\u20b9" : cur;
+  const toInr = (v) => (parseFloat(v) || 0) * (isForeign ? fx : 1);
+  const fromInr = (v) => {
+    const n = parseFloat(v);
+    if (!Number.isFinite(n)) return v;
+    return isForeign ? (n / fx).toFixed(2) : v;
+  };
 
   // Bill-image vs line-items reconciliation. ``analysed_data`` carries
   // the raw CGST/SGST/IGST values extracted from the original bill image
@@ -3887,6 +3942,11 @@ const TallyVendorBillDetail = () => {
             <Icon icon="heroicons:arrow-left" className="text-sm" />
           </button>
           <div className="min-w-0">
+            {/* Correction 33: the document number alone does not say
+                 which kind of voucher this is. */}
+            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+              Purchase voucher
+            </div>
             <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
               {billInfo?.bill_munshi_name || "Vendor bill"}
             </h1>
@@ -3951,6 +4011,17 @@ const TallyVendorBillDetail = () => {
             <Icon icon="heroicons:trash" className="text-sm" />
             Trash
           </button>
+          {/* Correction 15 / 19: on every voucher, not only the three
+              the client listed — filing under the wrong type is just as
+              easy here. Locked once posted, like Trash. */}
+          <MoveVoucherMenu
+            billId={billId}
+            module="tally"
+            from="vendor"
+            useMoveBills={useMoveTallyVendorBills}
+            disabled={isLocked}
+            onMoved={() => navigate("/tally/vendor-bill")}
+          />
           <button
             type="button"
             onClick={() => navigate(`/tally/vendor-bill/${vendorBillData?.next_bill}`)}
@@ -4027,47 +4098,22 @@ const TallyVendorBillDetail = () => {
         </div>
       </div>
 
-      {/* Only when the sync FAILED.
-          The green "Successfully synced to Tally" panel said what the
-          status chip beside the bill number already says, and it said
-          it in a full-width box above the document. A failure still
-          gets one: that is the case where there is something to read
-          and somewhere to go. */}
+      {/* Only when the sync FAILED. The green "Successfully synced to
+          Tally" panel said what the status chip beside the bill number
+          already says, and it said it in a full-width box above the
+          document. A failure still gets one: that is the case where
+          there is something to read and somewhere to go. */}
       {billInfo?.tally_sync_message && !billInfo?.tally_synced && (
-        <div
-          className={`flex items-start gap-2.5 p-3 rounded-xl border ${
-            billInfo?.tally_synced
-              ? "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/60"
-              : "bg-rose-50/60 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/60"
-          }`}
-        >
+        <div className="flex items-start gap-2.5 p-3 rounded-xl border bg-rose-50/60 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/60">
           <Icon
-            icon={billInfo?.tally_synced ? "heroicons:check-circle" : "heroicons:x-circle"}
-            className={`text-base shrink-0 mt-0.5 ${
-              billInfo?.tally_synced
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
+            icon="heroicons:x-circle"
+            className="text-base shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
           />
           <div className="text-sm">
-            <p
-              className={`font-semibold ${
-                billInfo?.tally_synced
-                  ? "text-emerald-800 dark:text-emerald-300"
-                  : "text-rose-800 dark:text-rose-300"
-              }`}
-            >
-              {billInfo?.tally_synced
-                ? "Successfully synced to Tally"
-                : "Tally sync failed"}
+            <p className="font-semibold text-rose-800 dark:text-rose-300">
+              Tally sync failed
             </p>
-            <p
-              className={`mt-1 text-xs whitespace-pre-wrap ${
-                billInfo?.tally_synced
-                  ? "text-emerald-700/80 dark:text-emerald-400/80"
-                  : "text-rose-700/80 dark:text-rose-400/80"
-              }`}
-            >
+            <p className="mt-1 text-xs whitespace-pre-wrap text-rose-700/80 dark:text-rose-400/80">
               {billInfo.tally_sync_message}
             </p>
           </div>
@@ -4406,71 +4452,6 @@ const TallyVendorBillDetail = () => {
                       outlined until a party is chosen, which says the
                       same thing without a sentence. */}
 
-                  {/* Vendor GST match indicator. Green tick when the
-                      picked Tally vendor's GSTIN matches the bill GST;
-                      rose banner listing both values when they differ.
-                      Case- and whitespace-insensitive comparison. */}
-                  {(() => {
-                    const billGst = (
-                      analysedData?.from?.gst_number || ""
-                    )
-                      .trim()
-                      .toUpperCase();
-                    const tallyGst = (
-                      vendorForm.selectedVendor?.gst_in || ""
-                    )
-                      .trim()
-                      .toUpperCase();
-                    if (
-                      !vendorForm.selectedVendor ||
-                      !billGst ||
-                      !tallyGst
-                    ) {
-                      return null;
-                    }
-                    if (billGst === tallyGst) {
-                      return (
-                        <div className={`mt-3 ${BADGE} bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-900/60`}>
-                          <Icon
-                            icon="heroicons:check-circle"
-                            className="text-sm"
-                          />
-                          GSTIN matches Tally vendor
-                        </div>
-                      );
-                    }
-                    // A GSTIN carries a check digit, so a misread is
-                    // provable rather than a matter of opinion. Saying
-                    // "these two differ" sends the operator looking for
-                    // the wrong vendor; saying "the one we read cannot
-                    // be a real GSTIN" sends them to the one field that
-                    // is actually wrong. OCR reads I as T often enough
-                    // that this is the common case, not the rare one.
-                    const billGstUnreadable = !isValidGstin(billGst);
-                    return (
-                      <div className="mt-3 flex items-start gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-[12px] text-rose-800 dark:text-rose-300">
-                        <Icon
-                          icon="heroicons:exclamation-triangle"
-                          className="text-base shrink-0 mt-0.5"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-semibold">
-                            {billGstUnreadable
-                              ? "The GSTIN read from the invoice fails its check digit"
-                              : "GSTIN from the invoice doesn't match Tally"}
-                          </div>
-                          <div className="mt-0.5">
-                            Read from invoice:{" "}
-                            <span className="font-mono">{billGst}</span>
-                          </div>
-                          <div className="mt-0.5">
-                            Tally vendor GST:{" "}
-                            <span className="font-mono">{tallyGst}</span>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
                   {analysedData?.from?.address && (
                     <div className="text-xs text-slate-500 dark:text-slate-400 max-w-[46ch]">
                       {analysedData.from.address}
@@ -4624,13 +4605,29 @@ const TallyVendorBillDetail = () => {
                       />
                     </FieldCell>
 
+                    {/* Currency correction: two boxes, not one. The
+                        accounting currency is always the rupee — that
+                        is what posts to Tally and what the books are
+                        kept in — while the billing currency is whatever
+                        the document was raised in. One box called
+                        "Currency" left it unsaid which of the two it
+                        meant. */}
                     <FieldCell
-                      label="Currency"
+                      label="Accounting currency"
+                      hint="Vouchers always post to Tally in rupees"
+                    >
+                      <div className={`${FLAT_FIELD} flex items-center text-slate-500 dark:text-slate-400`}>
+                        INR — Indian Rupee
+                      </div>
+                    </FieldCell>
+
+                    <FieldCell
+                      label="Billing currency"
                       hint={
                         tallyAnalysedData?.currency &&
                         tallyAnalysedData.currency !== "INR"
                           ? `1 ${tallyAnalysedData.currency} = ${tallyAnalysedData.exchange_rate} INR${tallyAnalysedData.exchange_rate_reference ? ` · ${tallyAnalysedData.exchange_rate_reference}` : ""}`
-                          : "Vouchers post to Tally in rupees"
+                          : "As read from the document"
                       }
                     >
                       <select
@@ -4812,8 +4809,13 @@ const TallyVendorBillDetail = () => {
                   </div>
 
                   {/* Enhanced Products Table - Scrollable */}
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[400px]">
-                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto min-h-[350px]">
+                  {/* Correction 30: sized to its rows. A fixed 400px floor
+                      left about 300px of white space under a
+                      single line and pushed the GST box below the
+                      fold, which is why it read as missing. The
+                      scroller below still caps a long bill. */}
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
                       <table className="w-full min-w-[1180px]">
                         <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                           <tr>
@@ -5068,16 +5070,40 @@ const TallyVendorBillDetail = () => {
 
                               {/* Amount */}
                               <td className="px-3 py-2">
+                                {/* Correction 16: with "Lines include GST"
+                                    on, this box holds the taxable value
+                                    and the gross moves to the caption
+                                    below. The stored figure stays the
+                                    gross the invoice printed — only the
+                                    display is converted, and a typed
+                                    value is converted back on its way in
+                                    — so nothing is lost by flipping the
+                                    switch twice. */}
                                 <input
                                   type="number"
-                                  value={product.amount}
-                                  onChange={(e) =>
+                                  value={(() => {
+                                    const shown = taxBasis.inclusive
+                                      ? grossToTaxable(product)
+                                      : product.amount;
+                                    return isForeign
+                                      ? toInr(shown).toFixed(2)
+                                      : shown;
+                                  })()}
+                                  onChange={(e) => {
+                                    // Back through both conversions, in
+                                    // reverse: rupees to the billing
+                                    // currency, then taxable to gross.
+                                    const typed = isForeign
+                                      ? fromInr(e.target.value)
+                                      : e.target.value;
                                     handleProductChange(
                                       index,
                                       "amount",
-                                      e.target.value,
-                                    )
-                                  }
+                                      taxBasis.inclusive
+                                        ? taxableToGross(typed, product.gst)
+                                        : typed,
+                                    );
+                                  }}
                                   placeholder="0.00"
                                   disabled={isLocked}
                                   className={`${CONTROL_NUM} ${
@@ -5101,7 +5127,16 @@ const TallyVendorBillDetail = () => {
                                     and pushing the amount box out from
                                     under the cursor. */}
                                 <div className="mt-1 h-[13px] text-right text-[10px] leading-[13px] text-slate-500 dark:text-slate-400">
-                                  {(() => {
+                                  {isForeign ? (
+                                    /* Currency correction: the box is in
+                                       rupees, so the figure the document
+                                       printed is kept here or there
+                                       would be nothing to check the
+                                       bill against. */
+                                    `${billingCur}${(parseFloat(product.amount) || 0).toFixed(2)}`
+                                  ) : taxBasis.inclusive ? (
+                                    `Gross ${cur}${(parseFloat(product.amount) || 0).toFixed(2)}`
+                                  ) : (() => {
                                     const taxable = netOfTax(
                                       lineTaxableValue(
                                         netLineAmount(product),
@@ -5272,7 +5307,10 @@ const TallyVendorBillDetail = () => {
                   will post to, in the order a printed voucher reads. */}
               <div className="px-5 py-5 border-b border-slate-200 dark:border-slate-800">
                 {(() => {
-                  const money = (v) => (parseFloat(v) || 0).toFixed(2);
+                  // Currency correction: converted here, so every figure
+                  // in this panel is in rupees at once rather than each
+                  // call site remembering to do it.
+                  const money = (v) => toInr(v).toFixed(2);
                   const interState = isInterStateSupply;
 
                   const subtotal = products.reduce(
@@ -5441,7 +5479,7 @@ const TallyVendorBillDetail = () => {
                                 type="button"
                                 onClick={handleAutoFillRoundOff}
                                 className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 ring-1 ring-amber-200 dark:ring-amber-900/60 hover:bg-amber-100 cursor-pointer"
-                                title={`Auto-fill so the total matches the bill (${cur}${billTotalMatch.billTotal.toFixed(2)})`}
+                                title={`Auto-fill so the total matches the bill (${showCur}${toInr(billTotalMatch.billTotal).toFixed(2)})`}
                               >
                                 Auto-fill
                               </button>
@@ -5566,7 +5604,7 @@ const TallyVendorBillDetail = () => {
                         key={`rcm-${taxType}-${bucket.rate}`}
                         label={`${taxType.toUpperCase()} RCM`}
                         rate="payable — reverse charge"
-                        cur={cur}
+                        cur={showCur}
                         control={rcmPick(taxType)}
                         value={Number(bucket[taxType] || 0).toFixed(2)}
                       />
@@ -5578,13 +5616,25 @@ const TallyVendorBillDetail = () => {
                   return (
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-end">
                       {/* The column that was blank on every voucher. */}
+                      {/* Corrections 6 and 8: the voucher's warnings
+                          live here, in the column that was blank on
+                          every voucher, rather than under the party
+                          where they pushed the bill down the page.
+                          Renders nothing when there is nothing to
+                          say. */}
                       <div className="min-w-0 lg:flex-1">
+                        <VoucherNotices
+                          billGst={analysedData?.from?.gst_number}
+                          tallyGst={vendorForm.selectedVendor?.gst_in}
+                          partyLabel="vendor"
+                          source="invoice"
+                        />
                       </div>
                       <div className="w-full lg:max-w-[640px] lg:shrink-0">
                         <TotalLine
                           label="Sub Total"
                           note={`${products.length} item${products.length === 1 ? "" : "s"}`}
-                          cur={cur}
+                          cur={showCur}
                           value={money(subtotal)}
                         />
 
@@ -5592,7 +5642,7 @@ const TallyVendorBillDetail = () => {
                           <TotalLine
                             label="Line discounts"
                             note="already off each line"
-                            cur={cur}
+                            cur={showCur}
                             value={`-${money(totalLineDiscount(products))}`}
                           />
                         )}
@@ -5616,7 +5666,7 @@ const TallyVendorBillDetail = () => {
                           <TotalLine
                             label="Taxable value"
                             note="what GST is charged on"
-                            cur={cur}
+                            cur={showCur}
                             value={money(taxable)}
                           />
                         )}
@@ -5625,7 +5675,7 @@ const TallyVendorBillDetail = () => {
                           <TotalLine
                             label="GST"
                             note="no taxable lines"
-                            cur={cur}
+                            cur={showCur}
                             value="0.00"
                           />
                         )}
@@ -5666,17 +5716,21 @@ const TallyVendorBillDetail = () => {
                             <React.Fragment key={`igst-${b.rate}`}>
                             <TotalLine
                               label="IGST"
-                              rate={`${Number(b.rate)}% on ${cur}${(b.taxable || 0).toFixed(2)}`}
-                              cur={cur}
+                              rate={`${Number(b.rate)}% on ${showCur}${toInr(b.taxable || 0).toFixed(2)}`}
+                              cur={showCur}
                               onRemove={isLocked ? undefined : () => handleRemoveGstRate(b.rate)}
                               removeTitle={`Remove the ${Number(b.rate)}% IGST row`}
                               control={taxPick(b, "igst", igstLedgerOptions)}
                               amount={
                                 <EditableTaxAmount
-                                  value={b.igst || 0}
+                                  value={toInr(b.igst || 0)}
                                   disabled={isLocked}
                                   onCommit={(v) =>
-                                    handleSummaryTaxAmountChange(b.rate, "igst", v)
+                                    handleSummaryTaxAmountChange(
+                                      b.rate,
+                                      "igst",
+                                      fromInr(v),
+                                    )
                                   }
                                 />
                               }
@@ -5687,32 +5741,40 @@ const TallyVendorBillDetail = () => {
                             <React.Fragment key={`gst-${b.rate}`}>
                               <TotalLine
                                 label="CGST"
-                                rate={`${Number(b.rate)}% on ${cur}${(b.taxable || 0).toFixed(2)}`}
-                                cur={cur}
+                                rate={`${Number(b.rate)}% on ${showCur}${toInr(b.taxable || 0).toFixed(2)}`}
+                                cur={showCur}
                                 onRemove={isLocked ? undefined : () => handleRemoveGstRate(b.rate)}
                                 removeTitle={`Remove the ${Number(b.rate)}% CGST and SGST rows`}
                                 control={taxPick(b, "cgst", cgstLedgerOptions)}
                                 amount={
                                   <EditableTaxAmount
-                                    value={b.cgst || 0}
+                                    value={toInr(b.cgst || 0)}
                                     disabled={isLocked}
                                     onCommit={(v) =>
-                                      handleSummaryTaxAmountChange(b.rate, "cgst", v)
+                                      handleSummaryTaxAmountChange(
+                                        b.rate,
+                                        "cgst",
+                                        fromInr(v),
+                                      )
                                     }
                                   />
                                 }
                               />
                               <TotalLine
                                 label="SGST"
-                                rate={`${Number(b.rate)}% on ${cur}${(b.taxable || 0).toFixed(2)}`}
-                                cur={cur}
+                                rate={`${Number(b.rate)}% on ${showCur}${toInr(b.taxable || 0).toFixed(2)}`}
+                                cur={showCur}
                                 control={taxPick(b, "sgst", sgstLedgerOptions)}
                                 amount={
                                   <EditableTaxAmount
-                                    value={b.sgst || 0}
+                                    value={toInr(b.sgst || 0)}
                                     disabled={isLocked}
                                     onCommit={(v) =>
-                                      handleSummaryTaxAmountChange(b.rate, "sgst", v)
+                                      handleSummaryTaxAmountChange(
+                                        b.rate,
+                                        "sgst",
+                                        fromInr(v),
+                                      )
                                     }
                                   />
                                 }
@@ -5765,7 +5827,7 @@ const TallyVendorBillDetail = () => {
                         <TotalLine
                           grand
                           label="Total"
-                          cur={cur}
+                          cur={showCur}
                           value={money(billSummaryForm.total)}
                         />
 
@@ -5774,8 +5836,8 @@ const TallyVendorBillDetail = () => {
                             <TotalLine
                               compare
                               label="Printed on the bill"
-                              cur={cur}
-                              value={billTotalMatch.billTotal.toFixed(2)}
+                              cur={showCur}
+                              value={toInr(billTotalMatch.billTotal).toFixed(2)}
                             />
                             <TotalLine
                               compare

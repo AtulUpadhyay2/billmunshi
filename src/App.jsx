@@ -101,6 +101,7 @@ const Trash = lazy(() => import("./pages/workspace/trash"));
 const Activity = lazy(() => import("./pages/workspace/activity"));
 const Approvals = lazy(() => import("./pages/workspace/approvals"));
 const Accuracy = lazy(() => import("./pages/workspace/accuracy"));
+const Tutorials = lazy(() => import("./pages/workspace/tutorials"));
 
 // Settings
 const Members = lazy(() => import("./pages/settings/members"));
@@ -355,6 +356,7 @@ function App() {
           <Route path="trash" element={<Trash />} />
           <Route path="activity" element={<Activity />} />
           <Route path="accuracy" element={<Accuracy />} />
+          <Route path="tutorials" element={<Tutorials />} />
           <Route
             path="tally/trash"
             element={<Navigate to="/trash" replace />}

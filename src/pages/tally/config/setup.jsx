@@ -824,6 +824,26 @@ const TallySetup = () => {
         </div>
       </div>
 
+      {/* Correction 34: when the chart of accounts last came over.
+          Nothing on this page said, so an operator mapping ledgers had
+          no way to tell whether the list in front of them was current.
+          Derived from the newest ledger row, which is stamped as it is
+          written, so it needs no tracking of its own. */}
+      {allLedgersData?.last_ledger_sync && (
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]">
+          <span className="text-slate-500 dark:text-slate-400">
+            Ledgers last synced from Tally
+          </span>
+          <span className="font-semibold text-slate-900 dark:text-white">
+            {new Date(allLedgersData.last_ledger_sync).toLocaleString()}
+          </span>
+          <span className="text-slate-500 dark:text-slate-400">
+            · Map ledgers only after a sync, or the list here will be out
+            of date with Tally.
+          </span>
+        </div>
+      )}
+
       {/* Compact stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {[
@@ -1028,7 +1048,12 @@ const TallySetup = () => {
                               handleRateLedgerChange(rate, col.key, opt?.value || null)
                             }
                             isClearable
-                            placeholder={`Select ${col.label} ledger…`}
+                            /* Correction 1: six columns where there were
+                               three, so "Select CGST Output ledger…" no
+                               longer fits — it wrapped and the second
+                               line was clipped by the row. The column
+                               heading already says which tax this is. */
+                            placeholder={col.label}
                             styles={selectStyles}
                             menuPlacement="auto"
                             menuPosition="fixed"

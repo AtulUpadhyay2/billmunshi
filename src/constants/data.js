@@ -250,6 +250,13 @@ export const menuItems = [
     icon: "heroicons-outline:user-group",
     link: "/clients",
   },
+  // Everyone's, and deliberately not admin-gated: the operator who
+  // needs the setup steps is the one who has not done them yet.
+  {
+    title: "Tutorials",
+    icon: "heroicons-outline:academic-cap",
+    link: "/tutorials",
+  },
   {
     title: "Support",
     icon: "heroicons-outline:chat-bubble-left-right",

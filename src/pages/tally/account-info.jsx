@@ -283,6 +283,28 @@ const TallyAccountInfo = () => {
               </span>
             )}
           </button>
+          {/* Correction 26: the mobile app sits beside the connector,
+              which is where someone setting the workspace up is
+              already standing. One button per platform that has a
+              live release, and nothing at all when none has. */}
+          {(helpData?.app_downloads || []).map((app) => (
+            <a
+              key={app.platform}
+              href={app.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`${app.label} app${app.version ? ` v${app.version}` : ""}`}
+              className={BTN_SECONDARY}
+            >
+              <Icon icon="heroicons:device-phone-mobile" className="text-sm" />
+              {app.label} app
+              {app.version && (
+                <span className="inline-flex items-center px-1.5 py-0.5 -mr-1 ml-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9px] font-bold tracking-wide">
+                  v{app.version}
+                </span>
+              )}
+            </a>
+          ))}
         </div>
       </div>
 

@@ -3,10 +3,14 @@ import { globalToast } from "@/utils/toast";
 /**
  * Toast helpers for bill uploads.
  *
- * The API screens every file before saving it as a draft and reports the ones
- * it refused under `rejected_files`. Without handling that explicitly the user
- * gets a plain success toast and silently ends up with fewer bills than they
- * selected — which is exactly the confusion the screening was meant to remove.
+ * The API screens every file and reports the ones it refused under
+ * `rejected_files`. Without handling that explicitly the user gets a plain
+ * success toast and silently ends up with fewer bills than they selected —
+ * which is exactly the confusion the screening was meant to remove.
+ *
+ * A refused file is stored and moved to Trash rather than thrown away, so the
+ * wording sends the user there: screening is a judgement, and a poor scan read
+ * as "not a bill" must still be recoverable.
  *
  * Two shapes to handle:
  *   - some files rejected  -> HTTP 201, `rejected_files` alongside the bills
@@ -37,7 +41,7 @@ const countSummary = (uploaded, failed) =>
 const describe = (rejected) =>
   rejected.length === 1
     ? rejected[0].message
-    : `${rejected.length} files were not bills and were skipped: ` +
+    : `${rejected.length} files were not bills and were moved to Trash: ` +
       rejected.map((r) => r.file).join(", ");
 
 /**

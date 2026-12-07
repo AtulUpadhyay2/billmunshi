@@ -157,7 +157,18 @@ export const reactSelectStyles = (isDark = false) => {
     valueContainer: (base) => ({ ...base, padding: "0 6px", height: "30px" }),
     input: (base) => ({ ...base, margin: 0, padding: 0, color: text }),
     singleValue: (base) => ({ ...base, color: text }),
-    placeholder: (base) => ({ ...base, color: muted, fontSize: "12px" }),
+    // Correction 1: a placeholder that does not fit its control is
+    // clipped mid-word by the row height rather than wrapping out of
+    // sight. One line, with an ellipsis when it runs out of room.
+    placeholder: (base) => ({
+      ...base,
+      color: muted,
+      fontSize: "12px",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      maxWidth: "calc(100% - 8px)",
+    }),
     indicatorsContainer: (base) => ({ ...base, height: "30px" }),
     dropdownIndicator: (base) => ({ ...base, padding: "0 4px", color: muted }),
     clearIndicator: (base) => ({ ...base, padding: "0 2px", color: muted }),

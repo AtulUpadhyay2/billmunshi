@@ -15,15 +15,6 @@ const thBase =
   "px-3 py-2 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
 const tdBase = "px-3 py-1.5";
 
-const formatCurrency = (value) => {
-  const num = parseFloat(value);
-  if (Number.isNaN(num)) return "—";
-  return num.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
-
 const Ledgers = () => {
   const { selectedOrganization } = useSelector((state) => state.auth);
   const {
@@ -237,13 +228,12 @@ const Ledgers = () => {
                     Vouchers processed
                   </th>
                   <th className={`${thBase} hidden xl:table-cell`}>Expense ledger</th>
-                  <th className={`${thBase} ltr:text-right rtl:text-left`}>Opening balance</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-3 py-10 text-center">
+                    <td colSpan={5} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon
                           icon={searchQuery || parentFilter !== "ALL" ? "heroicons:magnifying-glass" : "heroicons:book-open"}
@@ -263,7 +253,6 @@ const Ledgers = () => {
                 ) : (
                   paged.map((ledger) => {
                     const showAlias = ledger.alias && ledger.alias !== "0";
-                    const balance = parseFloat(ledger.opening_balance) || 0;
                     return (
                       <tr
                         key={ledger.id}
@@ -327,22 +316,6 @@ const Ledgers = () => {
                           ) : (
                             <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
                           )}
-                        </td>
-                        <td className={`${tdBase} ltr:text-right rtl:text-left`}>
-                          <div
-                            className={`text-xs font-mono font-semibold whitespace-nowrap ${
-                              balance < 0
-                                ? "text-rose-600 dark:text-rose-400"
-                                : balance > 0
-                                ? "text-slate-900 dark:text-white"
-                                : "text-slate-400 dark:text-slate-500"
-                            }`}
-                          >
-                            ₹ {formatCurrency(ledger.opening_balance)}
-                          </div>
-                          <div className="text-[9px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            Opening
-                          </div>
                         </td>
                       </tr>
                     );

@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import ZohoDashboard from "./ZohoDashboard";
 import TallyDashboard from "./TallyDashboard";
+import GettingStartedBanner from "@/components/support/GettingStartedBanner";
 import { useGetOrganizationModulesQuery } from "@/store/api/modules/modulesSlice";
 
 const ALL_TABS = [
@@ -160,6 +161,8 @@ const Dashboard = () => {
           </div>
         )}
       </div>
+
+      <GettingStartedBanner organizationId={selectedOrganization?.id} />
 
       {/* Active dashboard */}
       <div className="transition-opacity duration-200 ease-out">
