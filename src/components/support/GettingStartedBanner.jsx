@@ -46,8 +46,7 @@ const GettingStartedBanner = ({ organizationId }) => {
           New to Billmunshi?
         </div>
         <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
-          Connect Tally, sync your ledgers and upload your first bill — the
-          four steps are on the Tutorials page.
+          Four steps to connect Tally and upload your first bill.
         </p>
       </div>
       <Link

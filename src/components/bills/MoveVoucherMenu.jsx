@@ -133,8 +133,8 @@ const MoveVoucherMenu = ({
         {pending && (
           <div className="space-y-3 p-1">
             <p className="text-xs text-slate-700 dark:text-slate-300">
-              This voucher becomes a {labelFor(pending).toLowerCase()}. It
-              leaves this list and opens under the new type.
+              Becomes a {labelFor(pending).toLowerCase()} and opens under
+              that type.
             </p>
             {(cost?.dropsLines || cost?.dropsParty) && (
               <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/60">
@@ -145,15 +145,15 @@ const MoveVoucherMenu = ({
                 <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                   {cost.dropsLines && (
                     <div>
-                      A {labelFor(pending).toLowerCase()} holds no line items,
-                      so the lines and their ledger mapping will not be
-                      carried over.
+                      A {labelFor(pending).toLowerCase()} holds no line
+                      items — the lines and their ledgers are not carried
+                      over.
                     </div>
                   )}
                   {cost.dropsParty && (
                     <div className={cost.dropsLines ? "mt-1" : undefined}>
-                      This moves the voucher to the other side of the ledger,
-                      so the party will have to be picked again.
+                      Other side of the ledger — the party must be picked
+                      again.
                     </div>
                   )}
                 </div>

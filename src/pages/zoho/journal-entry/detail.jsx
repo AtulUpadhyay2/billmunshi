@@ -668,7 +668,7 @@ const ZohoJournalEntryDetail = () => {
       setErrorAlert({
         show: true,
         message:
-          "Please ensure all journal entry items have chart of accounts and amounts",
+          "Every line needs a ledger and an amount",
       });
       return;
     }
@@ -877,7 +877,7 @@ const ZohoJournalEntryDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select an organization to view journal entry details.
+          Select an organization.
         </p>
       </div>
     );

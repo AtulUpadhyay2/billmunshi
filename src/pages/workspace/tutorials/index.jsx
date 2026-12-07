@@ -89,15 +89,11 @@ const Tutorials = () => {
         <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
           Tutorials
         </h1>
-        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-          How to set Billmunshi up, and answers to the questions that come up
-          most.
-        </p>
       </div>
 
       {failed && (
         <div className={`${CARD} p-3.5 text-xs text-slate-600 dark:text-slate-400`}>
-          Could not load the tutorials just now. Refresh the page to try again.
+          Could not load tutorials.
         </div>
       )}
 
@@ -198,13 +194,11 @@ const Tutorials = () => {
         <div className="p-3.5">
           {articles.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              No answers have been written yet. They are added under
-              Tutorial Articles in the admin and appear here straight away.
+              No answers yet.
             </p>
           ) : matches.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Nothing matches “{query}”. Try a different word, or write to
-              support.
+              No match for “{query}”.
             </p>
           ) : (
             <div className="space-y-3">

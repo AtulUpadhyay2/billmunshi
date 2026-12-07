@@ -2608,7 +2608,7 @@ const TallyExpenseBillDetail = () => {
         globalToast.success("Journal entry synced to Tally");
       } else if (pendingCount > 0) {
         globalToast.info(
-          `Journal entry queued. Tally will import ${pendingCount} pending master${pendingCount > 1 ? "s" : ""} on its next poll, then post the voucher.`,
+          `Queued. Tally will import ${pendingCount} new master${pendingCount > 1 ? "s" : ""} first.`,
         );
       } else {
         globalToast.info(
@@ -2787,7 +2787,7 @@ const TallyExpenseBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select an organization to view journal entry details.
+          Select an organization.
         </p>
       </div>
     );

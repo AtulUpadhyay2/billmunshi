@@ -718,7 +718,7 @@ const ZohoSalesBillDetail = () => {
       );
       if (validProducts.length === 0) {
         return fail(
-          "At least one product with valid details, rate, and quantity is required",
+          "Add at least one product with a rate and quantity",
         );
       }
 
@@ -880,7 +880,7 @@ const ZohoSalesBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select an organization to view sales invoice details.
+          Select an organization.
         </p>
       </div>
     );
@@ -902,7 +902,7 @@ const ZohoSalesBillDetail = () => {
               </h3>
               <p className="text-sm text-red-700 mt-1">
                 {verificationMessage ||
-                  "There was an error verifying the sales invoice. Please check the form data and try again."}
+                  "Could not verify — check the form and try again."}
               </p>
             </div>
             <button

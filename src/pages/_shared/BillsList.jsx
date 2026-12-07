@@ -58,7 +58,7 @@ const canTrashBill = (bill) => bill?.can_delete !== false;
 
 const trashBlockedReason = (bill) =>
   bill?.delete_blocked_reason ||
-  "This bill has already been posted to Tally and can no longer be deleted.";
+  "Already posted to Tally — cannot be deleted.";
 
 // Only analysed bills produce report rows — a Draft has nothing to export.
 // Mirrors the server, which skips bills with no analysed header.
@@ -299,7 +299,7 @@ const StatusBadge = ({ status, syncPending = false, syncFailed = false }) => {
       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1 whitespace-nowrap ${c.bg} ${c.txt} ${c.ring}`}
       title={
         isSyncFailed
-          ? "Tally rejected this entry — open the bill to see why, fix it and re-verify"
+          ? "Tally rejected this entry — open it to see why"
           : isSyncPending
             ? "Sent to Tally — waiting for the entry to be created in Tally"
             : status

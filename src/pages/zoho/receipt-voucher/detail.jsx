@@ -529,7 +529,7 @@ const ZohoReceiptVoucherDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select an organization to view receipt details.
+          Select an organization.
         </p>
       </div>
     );
@@ -551,7 +551,7 @@ const ZohoReceiptVoucherDetail = () => {
               </h3>
               <p className="text-sm text-red-700 mt-1">
                 {verificationMessage ||
-                  "There was an error verifying the receipt. Please check the form data and try again."}
+                  "Could not verify — check the form and try again."}
               </p>
             </div>
             <button

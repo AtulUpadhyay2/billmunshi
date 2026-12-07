@@ -790,11 +790,11 @@ const ZohoVendorBillDetail = () => {
       );
       if (validProducts.length === 0) {
         globalToast.error(
-          "At least one product with valid details, rate, and quantity is required",
+          "Add at least one product with a rate and quantity",
         );
         setVerificationStatus("error");
         setVerificationMessage(
-          "At least one product with valid details, rate, and quantity is required",
+          "Add at least one product with a rate and quantity",
         );
         return;
       }
@@ -1006,7 +1006,7 @@ const ZohoVendorBillDetail = () => {
           No workspace selected
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Please select an organization to view vendor bill details.
+          Select an organization.
         </p>
       </div>
     );
@@ -1037,7 +1037,7 @@ const ZohoVendorBillDetail = () => {
               </h3>
               <p className="text-sm text-red-700 mt-1">
                 {verificationMessage ||
-                  "There was an error verifying the vendor bill. Please check the form data and try again."}
+                  "Could not verify — check the form and try again."}
               </p>
             </div>
             <button

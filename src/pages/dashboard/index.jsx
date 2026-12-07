@@ -111,8 +111,7 @@ const Dashboard = () => {
           No modules enabled
         </p>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-          No dashboard modules are currently enabled for your organization.
-          Please contact your administrator to enable the Tally or Zoho module.
+          Ask your administrator to enable Tally or Zoho.
         </p>
       </div>
     );
