@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Trigger geometry per size.
@@ -78,11 +79,11 @@ const SearchableDropdown = ({
   const sizeStyle = SIZE_STYLES[size] || SIZE_STYLES.md;
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [openUpward, setOpenUpward] = useState(false);
-  // Correction 7: the panel grows past the trigger, so it has to be told
-  // which edge to grow from or it runs off the right of the window.
-  const [alignRight, setAlignRight] = useState(false);
+  // Viewport coordinates for the portalled panel.
+  const [coords, setCoords] = useState(null);
   const dropdownRef = useRef(null);
+  const panelRef = useRef(null);
+  const portalTarget = useRef(null);
   const searchInputRef = useRef(null);
 
   // Memoised: a bill detail page mounts one of these per line item plus the
@@ -118,7 +119,9 @@ const SearchableDropdown = ({
   // Close dropdown when clicking outside and handle scroll/resize
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+      const inTrigger = dropdownRef.current?.contains(event.target);
+      const inPanel = panelRef.current?.contains(event.target);
+      if (!inTrigger && !inPanel) {
         setIsOpen(false);
         setSearchTerm("");
       }
@@ -152,30 +155,41 @@ const SearchableDropdown = ({
     }
   }, [isOpen]);
 
-  // Calculate optimal dropdown position
+  // The panel is portalled out of the line-items table, whose wrapper is a
+  // scroller: in place it was clipped to that box, and a one-row table is
+  // only a row tall. Fixed coordinates off the trigger instead.
   const calculateDropdownPosition = () => {
-    if (dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect();
-      // Search row (48) + option list (max-h-55 = 220) + padding/border.
-      const dropdownHeight = 276;
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
+    if (!dropdownRef.current) return;
+    const rect = dropdownRef.current.getBoundingClientRect();
+    // Search row (48) + option list (max-h-55 = 220) + padding/border.
+    const dropdownHeight = 276;
+    const upward =
+      window.innerHeight - rect.bottom < dropdownHeight &&
+      rect.top > dropdownHeight;
+    // The panel is wider than the trigger, so a control in a narrow
+    // right-hand column would open off-screen. Grow from whichever edge
+    // has the room.
+    const right = window.innerWidth - rect.left < PANEL_MAX_PX;
 
-      // Open upward if insufficient space below but sufficient space above
-      const shouldOpenUpward =
-        spaceBelow < dropdownHeight && spaceAbove > dropdownHeight;
-      setOpenUpward(shouldOpenUpward);
-
-      // The panel is no longer the width of its trigger, so a control in
-      // a narrow right-hand column would open off-screen. Grow from
-      // whichever edge has the room.
-      setAlignRight(window.innerWidth - rect.left < PANEL_MAX_PX);
-    }
+    setCoords({
+      minWidth: rect.width,
+      ...(upward
+        ? { bottom: window.innerHeight - rect.top + 4 }
+        : { top: rect.bottom + 4 }),
+      ...(right
+        ? { right: window.innerWidth - rect.right }
+        : { left: rect.left }),
+    });
   };
 
   const handleToggle = () => {
     if (!disabled && !loading) {
       if (!isOpen) {
+        // Inside a dialog the panel stays in the dialog panel, or Headless
+        // UI reads a click on it as a click outside and closes the dialog.
+        portalTarget.current =
+          dropdownRef.current?.closest('[id^="headlessui-dialog-panel"]') ||
+          document.body;
         calculateDropdownPosition();
       }
       setIsOpen(!isOpen);
@@ -301,99 +315,104 @@ const SearchableDropdown = ({
       </button>
 
       {/* Dropdown Menu */}
-      {isOpen && (
-        <div
-          /* Correction 7: `w-full` tied the panel to the trigger, and a
-             trigger in a table column is narrow — so stock item names
-             were cut off and nobody could tell two of them apart. The
-             panel now takes the width its content needs, down to the
-             trigger's width and up to a cap. */
-          className={`absolute z-[999999] min-w-full w-max max-w-[min(34rem,calc(100vw-2rem))] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg dark:shadow-black/40 overflow-hidden ${
-            openUpward ? "bottom-full mb-1" : "top-full mt-1"
-          } ${alignRight ? "right-0" : "left-0"}`}
-        >
-          {/* Search Input */}
-          <div className="p-2 border-b border-slate-200 dark:border-slate-700">
-            <div className="relative">
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={searchPlaceholder}
-                className="w-full h-8 pl-7 pr-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-              <div className="absolute inset-y-0 left-0 flex items-center pl-2 pointer-events-none">
-                <svg
-                  className="w-3.5 h-3.5 text-slate-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
+      {isOpen &&
+        coords &&
+        createPortal(
+          <div
+            ref={panelRef}
+            style={coords}
+            /* Correction 7: `w-full` tied the panel to the trigger, and a
+               trigger in a table column is narrow — so stock item names
+               were cut off and nobody could tell two of them apart. The
+               panel now takes the width its content needs, down to the
+               trigger's width and up to a cap. */
+            className="fixed z-[999999] w-max max-w-[min(34rem,calc(100vw-2rem))] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg dark:shadow-black/40 overflow-hidden"
+          >
+            {/* Search Input */}
+            <div className="p-2 border-b border-slate-200 dark:border-slate-700">
+              <div className="relative">
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={searchPlaceholder}
+                  className="w-full h-8 pl-7 pr-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                />
+                <div className="absolute inset-y-0 left-0 flex items-center pl-2 pointer-events-none">
+                  <svg
+                    className="w-3.5 h-3.5 text-slate-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                    />
+                  </svg>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Options List */}
-          <div className="max-h-55 overflow-y-auto p-1">
-            {filteredOptions.length === 0 ? (
-              <div className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
-                {searchTerm
-                  ? `No results for "${searchTerm}"`
-                  : noOptionsMessage}
-              </div>
-            ) : (
-              filteredOptions.map((option, index) => {
-                const optionValue =
-                  typeof option === "string" ? option : option[optionValueKey];
-                const isSelected = optionValue === value;
+            {/* Options List */}
+            <div className="max-h-55 overflow-y-auto p-1">
+              {filteredOptions.length === 0 ? (
+                <div className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
+                  {searchTerm
+                    ? `No results for "${searchTerm}"`
+                    : noOptionsMessage}
+                </div>
+              ) : (
+                filteredOptions.map((option, index) => {
+                  const optionValue =
+                    typeof option === "string"
+                      ? option
+                      : option[optionValueKey];
+                  const isSelected = optionValue === value;
 
-                return (
-                  <button
-                    key={optionValue || index}
-                    type="button"
-                    onClick={() => handleOptionSelect(option)}
-                    className={`w-full px-2 py-1.5 rounded-md text-xs text-left transition-colors focus:outline-none ${
-                      isSelected
-                        ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 font-semibold"
-                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 focus:bg-slate-100 dark:focus:bg-slate-700/60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 break-words">
-                        {getOptionDisplay(option)}
-                      </span>
-                      {isSelected && (
-                        <svg
-                          className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+                  return (
+                    <button
+                      key={optionValue || index}
+                      type="button"
+                      onClick={() => handleOptionSelect(option)}
+                      className={`w-full px-2 py-1.5 rounded-md text-xs text-left transition-colors focus:outline-none ${
+                        isSelected
+                          ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 font-semibold"
+                          : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 focus:bg-slate-100 dark:focus:bg-slate-700/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 break-words">
+                          {getOptionDisplay(option)}
+                        </span>
+                        {isSelected && (
+                          <svg
+                            className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 flex-shrink-0"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M5 13l4 4L19 7"
+                            />
+                          </svg>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          portalTarget.current || document.body,
+        )}
     </div>
   );
 };

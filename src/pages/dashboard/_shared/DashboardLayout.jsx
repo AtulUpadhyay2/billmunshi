@@ -1,19 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
 import Loading from "@/components/Loading";
 import UploadBillModal from "@/components/modals/UploadBillModal";
 import InsightsSection from "./InsightsSection";
@@ -34,6 +21,20 @@ const formatCurrency = (amount) =>
 const formatNumber = (value) =>
   new Intl.NumberFormat("en-IN").format(value || 0);
 
+/* Band above a block: what it is, and the scope every number in it shares. */
+const SectionLabel = ({ title, scope, right }) => (
+  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5 pt-0.5">
+    <div className="flex items-baseline gap-2 min-w-0">
+      <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
+        {title}
+      </span>
+      <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+        {scope}
+      </span>
+    </div>
+    {right}
+  </div>
+);
 
 /* ------------------------------------------------------------------ */
 /*  Stat tile                                                         */
@@ -83,104 +84,138 @@ const StatTile = ({ label, value, sublabel, icon, accent = "blue" }) => {
 /*  Module summary card (one per module: Vendor / Expense / Payment)  */
 /* ------------------------------------------------------------------ */
 
-const tooltipStyle = {
-  backgroundColor: "rgb(255 255 255)",
-  border: "1px solid rgb(226 232 240)",
-  borderRadius: "8px",
-  fontSize: "12px",
-  boxShadow: "0 8px 24px -8px rgba(15, 23, 42, 0.10)",
-  padding: "6px 10px",
-};
-
 /* ------------------------------------------------------------------ */
-/*  Charts                                                            */
+/*  Recent activity                                                   */
 /* ------------------------------------------------------------------ */
 
-// Series colours, shared by the trend bars, the pie and its legend chips.
-const SERIES_COLORS = {
-  vendor: "#2563eb",
-  expense: "#7c3aed",
-  payment: "#d97706",
-  sales: "#059669",
-  receipt: "#0891b2",
-};
-
-const TrendsChart = ({
-  data,
-  vendorLabel = "Vendor",
-  expenseLabel = "Expense",
-  // Only the Tally dashboard has payment vouchers; omit to hide the series.
-  paymentLabel,
-}) => (
-  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 lg:col-span-2">
-    <div className="flex items-center justify-between mb-3">
-      <div className="flex items-center gap-2">
-        <span className="inline-flex w-7 h-7 items-center justify-center rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60">
-          <Icon icon="heroicons:chart-bar-square" className="text-sm" />
-        </span>
-        <h3 className={CARD_TITLE}>
-          Usage trends
-        </h3>
-      </div>
-      <span className="text-[10px] text-slate-500 dark:text-slate-400">
-        Today · Week · Month · Quarter
-      </span>
-    </div>
-    <div className="h-60">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-          <XAxis
-            dataKey="name"
-            stroke="#64748b"
-            fontSize={11}
-            tickLine={false}
-            axisLine={{ stroke: "#e2e8f0" }}
-          />
-          <YAxis
-            stroke="#64748b"
-            fontSize={11}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "rgba(59,130,246,0.06)" }} />
-          <Legend
-            iconType="circle"
-            wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-          />
-          <Bar dataKey="vendor" name={vendorLabel} fill={SERIES_COLORS.vendor} radius={[3, 3, 0, 0]} maxBarSize={28} />
-          <Bar dataKey="expense" name={expenseLabel} fill={SERIES_COLORS.expense} radius={[3, 3, 0, 0]} maxBarSize={28} />
-          {paymentLabel && (
-            <Bar dataKey="payment" name={paymentLabel} fill={SERIES_COLORS.payment} radius={[3, 3, 0, 0]} maxBarSize={28} />
-          )}
-          <Bar dataKey="analysed" name="Analysed" fill="#0891b2" radius={[3, 3, 0, 0]} maxBarSize={28} />
-          <Bar dataKey="synced" name="Synced" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={28} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  </div>
-);
-
-// Correction 13 — the pipeline, drawn rather than tabulated.
-//
-// The page used to print the same five counts four times over: a stat
-// tile per type, a summary card per type, a funnel card per type and a
-// file-distribution strip. They are one board now, and the stages are
-// read off a bar instead of a row of digits.
-//
-// The four stages are disjoint buckets that add up to the total — a
-// voucher sits in exactly one of them — so one bar per type, split by
-// how many are in each, is the honest shape. Reading down the board
-// tells you which voucher type is holding up the books, which is the
-// question the page exists to answer.
-const STAGES = [
-  { key: "pending", label: "Pending", bar: "bg-slate-300 dark:bg-slate-600", dot: "bg-slate-400 dark:bg-slate-500", text: "text-slate-500 dark:text-slate-400" },
-  { key: "analysed", label: "Analysed", bar: "bg-blue-500", dot: "bg-blue-500", text: "text-blue-700 dark:text-blue-400" },
-  { key: "verified", label: "Verified", bar: "bg-amber-500", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
-  { key: "synced", label: "Synced", bar: "bg-emerald-500", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
+// The backend returns four windows measured back from now — 1, 7, 30 and
+// 90 days — so they nest. Drawn as a bar chart they read as four periods
+// side by side, which they are not; the window names say it instead.
+const ACTIVITY_WINDOWS = [
+  ["Last 24 hours", "today"],
+  ["Last 7 days", "week"],
+  ["Last 30 days", "month"],
+  ["Last 90 days", "quarter"],
 ];
 
-const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
+const Cell = ({ n }) => (
+  <td className="py-1.5 pl-3 text-right tabular-nums text-[12px] text-slate-700 dark:text-slate-300">
+    {n ? (
+      formatNumber(n)
+    ) : (
+      <span className="text-slate-300 dark:text-slate-700">–</span>
+    )}
+  </td>
+);
+
+const ActivityTable = ({ rows, uploadColumns, destination }) => {
+  if (!rows.length) return null;
+  return (
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+      <table className="w-full min-w-[560px]">
+        <thead>
+          <tr className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <th className="py-2 pl-3.5 text-left font-semibold">
+              Recent activity
+            </th>
+            <th
+              colSpan={uploadColumns.length}
+              className="py-2 pl-3 text-center font-semibold"
+            >
+              Uploaded
+            </th>
+            <th
+              colSpan={2}
+              className="py-2 pl-3 pr-3.5 text-center font-semibold"
+            >
+              Processed
+            </th>
+          </tr>
+          <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400">
+            <th className="pb-1.5 pl-3.5 text-left font-medium">
+              Counting back from now
+            </th>
+            {uploadColumns.map(([label]) => (
+              <th key={label} className="pb-1.5 pl-3 text-right font-medium">
+                {label}
+              </th>
+            ))}
+            <th className="pb-1.5 pl-3 text-right font-medium">Read by AI</th>
+            <th className="pb-1.5 pl-3 pr-3.5 text-right font-medium whitespace-nowrap">
+              Into {destination}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td className="py-1.5 pl-3.5 text-[12px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                {r.label}
+              </td>
+              {r.uploaded.map((n, i) => (
+                <Cell key={uploadColumns[i][0]} n={n} />
+              ))}
+              <Cell n={r.analysed} />
+              <td className="py-1.5 pl-3 pr-3.5 text-right tabular-nums text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                {r.synced ? (
+                  formatNumber(r.synced)
+                ) : (
+                  <span className="font-normal text-slate-300 dark:text-slate-700">
+                    –
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ */
+/*  Pipeline                                                          */
+/* ------------------------------------------------------------------ */
+
+// Four disjoint buckets that add up to the total — a voucher sits in
+// exactly one. The gloss is what the stage name means, said once, in the
+// legend; the rows repeat the name only.
+const STAGES = [
+  {
+    key: "pending",
+    label: "Pending",
+    gloss: "not read yet",
+    bar: "bg-slate-300 dark:bg-slate-600",
+    dot: "bg-slate-400 dark:bg-slate-500",
+    text: "text-slate-500 dark:text-slate-400",
+  },
+  {
+    key: "analysed",
+    label: "Analysed",
+    gloss: "AI read it, nobody checked",
+    bar: "bg-blue-500",
+    dot: "bg-blue-500",
+    text: "text-blue-700 dark:text-blue-400",
+  },
+  {
+    key: "verified",
+    label: "Verified",
+    gloss: "checked, not sent yet",
+    bar: "bg-amber-500",
+    dot: "bg-amber-500",
+    text: "text-amber-700 dark:text-amber-400",
+  },
+  {
+    key: "synced",
+    label: "Synced",
+    gloss: "entry exists in",
+    bar: "bg-emerald-500",
+    dot: "bg-emerald-500",
+    text: "text-emerald-700 dark:text-emerald-400",
+  },
+];
+
+const PipelineBoard = ({ rows, destination, unit, onUpload, onView }) => {
   if (!rows || rows.length === 0) return null;
 
   const totals = rows.reduce(
@@ -194,30 +229,38 @@ const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
     { pending: 0, analysed: 0, verified: 0, synced: 0, uploaded: 0 },
   );
   const overall =
-    totals.uploaded > 0 ? Math.round((totals.synced / totals.uploaded) * 100) : 0;
+    totals.uploaded > 0
+      ? Math.round((totals.synced / totals.uploaded) * 100)
+      : 0;
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800">
+      <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-baseline gap-2.5">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
             Pipeline
           </span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            {formatNumber(totals.synced)} of {formatNumber(totals.uploaded)} in{" "}
-            {destination} · {overall}%
+            Every {unit} ever uploaded · {formatNumber(totals.synced)} of{" "}
+            {formatNumber(totals.uploaded)} now in {destination} ({overall}%)
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           {STAGES.map((st) => (
             <span
               key={st.key}
-              className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400"
+              className="inline-flex items-baseline gap-1.5 text-[11px] text-slate-500 dark:text-slate-400"
             >
-              <span className={`w-2 h-2 rounded-full ${st.dot}`} />
-              {st.label}
+              <span className={`self-center w-2 h-2 rounded-full ${st.dot}`} />
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {st.label}
+              </span>
               <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                 {formatNumber(totals[st.key])}
+              </span>
+              <span>
+                — {st.gloss}
+                {st.key === "synced" ? ` ${destination}` : ""}
               </span>
             </span>
           ))}
@@ -226,7 +269,8 @@ const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
 
       <div className="divide-y divide-slate-100 dark:divide-slate-800">
         {rows.map((r) => {
-          const synced = r.uploaded > 0 ? Math.round((r.synced / r.uploaded) * 100) : 0;
+          const synced =
+            r.uploaded > 0 ? Math.round((r.synced / r.uploaded) * 100) : 0;
           return (
             <div key={r.key} className="group px-3.5 py-2.5">
               <div className="flex items-baseline justify-between gap-3">
@@ -238,8 +282,8 @@ const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
                   {r.title}
                 </button>
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                    {formatNumber(r.synced)}/{formatNumber(r.uploaded)}
+                  <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    {formatNumber(r.synced)} of {formatNumber(r.uploaded)}
                   </span>
                   <span
                     className={`text-xs font-bold tabular-nums ${
@@ -261,7 +305,10 @@ const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
                       title={`Upload ${r.title.toLowerCase()}`}
                       className="inline-flex items-center gap-1 h-6 px-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
                     >
-                      <Icon icon="heroicons:cloud-arrow-up" className="text-xs" />
+                      <Icon
+                        icon="heroicons:cloud-arrow-up"
+                        className="text-xs"
+                      />
                       Upload
                     </button>
                     <button
@@ -309,13 +356,6 @@ const PipelineBoard = ({ rows, destination, onUpload, onView }) => {
     </div>
   );
 };
-
-const TREND_PERIODS = [
-  ["Today", "today"],
-  ["Week", "week"],
-  ["Month", "month"],
-  ["Quarter", "quarter"],
-];
 
 const DashboardLayout = ({
   module = "tally",
@@ -397,14 +437,11 @@ const DashboardLayout = ({
           Failed to load dashboard
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
-          {error?.message || "Something went wrong while fetching dashboard data."}
+          {error?.message ||
+            "Something went wrong while fetching dashboard data."}
         </p>
         {refetchAll && (
-          <button
-            type="button"
-            onClick={refetchAll}
-            className={BTN_SECONDARY}
-          >
+          <button type="button" onClick={refetchAll} className={BTN_SECONDARY}>
             <Icon icon="heroicons:arrow-path" className="text-sm" />
             Try again
           </button>
@@ -437,24 +474,12 @@ const DashboardLayout = ({
   const hasReceipts = !!overviewData?.receipt_bills;
   const rBills = overviewData?.receipt_bills || {};
 
-
   const periods = usageData?.usage_by_period;
-  const trendData = periods
-    ? TREND_PERIODS.map(([name, key]) => ({
-        name,
-        vendor: periods[key].vendor_bills_uploaded,
-        expense: periods[key].expense_bills_uploaded,
-        payment: periods[key].payment_bills_uploaded || 0,
-        analysed: periods[key].bills_analysed,
-        synced: periods[key].bills_synced,
-      }))
-    : [];
 
   // Client Correction 52: the Tally dashboard speaks Tally's voucher
   // names — Purchase Voucher / Journal Voucher / Payment Voucher. Zoho keeps
   // its own terms (Vendor bill / Expense).
   const isTally = module === "tally";
-  const vendorLabel = isTally ? "Purchase voucher" : "Vendor bill";
   const vendorTitle = isTally ? "Purchase vouchers" : "Vendor bills";
   const expenseLabel = isTally ? "Journal voucher" : "Expense";
   const expenseTitle = isTally ? "Journal vouchers" : "Expense";
@@ -496,17 +521,45 @@ const DashboardLayout = ({
     };
   };
   const pipelineRows = [
-    pipelineRow("vendor", vendorTitle, vBills, funnelData?.vendor_bills_funnel, true),
-    pipelineRow("expense", expenseTitle, eBills, funnelData?.expense_bills_funnel, true),
-    pipelineRow("payment", "Payment vouchers", pBills, funnelData?.payment_bills_funnel, hasPayments),
-    pipelineRow("sales", "Sales vouchers", sBills, funnelData?.sales_bills_funnel, hasSales),
-    pipelineRow("receipt", "Receipt vouchers", rBills, funnelData?.receipt_bills_funnel, hasReceipts),
+    pipelineRow(
+      "vendor",
+      vendorTitle,
+      vBills,
+      funnelData?.vendor_bills_funnel,
+      true,
+    ),
+    pipelineRow(
+      "expense",
+      expenseTitle,
+      eBills,
+      funnelData?.expense_bills_funnel,
+      true,
+    ),
+    pipelineRow(
+      "payment",
+      "Payment vouchers",
+      pBills,
+      funnelData?.payment_bills_funnel,
+      hasPayments,
+    ),
+    pipelineRow(
+      "sales",
+      "Sales vouchers",
+      sBills,
+      funnelData?.sales_bills_funnel,
+      hasSales,
+    ),
+    pipelineRow(
+      "receipt",
+      "Receipt vouchers",
+      rBills,
+      funnelData?.receipt_bills_funnel,
+      hasReceipts,
+    ),
   ].filter(Boolean);
 
-  // Correction 13: the headline is the three figures an accountant
-  // states first — what was bought, what was sold, and which way the
-  // GST falls — not a voucher count, which the Pipeline board below
-  // already carries and shows the shape of.
+  // What was bought, what was sold, and which way the GST falls. Every
+  // figure is a lifetime total over the vouchers the AI has read.
   const purchaseSideAmount =
     (Number(fin.total_vendor_amount) || 0) +
     (Number(fin.total_expense_amount) || 0) +
@@ -516,35 +569,47 @@ const DashboardLayout = ({
     (Number(fin.total_receipt_amount) || 0);
   const gstNet = Number(insightsData?.gst?.net ?? 0);
   const gstPayable = gstNet > 0;
-  // The two figures the net is the difference of, rather than a second
-  // sentence saying what the label above already says.
-  const gstBreakdown = `Input ${formatCurrency(
-    insightsData?.gst?.input?.tax,
-  )} · Output ${formatCurrency(insightsData?.gst?.output?.tax)}`;
+  // The subtraction the net is, written the way round its sign falls.
+  const gstInput = formatCurrency(insightsData?.gst?.input?.tax);
+  const gstOutput = formatCurrency(insightsData?.gst?.output?.tax);
+  const gstBreakdown = gstPayable
+    ? `Output ${gstOutput} − Input ${gstInput}`
+    : `Input ${gstInput} − Output ${gstOutput}`;
   const destination = isTally ? "Tally" : "Zoho Books";
 
-  // Split the way a set of books is: what went out against what came
-  // in. One combined "total amount" added the two sides together and
-  // so meant nothing on its own.
   const purchaseBreakdown = [
     `${vendorShort} ${formatCurrency(fin.total_vendor_amount)}`,
     `${isTally ? expenseShort : expenseLabel} ${formatCurrency(fin.total_expense_amount)}`,
-    ...(hasPayments ? [`Payment ${formatCurrency(fin.total_payment_amount)}`] : []),
+    ...(hasPayments
+      ? [`Payment ${formatCurrency(fin.total_payment_amount)}`]
+      : []),
   ].join(" · ");
 
-  const salesBreakdown = [
-    ...(hasSales ? [`Sales ${formatCurrency(fin.total_sales_amount)}`] : []),
-    ...(hasReceipts ? [`Receipt ${formatCurrency(fin.total_receipt_amount)}`] : []),
-  ].join(" · ") || "No sales-side vouchers yet";
+  const salesBreakdown =
+    [
+      ...(hasSales ? [`Sales ${formatCurrency(fin.total_sales_amount)}`] : []),
+      ...(hasReceipts
+        ? [`Receipt ${formatCurrency(fin.total_receipt_amount)}`]
+        : []),
+    ].join(" · ") || "No sales-side vouchers yet";
 
-  // Tally's own voucher abbreviations (Pur / Jrnl / Pymt); Zoho keeps V / E.
-  const recentBreakdown = [
-    `Last 7d · ${isTally ? "Pur" : "V"} ${formatNumber(recent.vendor_bills_last_7_days)}`,
-    `${isTally ? "Jrnl" : "E"} ${formatNumber(recent.expense_bills_last_7_days)}`,
-    ...(hasPayments ? [`${isTally ? "Pymt" : "P"} ${formatNumber(recent.payment_bills_last_7_days)}`] : []),
-    ...(hasSales ? [`Sales ${formatNumber(recent.sales_bills_last_7_days)}`] : []),
-    ...(hasReceipts ? [`Rcpt ${formatNumber(recent.receipt_bills_last_7_days)}`] : []),
-  ].join(" · ");
+  const lastWeek = (n) => `${formatNumber(n)} uploaded in the last 7 days`;
+
+  const uploadColumns = [
+    [vendorShort, "vendor_bills_uploaded"],
+    [expenseShort, "expense_bills_uploaded"],
+    ...(hasPayments ? [["Payment", "payment_bills_uploaded"]] : []),
+    ...(hasSales ? [["Sales", "sales_bills_uploaded"]] : []),
+    ...(hasReceipts ? [["Receipt", "receipt_bills_uploaded"]] : []),
+  ];
+  const activityRows = periods
+    ? ACTIVITY_WINDOWS.map(([label, key]) => ({
+        label,
+        uploaded: uploadColumns.map(([, field]) => periods[key]?.[field] || 0),
+        analysed: periods[key]?.bills_analysed || 0,
+        synced: periods[key]?.bills_synced || 0,
+      }))
+    : [];
 
   // ---------------- handlers ------------------------------------------
 
@@ -557,11 +622,39 @@ const DashboardLayout = ({
      and a hook after an early return changes the hook count between
      renders. Five objects per render is not worth a hook anyway. */
   const uploadTargets = [
-    onVendorUpload && { value: "vendor", label: vendorTitle, group: "Purchase", upload: onVendorUpload },
-    hasPayments && onPaymentUpload && { value: "payment", label: `${paymentLabel}s`, group: "Purchase", upload: onPaymentUpload },
-    hasSales && onSalesUpload && { value: "sales", label: "Sales vouchers", group: "Sales", upload: onSalesUpload },
-    hasReceipts && onReceiptUpload && { value: "receipt", label: "Receipt vouchers", group: "Sales", upload: onReceiptUpload },
-    onExpenseUpload && { value: "expense", label: expenseTitle, group: "Journal", upload: onExpenseUpload },
+    onVendorUpload && {
+      value: "vendor",
+      label: vendorTitle,
+      group: "Purchase",
+      upload: onVendorUpload,
+    },
+    hasPayments &&
+      onPaymentUpload && {
+        value: "payment",
+        label: `${paymentLabel}s`,
+        group: "Purchase",
+        upload: onPaymentUpload,
+      },
+    hasSales &&
+      onSalesUpload && {
+        value: "sales",
+        label: "Sales vouchers",
+        group: "Sales",
+        upload: onSalesUpload,
+      },
+    hasReceipts &&
+      onReceiptUpload && {
+        value: "receipt",
+        label: "Receipt vouchers",
+        group: "Sales",
+        upload: onReceiptUpload,
+      },
+    onExpenseUpload && {
+      value: "expense",
+      label: expenseTitle,
+      group: "Journal",
+      upload: onExpenseUpload,
+    },
   ].filter(Boolean);
 
   const handleDashboardUpload = async (formData, targetValue) => {
@@ -579,65 +672,83 @@ const DashboardLayout = ({
     // bottom padding doesn't apply — without this the Pipeline cards run
     // straight into the footer.
     <div className="space-y-2.5 pb-6">
-      {/* The section headers are gone. Each said in a title and a
-          subtitle what the cards beneath it already say — "Pipeline /
-          Upload → Analysed → Verified → Synced" above five cards that
-          print those four words themselves. Five of them cost about
-          250px of page to repeat the content. Refresh was the only
-          thing in them worth keeping, so it stays, on its own. */}
-      <div className="flex justify-end">
-        {refetchAll && (
+      <SectionLabel
+        title="Totals"
+        scope={`Every ${isTally ? "voucher" : "bill"} the AI has read · all time · amounts include GST`}
+        right={
+          refetchAll && (
             <button
               type="button"
               onClick={refetchAll}
               className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md transition-all cursor-pointer"
             >
-            <Icon icon="heroicons:arrow-path" className="text-sm" />
-            Refresh
-          </button>
-        )}
-      </div>
-      {/* Correction 13: what an accountant reads first. Purchases
-          against sales, then which way the GST falls — the sign is
-          said in words as well as colour, because a figure that is
-          merely red does not tell anyone which way it points. */}
+              <Icon icon="heroicons:arrow-path" className="text-sm" />
+              Refresh
+            </button>
+          )
+        }
+      />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <StatTile
-          label="Purchase side"
-          value={formatCurrency(purchaseSideAmount)}
-          sublabel={purchaseBreakdown}
-          icon="heroicons:arrow-down-tray"
-          accent="blue"
-        />
-        <StatTile
-          label="Sales side"
-          value={formatCurrency(salesSideAmount)}
-          sublabel={salesBreakdown}
-          icon="heroicons:arrow-up-tray"
-          accent="emerald"
-        />
-        {isTally && insightsData ? (
-          <StatTile
-            label={gstPayable ? "GST payable" : "GST credit in hand"}
-            value={formatCurrency(Math.abs(gstNet))}
-            sublabel={gstBreakdown}
-            icon="heroicons:scale"
-            accent={gstPayable ? "amber" : "emerald"}
-          />
+        {isTally ? (
+          <>
+            <StatTile
+              label="Bought — purchases & expenses"
+              value={formatCurrency(purchaseSideAmount)}
+              sublabel={purchaseBreakdown}
+              icon="heroicons:arrow-down-tray"
+              accent="blue"
+            />
+            <StatTile
+              label="Sold — sales & receipts"
+              value={formatCurrency(salesSideAmount)}
+              sublabel={salesBreakdown}
+              icon="heroicons:arrow-up-tray"
+              accent="emerald"
+            />
+            <StatTile
+              label={
+                !insightsData
+                  ? "GST position"
+                  : gstPayable
+                    ? "GST payable"
+                    : "GST credit in hand"
+              }
+              value={insightsData ? formatCurrency(Math.abs(gstNet)) : "—"}
+              sublabel={insightsData ? gstBreakdown : undefined}
+              icon="heroicons:scale"
+              accent={gstPayable ? "amber" : "emerald"}
+            />
+          </>
         ) : (
-          <StatTile
-            label="Vendors"
-            value={formatNumber(vendorCount)}
-            sublabel={recentBreakdown}
-            icon="heroicons:building-storefront"
-            accent="amber"
-          />
+          <>
+            <StatTile
+              label="Vendor bills"
+              value={formatCurrency(fin.total_vendor_amount)}
+              sublabel={lastWeek(recent.vendor_bills_last_7_days)}
+              icon="heroicons:arrow-down-tray"
+              accent="blue"
+            />
+            <StatTile
+              label="Journal entries"
+              value={formatCurrency(fin.total_expense_amount)}
+              sublabel={lastWeek(recent.expense_bills_last_7_days)}
+              icon="heroicons:book-open"
+              accent="emerald"
+            />
+            <StatTile
+              label="Vendors in Zoho Books"
+              value={formatNumber(vendorCount)}
+              icon="heroicons:building-storefront"
+              accent="amber"
+            />
+          </>
         )}
       </div>
 
       <PipelineBoard
         rows={pipelineRows}
         destination={destination}
+        unit={isTally ? "voucher" : "bill"}
         onUpload={openUpload}
         onView={(key) => navigate(`${baseRoute}/${listRouteFor[key]}`)}
       />
@@ -646,33 +757,14 @@ const DashboardLayout = ({
           queue. Tally only: the endpoint behind it is Tally's. */}
       {isTally && (insightsData || isInsightsLoading) && (
         <>
-          <InsightsSection
-            data={insightsData}
-            isLoading={isInsightsLoading}
-            onOpenModule={(mod, billId) => {
-              const route = {
-                purchase: "vendor-bill",
-                journal: expenseRoute,
-                payment: "payment-voucher",
-                sales: "sales-bill",
-                receipt: "receipt-voucher",
-              }[mod];
-              // A bill id lands on the bill; without one, its list.
-              if (route) navigate(`${baseRoute}/${route}${billId ? `/${billId}` : ""}`);
-            }}
-          />
+          <InsightsSection data={insightsData} isLoading={isInsightsLoading} />
         </>
       )}
 
-      {/* Correction 13: the trends chart keeps the full width it was
-          sharing with a file-distribution strip that printed the same
-          five counts as the Pipeline table. The five funnel cards are
-          gone for the same reason — a funnel is a row of that table. */}
-      <TrendsChart
-        data={trendData}
-        vendorLabel={isTally ? vendorLabel : "Vendor"}
-        expenseLabel={expenseLabel}
-        paymentLabel={hasPayments ? paymentLabel : undefined}
+      <ActivityTable
+        rows={activityRows}
+        uploadColumns={uploadColumns}
+        destination={destination}
       />
 
       {/* `module` decides which backend tree (/tally or /zoho) the
@@ -681,7 +773,11 @@ const DashboardLayout = ({
         isOpen={uploadOpen}
         onClose={() => setUploadOpen(false)}
         onUpload={handleDashboardUpload}
-        title={uploadTargets.length > 1 ? "Upload bills" : `Upload ${vendorTitle.toLowerCase()}`}
+        title={
+          uploadTargets.length > 1
+            ? "Upload bills"
+            : `Upload ${vendorTitle.toLowerCase()}`
+        }
         module={module}
         targets={uploadTargets}
         defaultTarget={uploadTarget}

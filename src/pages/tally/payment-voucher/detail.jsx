@@ -38,6 +38,7 @@ import {
   useGetTallyCgstLedgers,
   useGetTallySgstLedgers,
   useGetTallyIgstLedgers,
+  useGetTallyRcmLedgers,
 } from "@/services/tally/tallyApiService";
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
@@ -61,6 +62,21 @@ import ConfirmDialog from "@/components/modals/ConfirmDialog";
 // rows are liability rows and which are input.
 const RCM_RATE_PREFIX = "RCM";
 const isRcmLine = (line) => String(line?.rate || "").startsWith(RCM_RATE_PREFIX);
+
+/** Sum of every Credit/Debit item amount — the taxable base for the GST rows. */
+const sumItemAmounts = (items) =>
+  (items || []).reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+
+/**
+ * The share of the subtotal a single GST row posts. A CGST or SGST row
+ * carries the combined slab, so those halve; IGST takes the whole slab.
+ */
+const effectiveGstRate = (line) => {
+  const match = String(line?.rate || "").match(/([\d.]+)/);
+  const rate = match ? Number(match[1]) : 0;
+  if (!rate) return 0;
+  return line.tax_type === "IGST" ? rate / 100 : rate / 200;
+};
 
 
 // Client Correction 49: always show amounts with both paise digits
@@ -360,6 +376,12 @@ const TallyPaymentVoucherDetail = () => {
       enabled: !!selectedOrganization?.id,
     });
 
+  // Fetch RCM payable ledgers for the reverse-charge liability rows
+  const { data: rcmLedgersData, isLoading: rcmLedgersLoading } =
+    useGetTallyRcmLedgers(selectedOrganization?.id, {
+      enabled: !!selectedOrganization?.id,
+    });
+
   // Verify mutation
   const { mutateAsync: verifyExpenseBill } = useVerifyTallyPaymentVoucher();
 
@@ -531,6 +553,18 @@ const TallyPaymentVoucherDetail = () => {
     ).toFixed(2),
   );
 
+  // Under reverse charge the self-assessed tax may or may not be part of
+  // what the invoice came to: a bill that charged GST prints it in the
+  // total, a bill that did not prints neither side. The two figures
+  // differ by exactly the mirror, so either agreeing is agreement.
+  const rcmMirrorTotal = isReverseCharge
+    ? (gstLines || [])
+        .filter(isRcmLine)
+        .reduce((sum, line) => sum + (parseFloat(line.amount) || 0), 0)
+    : 0;
+  const totalAgrees = (diff, tol) =>
+    Math.abs(diff) <= tol || Math.abs(Math.abs(diff) - rcmMirrorTotal) <= tol;
+
   const billTotalMatch = useMemo(() => {
     const TOL = 0.01; // paise-accurate; Round Off (auto) closes the gap
     const billTotal = parseFloat(billForm.totalAmount);
@@ -543,9 +577,9 @@ const TallyPaymentVoucherDetail = () => {
       billTotal,
       currentTotal: invoiceTotalComputed,
       diff,
-      isMatch: Math.abs(diff) <= TOL,
+      isMatch: totalAgrees(diff, TOL),
     };
-  }, [billForm.totalAmount, invoiceTotalComputed]);
+  }, [billForm.totalAmount, invoiceTotalComputed, rcmMirrorTotal]);
 
   // Validation helper functions
   const isVendorRequired = !billForm.selectedVendor;
@@ -562,10 +596,13 @@ const TallyPaymentVoucherDetail = () => {
   // moved to the multi-rate GST Lines table, so the old bill-level check
   // could only be satisfied by backend auto-match: picking a ledger in the
   // UI left the warning banner stuck on screen with nothing left to fix.
+  // A liability row left blank is filled by the server from the RCM
+  // ledger group, so it is not something to block verify on.
   const gstLinesOfTypeWithoutLedger = (taxType) =>
     (gstLines || []).filter(
       (line) =>
         line.tax_type === taxType &&
+        !isRcmLine(line) &&
         parseFloat(line.amount || 0) !== 0 &&
         !line.ledger_id &&
         !line.ledger,
@@ -612,7 +649,10 @@ const TallyPaymentVoucherDetail = () => {
   const getGstLinesWithoutLedger = () =>
     (gstLines || []).filter(
       (line) =>
-        parseFloat(line.amount || 0) !== 0 && !line.ledger_id && !line.ledger,
+        !isRcmLine(line) &&
+        parseFloat(line.amount || 0) !== 0 &&
+        !line.ledger_id &&
+        !line.ledger,
     );
 
   const isBalanceOff = () => {
@@ -987,6 +1027,16 @@ const TallyPaymentVoucherDetail = () => {
     () => processIgstLedgers(),
     [igstLedgersData],
   );
+
+  const rcmLedgerOptions = useMemo(() => {
+    const groups = rcmLedgersData?.grouped_ledgers || {};
+    return Object.values(groups).flatMap((group) =>
+      (group.ledgers || []).map((ledger) => ({
+        ...ledger,
+        parent_name: group.parent_name,
+      })),
+    );
+  }, [rcmLedgersData]);
 
   // Update form when data is loaded
   useEffect(() => {
@@ -1966,6 +2016,21 @@ const TallyPaymentVoucherDetail = () => {
   ];
 
 
+  // Switching off is a clean undo, done here rather than in the effect
+  // below: an effect that strips rows runs once more with the previous
+  // flag right after a bill loads, and that run threw away the liability
+  // rows the bill was saved with — ledger included.
+  const handleReverseChargeToggle = () => {
+    if (isReverseCharge) {
+      setGstLines((prev) =>
+        prev.filter(
+          (l) => !isRcmLine(l) && !String(l.id || "").startsWith("rcm-seed-"),
+        ),
+      );
+    }
+    setIsReverseCharge((on) => !on);
+  };
+
   // Reverse charge: the liability rows, where the operator can see them.
   //
   // The server has always built these — one credit row per input GST
@@ -1983,19 +2048,41 @@ const TallyPaymentVoucherDetail = () => {
   // the ledger chosen for them.
   useEffect(() => {
     if (isLocked) return;
+    if (!isReverseCharge) return;
     setGstLines((prev) => {
-      const mirrors = prev.filter(isRcmLine);
+      let working = prev;
 
-      if (!isReverseCharge) {
-        // Switching back is a clean undo, not a half state.
-        return mirrors.length ? prev.filter((l) => !isRcmLine(l)) : prev;
+      // A bill that prints no GST: the supplier never charged it, so we
+      // raise the input side ourselves and the mirror loop pairs it.
+      // 18% is the default slab; both columns stay editable.
+      const hasInput = prev.some(
+        (l) => !isRcmLine(l) && (parseFloat(l.amount || 0) || 0) !== 0,
+      );
+      if (!hasInput) {
+        const taxable = sumItemAmounts(expenseItems);
+        if (taxable > 0) {
+          const splitSupply = tallyAnalysedData?.gst_type === "CGST_SGST";
+          const types = splitSupply ? ["CGST", "SGST"] : ["IGST"];
+          const seeded = types.map((taxType, i) => {
+            const line = { rate: "18%", tax_type: taxType };
+            return {
+              id: `rcm-seed-${Date.now()}-${i}`,
+              rate: "18%",
+              tax_type: taxType,
+              amount: (taxable * effectiveGstRate(line)).toFixed(2),
+              ledger_id: null,
+              debit_or_credit: "debit",
+            };
+          });
+          working = [...prev.filter((l) => !isRcmLine(l)), ...seeded];
+        }
       }
 
-      const inputs = prev.filter(
+      const inputs = working.filter(
         (l) => !isRcmLine(l) && (parseFloat(l.amount || 0) || 0) !== 0,
       );
       const needed = [];
-      const spare = [...mirrors];
+      const spare = [...working.filter(isRcmLine)];
       for (const input of inputs) {
         const wantRate = `${RCM_RATE_PREFIX} ${input.rate || ""}`.trim();
         const i = spare.findIndex(
@@ -2020,11 +2107,11 @@ const TallyPaymentVoucherDetail = () => {
         });
       }
 
-      if (!needed.length && !spare.length) return prev;
-      const keep = prev.filter((l) => !spare.includes(l));
+      if (working === prev && !needed.length && !spare.length) return prev;
+      const keep = working.filter((l) => !spare.includes(l));
       return [...keep, ...needed];
     });
-  }, [isReverseCharge, isLocked, gstLines.length]);
+  }, [isReverseCharge, isLocked, gstLines.length, expenseItems, tallyAnalysedData?.gst_type]);
 
   const handleGstLineAdd = () => {
     setGstLines((prev) => [
@@ -3705,7 +3792,7 @@ const TallyPaymentVoucherDetail = () => {
                       >
                         <Switch
                           value={isReverseCharge}
-                          onChange={() => setIsReverseCharge((on) => !on)}
+                          onChange={handleReverseChargeToggle}
                           disabled={isLocked}
                           activeClass="bg-blue-600"
                         />
@@ -4079,12 +4166,25 @@ const TallyPaymentVoucherDetail = () => {
                     if (taxType === "IGST") return igstLedgerOptions;
                     return [];
                   };
+                  // A liability row posts to the RCM payable group, not
+                  // to the input-credit ledgers: the same account on both
+                  // sides would cancel the credit out.
+                  const optionsForLine = (line) => {
+                    if (!isRcmLine(line)) return optionsForType(line.tax_type);
+                    const needle = (line.tax_type || "").toLowerCase();
+                    const narrowed = rcmLedgerOptions.filter((l) =>
+                      (l.name || "").toLowerCase().includes(needle),
+                    );
+                    return narrowed.length ? narrowed : rcmLedgerOptions;
+                  };
                   const loadingForType = (taxType) => {
                     if (taxType === "CGST") return cgstLedgersLoading;
                     if (taxType === "SGST") return sgstLedgersLoading;
                     if (taxType === "IGST") return igstLedgersLoading;
                     return false;
                   };
+                  const loadingForLine = (line) =>
+                    isRcmLine(line) ? rcmLedgersLoading : loadingForType(line.tax_type);
 
                   return (
                     <div className="mb-4">
@@ -4201,7 +4301,7 @@ const TallyPaymentVoucherDetail = () => {
                                     }`}
                                   >
                                     <SearchableDropdown
-                                      options={optionsForType(line.tax_type)}
+                                      options={optionsForLine(line)}
                                       value={line.ledger_id || null}
                                       onChange={(id) =>
                                         handleGstLineChange(
@@ -4221,7 +4321,7 @@ const TallyPaymentVoucherDetail = () => {
                                       searchPlaceholder={`Search ${line.tax_type} ledgers…`}
                                       optionLabelKey="name"
                                       optionValueKey="id"
-                                      loading={loadingForType(line.tax_type)}
+                                      loading={loadingForLine(line)}
                                       disabled={isLocked}
                                       size="sm"
                                     />

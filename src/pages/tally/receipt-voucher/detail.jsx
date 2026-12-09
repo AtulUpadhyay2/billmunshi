@@ -1672,10 +1672,10 @@ const TallyReceiptVoucherDetail = () => {
     // well or the two would disagree on whether the voucher balances.
     if (taxSummaryForm.tds) {
       const tdsAmount = parseFloat(taxSummaryForm.tds || 0);
-      if (taxSummaryForm.tdsDebitCredit === "debit") {
-        totalTaxDebit += tdsAmount;
-      } else {
+      if (taxSummaryForm.tdsDebitCredit === "credit") {
         totalTaxCredit += tdsAmount;
+      } else {
+        totalTaxDebit += tdsAmount;
       }
     }
 
@@ -2552,7 +2552,7 @@ const TallyReceiptVoucherDetail = () => {
           tds: {
             amount: formatDecimal(taxSummaryForm.tds),
             ledger: tdsLedger?.name || "",
-            debit_or_credit: taxSummaryForm.tdsDebitCredit || "credit",
+            debit_or_credit: taxSummaryForm.tdsDebitCredit || "debit",
             // Carried for reload only. The backend's tax-field loop reads
             // amount/ledger/debit_or_credit and ignores anything else, and
             // the rate is re-derived on load rather than stored.
@@ -4362,9 +4362,8 @@ const TallyReceiptVoucherDetail = () => {
                           {/* Correction 28: on a receipt the customer
                               withholds the tax out of what they owe us,
                               so it is receivable from the department —
-                              an asset, and a debit. On a payment
-                              voucher we are the one withholding, and it
-                              stays a plain credit TDS. */}
+                              an asset, and a debit. Payment and expense
+                              vouchers are unchanged. */}
                           <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
                             TDS receivable
                             {parseFloat(taxSummaryForm.tds || 0) > 0 && (
@@ -4444,7 +4443,7 @@ const TallyReceiptVoucherDetail = () => {
                           />
                           </div>
                           <select
-                            value={taxSummaryForm.tdsDebitCredit || "credit"}
+                            value={taxSummaryForm.tdsDebitCredit || "debit"}
                             onChange={(e) =>
                               handleTaxSummaryChange(
                                 "tdsDebitCredit",
@@ -4663,7 +4662,7 @@ const TallyReceiptVoucherDetail = () => {
                               {parseFloat(taxSummaryForm.tds) ? (
                                 <TotalLine
                                   label="TDS receivable"
-                                  note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "credit"}`}
+                                  note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "debit"}`}
                                   cur={showCur}
                                   value={money(taxSummaryForm.tds)}
                                 />
