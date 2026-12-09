@@ -3,7 +3,9 @@ import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import MoveVoucherMenu from "@/components/bills/MoveVoucherMenu";
-import SuggestionChip, { suggestionFor } from "@/components/bills/SuggestionChip";
+import SuggestionChip, {
+  suggestionFor,
+} from "@/components/bills/SuggestionChip";
 import VoucherNotices from "@/components/bills/VoucherNotices";
 import {
   FLAT_FIELD,
@@ -29,8 +31,8 @@ import {
   useGetTallyReceiptVoucherDetails,
   useVerifyTallyReceiptVoucher,
   useSyncTallyReceiptVoucher,
-
-  useMoveTallyReceiptVouchers,} from "@/services/tally/tallyReceiptVoucherService";
+  useMoveTallyReceiptVouchers,
+} from "@/services/tally/tallyReceiptVoucherService";
 import {
   useGetTallyCustomerLedgers,
   useGetTallyTdsLedgers,
@@ -48,7 +50,19 @@ import { isValidGstin } from "@/utils/gstin";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
-import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import {
+  BACKDROP_VIEWER,
+  BADGE,
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  BTN_SOFT,
+  CONTROL,
+  CONTROL_NUM,
+  CONTROL_SELECT,
+  CONTROL_SELECT_ARROW,
+  CONTROL_TEXTAREA,
+  CONTROL_VALIDATED,
+} from "@/constants/ui";
 import {
   GST_RATE_PERCENTS,
   gstRateLabel,
@@ -217,9 +231,9 @@ const TallyReceiptVoucherDetail = () => {
     cgstLedgerId: null,
     sgstLedgerId: null,
     tdsLedgerId: null,
-    igstDebitCredit: "debit",
-    cgstDebitCredit: "debit",
-    sgstDebitCredit: "debit",
+    igstDebitCredit: "credit",
+    cgstDebitCredit: "credit",
+    sgstDebitCredit: "credit",
     // Withholding reduces what leaves the bank, so the default side is the
     // credit one; the stored side always wins over this on load.
     tdsDebitCredit: "debit",
@@ -312,9 +326,8 @@ const TallyReceiptVoucherDetail = () => {
     useGetTallyExpenseChartOfAccountsLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
-  const hasIncomeLedgers = Object.keys(
-    incomeLedgersData?.grouped_ledgers || {},
-  ).length > 0;
+  const hasIncomeLedgers =
+    Object.keys(incomeLedgersData?.grouped_ledgers || {}).length > 0;
   const ledgersData = hasIncomeLedgers ? incomeLedgersData : expenseLedgersData;
   const ledgersLoading = incomeLedgersLoading || expenseLedgersLoading;
 
@@ -456,7 +469,8 @@ const TallyReceiptVoucherDetail = () => {
   // Soft, like the list's own action: the row and its file are kept and
   // the bill stays restorable from Trash.
   const [isTrashOpen, setIsTrashOpen] = useState(false);
-  const { mutateAsync: trashThisBill, isPending: isTrashing } = useDeleteTallyReceiptVoucher();
+  const { mutateAsync: trashThisBill, isPending: isTrashing } =
+    useDeleteTallyReceiptVoucher();
 
   const handleTrashBill = async () => {
     try {
@@ -469,7 +483,9 @@ const TallyReceiptVoucherDetail = () => {
       navigate("/tally/receipt-voucher");
     } catch (err) {
       globalToast.error(
-        err?.response?.data?.message || err?.message || "Could not move to Trash",
+        err?.response?.data?.message ||
+          err?.message ||
+          "Could not move to Trash",
       );
     }
   };
@@ -521,12 +537,7 @@ const TallyReceiptVoucherDetail = () => {
       mismatches,
       isMatch: mismatches.length === 0,
     };
-  }, [
-    analysedData?.cgst,
-    analysedData?.sgst,
-    analysedData?.igst,
-    gstLines,
-  ]);
+  }, [analysedData?.cgst, analysedData?.sgst, analysedData?.igst, gstLines]);
 
   // Invoice-total reconciliation for the Receipt voucher.
   //
@@ -631,7 +642,9 @@ const TallyReceiptVoucherDetail = () => {
     );
     // Non-zero, not "> 0" — a negative adjustment posts to a ledger exactly
     // like a positive one, and `> 0` quietly stopped asking for it.
-    return otherAdjustmentAmount !== 0 && !taxSummaryForm.other_adjustment_taxes;
+    return (
+      otherAdjustmentAmount !== 0 && !taxSummaryForm.other_adjustment_taxes
+    );
   };
 
   // Round-off ledger required whenever round_off != 0 (can be negative).
@@ -660,21 +673,25 @@ const TallyReceiptVoucherDetail = () => {
     const credit = expenseItems
       .filter((i) => i.debit_or_credit === "credit")
       .reduce((s, i) => s + parseFloat(i.amount || 0), 0);
-    let tDr = 0, tCr = 0;
+    let tDr = 0,
+      tCr = 0;
     for (const line of gstLines || []) {
       const amt = parseFloat(line.amount || 0);
       if (!amt) continue;
-      (line.debit_or_credit === "credit" ? (tCr += amt) : (tDr += amt));
+      line.debit_or_credit === "credit" ? (tCr += amt) : (tDr += amt);
     }
     // Signed, matching the customer-amount computation — mismatched conventions
     // would raise a phantom "does not balance" on any negative round-off.
     const push = (v, dc) => {
       const a = parseFloat(v || 0) || 0;
       if (!a) return;
-      (dc === "credit" ? (tCr += a) : (tDr += a));
+      dc === "credit" ? (tCr += a) : (tDr += a);
     };
     push(taxSummaryForm.tds, taxSummaryForm.tdsDebitCredit);
-    push(taxSummaryForm.other_adjustment, taxSummaryForm.other_adjustment_debit_or_credit);
+    push(
+      taxSummaryForm.other_adjustment,
+      taxSummaryForm.other_adjustment_debit_or_credit,
+    );
     push(taxSummaryForm.round_off, taxSummaryForm.round_off_debit_or_credit);
     push(taxSummaryForm.customerAmount, taxSummaryForm.customerDebitCredit);
     return Math.abs(debit + tDr - credit - tCr) > 0.01;
@@ -747,10 +764,7 @@ const TallyReceiptVoucherDetail = () => {
         `${noLedgerLines.length} GST line(s) with non-zero amount are missing a ledger`,
       );
     }
-    if (isBalanceOff())
-      errors.push(
-        "Debits and credits do not balance",
-      );
+    if (isBalanceOff()) errors.push("Debits and credits do not balance");
     if (isTotalOutOfBalance())
       errors.push(
         `Lines plus tax come to ${cur}${billTotalMatch.currentTotal.toFixed(2)}; ` +
@@ -939,10 +953,7 @@ const TallyReceiptVoucherDetail = () => {
     return taxLedgers;
   };
 
-  const tdsLedgerOptions = useMemo(
-    () => processTdsLedgers(),
-    [tdsLedgersData],
-  );
+  const tdsLedgerOptions = useMemo(() => processTdsLedgers(), [tdsLedgersData]);
 
   // Process CGST ledgers data for dropdown
   const processCgstLedgers = () => {
@@ -1051,8 +1062,7 @@ const TallyReceiptVoucherDetail = () => {
         // until somebody chooses otherwise, and frozen once Tally has
         // confirmed the voucher — never the bill's own date, which is
         // the invoice's and is left exactly as the OCR read it.
-        voucherDate:
-          toDateInputValue(tally?.voucher_date) || todayInputValue(),
+        voucherDate: toDateInputValue(tally?.voucher_date) || todayInputValue(),
         dueDate: (() => {
           const raw =
             tally?.due_date ||
@@ -1074,7 +1084,8 @@ const TallyReceiptVoucherDetail = () => {
         selectedCustomer: null, // Will be set in the next useEffect
         customerGST: "",
         selectedReceiptMode: null, // Will be set in the receipt-mode hydration effect
-        receiptModeName: tally?.receipt_mode_name || tally?.receipt_mode?.name || "",
+        receiptModeName:
+          tally?.receipt_mode_name || tally?.receipt_mode?.name || "",
       });
 
       // Initialize Tax Summary Form
@@ -1095,14 +1106,14 @@ const TallyReceiptVoucherDetail = () => {
         sgstDebitCredit: tally?.sgst_debit_or_credit || "debit",
         tdsDebitCredit: tally?.tds_debit_or_credit || "debit",
         customerDebitCredit: tally?.customer_debit_or_credit || "credit",
-        customerAmount: tally?.customer_amount || tally?.total || data?.total || "",
+        customerAmount:
+          tally?.customer_amount || tally?.total || data?.total || "",
         other_adjustment: tally?.other_adjustment || "0.00",
         other_adjustment_debit_or_credit:
           tally?.other_adjustment_debit_or_credit || "debit",
         other_adjustment_taxes: tally?.other_adjustment_taxes || null,
         round_off: tally?.round_off || "0.00",
-        round_off_debit_or_credit:
-          tally?.round_off_debit_or_credit || "debit",
+        round_off_debit_or_credit: tally?.round_off_debit_or_credit || "debit",
         round_off_taxes: tally?.round_off_taxes || null,
       });
 
@@ -1122,7 +1133,7 @@ const TallyReceiptVoucherDetail = () => {
             tax_type: line.tax_type || "CGST",
             amount: line.amount != null ? String(line.amount) : "",
             ledger_id: line.ledger || null,
-            debit_or_credit: line.debit_or_credit || "debit",
+            debit_or_credit: line.debit_or_credit || "credit",
           })),
         );
       } else {
@@ -1140,7 +1151,7 @@ const TallyReceiptVoucherDetail = () => {
             tax_type: "CGST",
             amount: String(cgst),
             ledger_id: tally?.cgst_taxes || null,
-            debit_or_credit: tally?.cgst_debit_or_credit || "debit",
+            debit_or_credit: tally?.cgst_debit_or_credit || "credit",
           });
         }
         if (sgst > 0) {
@@ -1150,7 +1161,7 @@ const TallyReceiptVoucherDetail = () => {
             tax_type: "SGST",
             amount: String(sgst),
             ledger_id: tally?.sgst_taxes || null,
-            debit_or_credit: tally?.sgst_debit_or_credit || "debit",
+            debit_or_credit: tally?.sgst_debit_or_credit || "credit",
           });
         }
         if (igst > 0) {
@@ -1160,7 +1171,7 @@ const TallyReceiptVoucherDetail = () => {
             tax_type: "IGST",
             amount: String(igst),
             ledger_id: tally?.igst_taxes || null,
-            debit_or_credit: tally?.igst_debit_or_credit || "debit",
+            debit_or_credit: tally?.igst_debit_or_credit || "credit",
           });
         }
         setGstLines(seeded);
@@ -1982,7 +1993,9 @@ const TallyReceiptVoucherDetail = () => {
           (taxSummaryForm.customerDebitCredit === "debit" ? customerAmount : 0),
         credit:
           grandTotalCredit +
-          (taxSummaryForm.customerDebitCredit === "credit" ? customerAmount : 0),
+          (taxSummaryForm.customerDebitCredit === "credit"
+            ? customerAmount
+            : 0),
       },
       isBalanced: function () {
         const finalDebit = this.finalTotals.debit;
@@ -2023,7 +2036,7 @@ const TallyReceiptVoucherDetail = () => {
               : "CGST",
         amount: "0.00",
         ledger_id: null,
-        debit_or_credit: "debit",
+        debit_or_credit: "credit",
       },
     ]);
   };
@@ -2087,7 +2100,6 @@ const TallyReceiptVoucherDetail = () => {
     taxSummaryForm.round_off,
     taxSummaryForm.customerDebitCredit,
   ]);
-
 
   // Handle tax ledger selections. Selecting any value removes the
   // "user cleared" mark so the auto-match doesn't fight the choice;
@@ -2454,8 +2466,9 @@ const TallyReceiptVoucherDetail = () => {
       return ranked.length > 0 ? ranked[0][0] : null;
     };
     const findTaxLedger = (options, taxType, fallbackId) =>
-      options.find((ledger) => ledger.id === dominantGstLineLedgerId(taxType)) ||
-      options.find((ledger) => ledger.id === fallbackId);
+      options.find(
+        (ledger) => ledger.id === dominantGstLineLedgerId(taxType),
+      ) || options.find((ledger) => ledger.id === fallbackId);
 
     const cgstLedger = findTaxLedger(
       cgstLedgerOptions,
@@ -2500,8 +2513,10 @@ const TallyReceiptVoucherDetail = () => {
         voucher_date: billForm.voucherDate || "",
         due_date: billForm.dueDate || "",
         total: formatDecimal(billForm.totalAmount),
-        company_id: selectedCustomer?.company || billForm.companyId || "Unknown",
-        customer_debit_or_credit: taxSummaryForm.customerDebitCredit || "credit",
+        company_id:
+          selectedCustomer?.company || billForm.companyId || "Unknown",
+        customer_debit_or_credit:
+          taxSummaryForm.customerDebitCredit || "credit",
         customer_amount: formatDecimal(taxSummaryForm.customerAmount),
         // Multi-rate GST as a flat array — one entry per (rate, ledger)
         // bucket. Backend wipes + recreates ``TallyExpenseGstLine``
@@ -2514,7 +2529,7 @@ const TallyReceiptVoucherDetail = () => {
           tax_type: line.tax_type,
           amount: formatDecimal(line.amount),
           ledger: line.ledger_id || null,
-          debit_or_credit: line.debit_or_credit || "debit",
+          debit_or_credit: line.debit_or_credit || "credit",
         })),
         taxes: {
           igst: {
@@ -2524,7 +2539,7 @@ const TallyReceiptVoucherDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: igstLedger?.name || "",
-            debit_or_credit: taxSummaryForm.igstDebitCredit || "debit",
+            debit_or_credit: taxSummaryForm.igstDebitCredit || "credit",
           },
           cgst: {
             amount: formatDecimal(
@@ -2533,7 +2548,7 @@ const TallyReceiptVoucherDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: cgstLedger?.name || "",
-            debit_or_credit: taxSummaryForm.cgstDebitCredit || "debit",
+            debit_or_credit: taxSummaryForm.cgstDebitCredit || "credit",
           },
           sgst: {
             amount: formatDecimal(
@@ -2542,7 +2557,7 @@ const TallyReceiptVoucherDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: sgstLedger?.name || "",
-            debit_or_credit: taxSummaryForm.sgstDebitCredit || "debit",
+            debit_or_credit: taxSummaryForm.sgstDebitCredit || "credit",
           },
           // Tax deducted at source on this receipt. All three parts travel:
           // the backend stores them on the analysed row and the sync payload
@@ -2932,21 +2947,30 @@ const TallyReceiptVoucherDetail = () => {
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-2 flex-wrap">
               <span>
-                {billInfo?.status ? `Status: ${billInfo.status === "Synced" && billInfo?.tally_synced === false ? (billInfo?.tally_sync_message ? "Tally sync failed" : "Sync pending in Tally") : billInfo.status}` : "Receipt voucher detail"}
-                {billInfo?.created_at && ` · Uploaded ${new Date(billInfo.created_at).toLocaleDateString()}`}
+                {billInfo?.status
+                  ? `Status: ${billInfo.status === "Synced" && billInfo?.tally_synced === false ? (billInfo?.tally_sync_message ? "Tally sync failed" : "Sync pending in Tally") : billInfo.status}`
+                  : "Receipt voucher detail"}
+                {billInfo?.created_at &&
+                  ` · Uploaded ${new Date(billInfo.created_at).toLocaleDateString()}`}
               </span>
-              {billInfo?.status === "Synced" && billInfo?.tally_synced === true && (
-                <span className={`${BADGE} bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300`}>
-                  <Icon icon="heroicons:check-circle" className="text-xs" />
-                  Synced to Tally
-                </span>
-              )}
-              {billInfo?.status === "Synced" && billInfo?.tally_synced === false && (
-                <span className={`${BADGE} bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300`}>
-                  <Icon icon="heroicons:clock" className="text-xs" />
-                  Waiting for Tally
-                </span>
-              )}
+              {billInfo?.status === "Synced" &&
+                billInfo?.tally_synced === true && (
+                  <span
+                    className={`${BADGE} bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300`}
+                  >
+                    <Icon icon="heroicons:check-circle" className="text-xs" />
+                    Synced to Tally
+                  </span>
+                )}
+              {billInfo?.status === "Synced" &&
+                billInfo?.tally_synced === false && (
+                  <span
+                    className={`${BADGE} bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300`}
+                  >
+                    <Icon icon="heroicons:clock" className="text-xs" />
+                    Waiting for Tally
+                  </span>
+                )}
             </p>
           </div>
         </div>
@@ -2956,10 +2980,18 @@ const TallyReceiptVoucherDetail = () => {
               it feeds. */}
           <button
             type="button"
-            onClick={() => navigate(`/tally/receipt-voucher/${expenseBillData?.previous_bill}`)}
+            onClick={() =>
+              navigate(
+                `/tally/receipt-voucher/${expenseBillData?.previous_bill}`,
+              )
+            }
             disabled={!expenseBillData?.previous_bill}
             className={BTN_SECONDARY}
-            title={expenseBillData?.previous_bill ? "Go to previous bill" : "No previous bill"}
+            title={
+              expenseBillData?.previous_bill
+                ? "Go to previous bill"
+                : "No previous bill"
+            }
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
             Back
@@ -2970,7 +3002,10 @@ const TallyReceiptVoucherDetail = () => {
             disabled={isFetching}
             className={BTN_SECONDARY}
           >
-            <Icon icon="heroicons:arrow-path" className={`text-sm ${isFetching ? "animate-spin" : ""}`} />
+            <Icon
+              icon="heroicons:arrow-path"
+              className={`text-sm ${isFetching ? "animate-spin" : ""}`}
+            />
             Refresh
           </button>
           {/* Trash, beside the other per-voucher actions. Disabled
@@ -3004,10 +3039,14 @@ const TallyReceiptVoucherDetail = () => {
           />
           <button
             type="button"
-            onClick={() => navigate(`/tally/receipt-voucher/${expenseBillData?.next_bill}`)}
+            onClick={() =>
+              navigate(`/tally/receipt-voucher/${expenseBillData?.next_bill}`)
+            }
             disabled={!expenseBillData?.next_bill}
             className={BTN_SECONDARY}
-            title={expenseBillData?.next_bill ? "Go to next bill" : "No next bill"}
+            title={
+              expenseBillData?.next_bill ? "Go to next bill" : "No next bill"
+            }
           >
             Next
             <Icon icon="heroicons:arrow-right" className="text-sm" />
@@ -3054,7 +3093,12 @@ const TallyReceiptVoucherDetail = () => {
                     : "Verify"
             }
           >
-            <Icon icon={isVerifying ? "heroicons:arrow-path" : "heroicons:check-badge"} className={`text-sm ${isVerifying ? "animate-spin" : ""}`} />
+            <Icon
+              icon={
+                isVerifying ? "heroicons:arrow-path" : "heroicons:check-badge"
+              }
+              className={`text-sm ${isVerifying ? "animate-spin" : ""}`}
+            />
             {isVerifying ? "Verifying…" : isLocked ? "Verified" : "Verify"}
           </button>
           <button
@@ -3072,7 +3116,14 @@ const TallyReceiptVoucherDetail = () => {
                     : "Sync with Tally"
             }
           >
-            <Icon icon={isSyncing ? "heroicons:arrow-path" : "heroicons:arrow-path-rounded-square"} className={`text-sm ${isSyncing ? "animate-spin" : ""}`} />
+            <Icon
+              icon={
+                isSyncing
+                  ? "heroicons:arrow-path"
+                  : "heroicons:arrow-path-rounded-square"
+              }
+              className={`text-sm ${isSyncing ? "animate-spin" : ""}`}
+            />
             {isSyncing ? "Syncing…" : "Sync to Tally"}
           </button>
         </div>
@@ -3081,9 +3132,14 @@ const TallyReceiptVoucherDetail = () => {
       {/* Verification error alert */}
       {errorAlert.show && (
         <div className="flex items-start gap-3 p-4 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/60">
-          <Icon icon="heroicons:exclamation-triangle" className="text-rose-600 dark:text-rose-400 text-base shrink-0 mt-0.5" />
+          <Icon
+            icon="heroicons:exclamation-triangle"
+            className="text-rose-600 dark:text-rose-400 text-base shrink-0 mt-0.5"
+          />
           <div className="flex-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-            <p className="font-semibold text-rose-800 dark:text-rose-300">Verification error</p>
+            <p className="font-semibold text-rose-800 dark:text-rose-300">
+              Verification error
+            </p>
             <p className="mt-1 text-xs">{errorAlert.message}</p>
             {errorAlert.details && (
               <div className="mt-2 p-2 rounded-md bg-white dark:bg-slate-900 border border-rose-100 dark:border-rose-900/60 text-xs text-rose-700/80 dark:text-rose-400/80">
@@ -3093,7 +3149,9 @@ const TallyReceiptVoucherDetail = () => {
           </div>
           <button
             type="button"
-            onClick={() => setErrorAlert({ show: false, message: "", details: "" })}
+            onClick={() =>
+              setErrorAlert({ show: false, message: "", details: "" })
+            }
             className="shrink-0 text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
             aria-label="Dismiss alert"
           >
@@ -3133,176 +3191,23 @@ const TallyReceiptVoucherDetail = () => {
         // staying outlined; a banner repeating those fields was a second
         // thing to read and it pushed the bill below the fold.
         scan={
-            <div className="bg-slate-50 dark:bg-slate-900/60 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-[400px] lg:h-[calc(100vh-10.5rem)] flex flex-col">
-              {billInfo?.file ? (
-                <div className="w-full h-full flex flex-col">
-                  {/* Fixed Header - Always Visible */}
-                  <div className="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 dark:border-slate-700 flex-shrink-0 z-10">
-                    <h3 className="text-base font-medium text-slate-900 dark:text-white truncate mr-2">
-                      {billInfo.bill_munshi_name
-                        ? `${billInfo.bill_munshi_name}`
-                        : "Document"}
-                    </h3>
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {/* Keyboard Shortcuts Info */}
-                      {!isPDF(billInfo.file) && (
-                        <div className="relative group">
-                          <button className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-gray-200 transition-colors">
-                            <svg
-                              className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                              />
-                            </svg>
-                          </button>
-                          <div className="absolute bottom-full right-0 mb-2 w-48 p-2 bg-gray-900 text-white text-xs rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20">
-                            <div className="font-medium mb-1">
-                              Keyboard Shortcuts:
-                            </div>
-                            <div>Ctrl/Cmd + F: Fullscreen</div>
-                            <div>Ctrl/Cmd + +: Zoom In</div>
-                            <div>Ctrl/Cmd + -: Zoom Out</div>
-                            <div>Ctrl/Cmd + 0: Reset Zoom</div>
-                            <div>Esc: Exit Fullscreen</div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Zoom Controls - only for images */}
-                      {!isPDF(billInfo.file) && (
-                        <>
-                          <button
-                            onClick={handleZoomOut}
-                            className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Zoom Out (Ctrl + -)"
-                            disabled={zoomLevel <= 0.25}
-                          >
-                            <svg
-                              className="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"
-                              />
-                            </svg>
-                          </button>
-                          <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 min-w-[38px] text-center bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                            {Math.round(zoomLevel * 100)}%
-                          </span>
-                          <button
-                            onClick={handleZoomIn}
-                            className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Zoom In (Ctrl + +)"
-                            disabled={zoomLevel >= 3}
-                          >
-                            <svg
-                              className="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"
-                              />
-                            </svg>
-                          </button>
-                          <button
-                            onClick={handleResetZoom}
-                            className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors"
-                            title="Reset Zoom (Ctrl + 0)"
-                          >
-                            <svg
-                              className="w-3.5 h-3.5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                              />
-                            </svg>
-                          </button>
-                        </>
-                      )}
-
-                      {/* Fullscreen Toggle */}
-                      <button
-                        onClick={toggleFullscreen}
-                        className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors"
-                        title="Toggle Fullscreen (Ctrl + F)"
-                      >
-                        <svg
-                          className="w-3.5 h-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Scrollable Content Area */}
-                  <div className="flex-1 overflow-auto bg-white">
-                    {isPDF(billInfo.file) ? (
-                      // PDF Viewer
-                      <div className="w-full h-full">
-                        <iframe
-                          src={billInfo.file}
-                          className="w-full h-full border-0"
-                          title="Bill PDF Document"
-                        />
-                      </div>
-                    ) : (
-                      // Image Viewer with Zoom
-                      <div
-                        className={`w-full min-h-full flex ${
-                          zoomLevel === 1
-                            ? "items-center justify-center"
-                            : "items-start justify-start"
-                        } p-4`}
-                        style={{ cursor: zoomLevel > 1 ? "move" : "default" }}
-                      >
-                        <img
-                          src={billInfo.file}
-                          alt="Bill Document"
-                          className="h-auto"
-                          style={{ width: `${zoomLevel * 100}%` }}
-                          onError={(e) => {
-                            e.target.style.display = "none";
-                            e.target.nextSibling.style.display = "flex";
-                          }}
-                        />
-                        <div
-                          style={{ display: "none" }}
-                          className="flex flex-col items-center"
-                        >
+          <div className="bg-slate-50 dark:bg-slate-900/60 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-[400px] lg:h-[calc(100vh-10.5rem)] flex flex-col">
+            {billInfo?.file ? (
+              <div className="w-full h-full flex flex-col">
+                {/* Fixed Header - Always Visible */}
+                <div className="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 dark:border-slate-700 flex-shrink-0 z-10">
+                  <h3 className="text-base font-medium text-slate-900 dark:text-white truncate mr-2">
+                    {billInfo.bill_munshi_name
+                      ? `${billInfo.bill_munshi_name}`
+                      : "Document"}
+                  </h3>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    {/* Keyboard Shortcuts Info */}
+                    {!isPDF(billInfo.file) && (
+                      <div className="relative group">
+                        <button className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-gray-200 transition-colors">
                           <svg
-                            className="w-12 h-12 text-slate-400 dark:text-slate-500 mb-4"
+                            className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400"
                             fill="none"
                             stroke="currentColor"
                             viewBox="0 0 24 24"
@@ -3311,110 +3216,268 @@ const TallyReceiptVoucherDetail = () => {
                               strokeLinecap="round"
                               strokeLinejoin="round"
                               strokeWidth={2}
-                              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
+                              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                             />
                           </svg>
-                          <p className="text-sm text-slate-600 dark:text-slate-400">
-                            Unable to load document
-                          </p>
+                        </button>
+                        <div className="absolute bottom-full right-0 mb-2 w-48 p-2 bg-gray-900 text-white text-xs rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-20">
+                          <div className="font-medium mb-1">
+                            Keyboard Shortcuts:
+                          </div>
+                          <div>Ctrl/Cmd + F: Fullscreen</div>
+                          <div>Ctrl/Cmd + +: Zoom In</div>
+                          <div>Ctrl/Cmd + -: Zoom Out</div>
+                          <div>Ctrl/Cmd + 0: Reset Zoom</div>
+                          <div>Esc: Exit Fullscreen</div>
                         </div>
                       </div>
                     )}
+
+                    {/* Zoom Controls - only for images */}
+                    {!isPDF(billInfo.file) && (
+                      <>
+                        <button
+                          onClick={handleZoomOut}
+                          className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Zoom Out (Ctrl + -)"
+                          disabled={zoomLevel <= 0.25}
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM13 10H7"
+                            />
+                          </svg>
+                        </button>
+                        <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 min-w-[38px] text-center bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                          {Math.round(zoomLevel * 100)}%
+                        </span>
+                        <button
+                          onClick={handleZoomIn}
+                          className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Zoom In (Ctrl + +)"
+                          disabled={zoomLevel >= 3}
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          onClick={handleResetZoom}
+                          className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors"
+                          title="Reset Zoom (Ctrl + 0)"
+                        >
+                          <svg
+                            className="w-3.5 h-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                            />
+                          </svg>
+                        </button>
+                      </>
+                    )}
+
+                    {/* Fullscreen Toggle */}
+                    <button
+                      onClick={toggleFullscreen}
+                      className="p-1 rounded-md bg-white border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:bg-slate-900/60 transition-colors"
+                      title="Toggle Fullscreen (Ctrl + F)"
+                    >
+                      <svg
+                        className="w-3.5 h-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
+                        />
+                      </svg>
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center">
-                  <svg
-                    className="w-12 h-12 text-slate-400 dark:text-slate-500 mb-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
-                    />
-                  </svg>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
-                    Bill Document
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">No document available</p>
+
+                {/* Scrollable Content Area */}
+                <div className="flex-1 overflow-auto bg-white">
+                  {isPDF(billInfo.file) ? (
+                    // PDF Viewer
+                    <div className="w-full h-full">
+                      <iframe
+                        src={billInfo.file}
+                        className="w-full h-full border-0"
+                        title="Bill PDF Document"
+                      />
+                    </div>
+                  ) : (
+                    // Image Viewer with Zoom
+                    <div
+                      className={`w-full min-h-full flex ${
+                        zoomLevel === 1
+                          ? "items-center justify-center"
+                          : "items-start justify-start"
+                      } p-4`}
+                      style={{ cursor: zoomLevel > 1 ? "move" : "default" }}
+                    >
+                      <img
+                        src={billInfo.file}
+                        alt="Bill Document"
+                        className="h-auto"
+                        style={{ width: `${zoomLevel * 100}%` }}
+                        onError={(e) => {
+                          e.target.style.display = "none";
+                          e.target.nextSibling.style.display = "flex";
+                        }}
+                      />
+                      <div
+                        style={{ display: "none" }}
+                        className="flex flex-col items-center"
+                      >
+                        <svg
+                          className="w-12 h-12 text-slate-400 dark:text-slate-500 mb-4"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
+                          />
+                        </svg>
+                        <p className="text-sm text-slate-600 dark:text-slate-400">
+                          Unable to load document
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center">
+                <svg
+                  className="w-12 h-12 text-slate-400 dark:text-slate-500 mb-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
+                  />
+                </svg>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
+                  Bill Document
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No document available
+                </p>
+              </div>
+            )}
+          </div>
         }
       >
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-visible">
-              {/* The voucher opens the way the paper does: the party
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-visible">
+          {/* The voucher opens the way the paper does: the party
                   on the left, what it comes to on the right. The name
                   IS the picker — the same control, dressed as the
                   document's title. */}
-              <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
-                {/* Correction 9.3: sized to its content, as the purchase
+          <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
+            {/* Correction 9.3: sized to its content, as the purchase
                     page already is. `flex-1` stretched this column to
                     fill the row, which dragged the party picker out to
                     the full width of the card. */}
-                <div className="min-w-0">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
-                    Received from
-                  
-                    {/* The party is required on every voucher; the
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
+                Received from
+                {/* The party is required on every voucher; the
                         label says so rather than waiting for verify
                         to reject the bill. */}
-                    <span aria-hidden="true" title="Required" className="text-rose-500 dark:text-rose-400">*</span>
-                  </div>
-                  <QuickAddGroup
-                    kind="customer"
-                    onCreated={handleCustomerCreated}
-                    disabled={isLocked}
-                    title="Customer ledger not in the list? Create one"
-                    // Correction 30: seed from the bill's OCR data, not
-                    // from `billForm.customerName` — that holds the matched
-                    // Tally customer once one is selected.
-                    customerDefaultName={analysedData?.to?.name || ""}
-                    customerDefaultGstIn={
-                      analysedData?.to?.gst_number || ""
-                    }
-                    className={`mb-2 max-w-md ${
-                      isCustomerRequired && !isLocked
-                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                        : ""
-                    }`}
-                  >
-                    <SearchableDropdown
-                      triggerSkin={PARTY_TITLE_SKIN}
-                      options={customerOptions}
-                      value={billForm.selectedCustomer?.id || null}
-                      onChange={handleCustomerSelect}
-                      onClear={handleCustomerClear}
-                      placeholder="Search and select customer..."
-                      searchPlaceholder="Type to search customers..."
-                      optionLabelKey="name"
-                      optionValueKey="id"
-                      loading={customerLedgersLoading}
-                      disabled={isLocked}
-                      renderOption={(customer) => (
-                        <div className="flex flex-col py-1">
-                          <div className="font-medium text-slate-900 dark:text-white text-sm">
-                            {customer.name}
-                          </div>
-                          {customer.gst_in && (
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
-                              GST: {customer.gst_in}
-                            </div>
-                          )}
-                          {/* {customer.parent_name && (
-                                                            <div className="text-xs text-blue-600">{customer.parent_name}</div>
-                                                        )} */}
+                <span
+                  aria-hidden="true"
+                  title="Required"
+                  className="text-rose-500 dark:text-rose-400"
+                >
+                  *
+                </span>
+              </div>
+              <QuickAddGroup
+                kind="customer"
+                onCreated={handleCustomerCreated}
+                disabled={isLocked}
+                title="Customer ledger not in the list? Create one"
+                // Correction 30: seed from the bill's OCR data, not
+                // from `billForm.customerName` — that holds the matched
+                // Tally customer once one is selected.
+                customerDefaultName={analysedData?.to?.name || ""}
+                customerDefaultGstIn={analysedData?.to?.gst_number || ""}
+                className={`mb-2 max-w-md ${
+                  isCustomerRequired && !isLocked
+                    ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                    : ""
+                }`}
+              >
+                <SearchableDropdown
+                  triggerSkin={PARTY_TITLE_SKIN}
+                  options={customerOptions}
+                  value={billForm.selectedCustomer?.id || null}
+                  onChange={handleCustomerSelect}
+                  onClear={handleCustomerClear}
+                  placeholder="Search and select customer..."
+                  searchPlaceholder="Type to search customers..."
+                  optionLabelKey="name"
+                  optionValueKey="id"
+                  loading={customerLedgersLoading}
+                  disabled={isLocked}
+                  renderOption={(customer) => (
+                    <div className="flex flex-col py-1">
+                      <div className="font-medium text-slate-900 dark:text-white text-sm">
+                        {customer.name}
+                      </div>
+                      {customer.gst_in && (
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          GST: {customer.gst_in}
                         </div>
                       )}
-                    />
-                  </QuickAddGroup>
+                      {/* {customer.parent_name && (
+                                                            <div className="text-xs text-blue-600">{customer.parent_name}</div>
+                                                        )} */}
+                    </div>
+                  )}
+                />
+              </QuickAddGroup>
 
-                  {/* Organization Mismatch Warning */}
-                  {/* {billForm.selectedCustomer &&
+              {/* Organization Mismatch Warning */}
+              {/* {billForm.selectedCustomer &&
                     billForm.selectedCustomer.organization_id !==
                       selectedOrganization?.id && (
                       <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700 flex items-start gap-2">
@@ -3439,406 +3502,401 @@ const TallyReceiptVoucherDetail = () => {
                       </div>
                     )} */}
 
-                  {/* The "not found in the list" badge is gone. It fired
+              {/* The "not found in the list" badge is gone. It fired
                       on every bill the moment it opened, before anyone
                       had had the chance to pick a party, so it read as
                       an error about an unfinished form. The picker is
                       outlined until a party is chosen, which says the
                       same thing without a sentence. */}
 
-                  {analysedData?.to?.address && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 max-w-[46ch]">
-                      {analysedData.to.address}
-                    </div>
-                  )}
-                  {/* Correction 5: the party's GSTIN belongs beside the
+              {analysedData?.to?.address && (
+                <div className="text-xs text-slate-500 dark:text-slate-400 max-w-[46ch]">
+                  {analysedData.to.address}
+                </div>
+              )}
+              {/* Correction 5: the party's GSTIN belongs beside the
                       party, the way the purchase page already shows it.
                       It was three fields away in the details grid, so
                       picking a customer appeared to fill nothing in. */}
-                  <div className="mt-0.5 flex items-center gap-2 flex-wrap">
-                    <input
-                      type="text"
-                      name="customerGST"
-                      value={billForm.customerGST}
-                      onChange={(e) =>
-                        handleFormChange("customerGST", e.target.value)
-                      }
-                      placeholder="GSTIN not on the receipt"
-                      aria-label="GST number"
-                      disabled={isLocked}
-                      readOnly={
-                        billForm.selectedCustomer &&
-                        billForm.selectedCustomer.gst_in &&
-                        !isLocked
-                      }
-                      className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
-                    />
-                    {billForm.customerGST &&
-                      !isValidGstin(billForm.customerGST) && (
-                        <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
-                          fails its check digit
-                        </span>
-                      )}
-                  </div>
-                </div>
-                <div className="text-left sm:text-right shrink-0">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
-                    Receipt total
-                  </div>
-                  <div className="text-2xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white">
-                    {cur}
-                    {Number(parseFloat(billForm.totalAmount) || 0).toFixed(2)}
-                  </div>
-                  {billInfo?.status && (
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Status:{" "}
-                      <span
-                        className={`${BADGE} ${
-                          isLocked
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                        }`}
-                      >
-                        {billInfo.status}
-                      </span>
-                    </div>
+              <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                <input
+                  type="text"
+                  name="customerGST"
+                  value={billForm.customerGST}
+                  onChange={(e) =>
+                    handleFormChange("customerGST", e.target.value)
+                  }
+                  placeholder="GSTIN not on the receipt"
+                  aria-label="GST number"
+                  disabled={isLocked}
+                  readOnly={
+                    billForm.selectedCustomer &&
+                    billForm.selectedCustomer.gst_in &&
+                    !isLocked
+                  }
+                  className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
+                />
+                {billForm.customerGST &&
+                  !isValidGstin(billForm.customerGST) && (
+                    <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
+                      fails its check digit
+                    </span>
                   )}
-                </div>
               </div>
-
-              {/* The fields of the voucher. No heading and no icon: the
-                  fields below say what they hold. */}
-              <div className="px-5 pb-4 border-b border-t border-slate-200 dark:border-slate-800 pt-3">
-                <FieldGrid>
-                  <FieldCell label="Bill number">
-                    <input
-                      type="text"
-                      value={billForm.billNumber}
-                      onChange={(e) =>
-                        handleFormChange("billNumber", e.target.value)
-                      }
-                      placeholder="not on the bill"
-                      disabled={isLocked}
-                      className={FLAT_FIELD}
-                    />
-                  </FieldCell>
-
-                  <FieldCell label="Bill date" error={dateErrors.billDate}>
-                    <input
-                      type="date"
-                      value={billForm.billDate}
-                      onChange={(e) =>
-                        handleDateChange("billDate", e.target.value)
-                      }
-                      min="1900-01-01"
-                      max="2100-12-31"
-                      disabled={isLocked}
-                      className={FLAT_FIELD}
-                    />
-                  </FieldCell>
-
-                  <FieldCell label="Voucher date">
-                    <input
-                      type="date"
-                      value={billForm.voucherDate}
-                      onChange={(e) =>
-                        handleFormChange("voucherDate", e.target.value)
-                      }
-                      min="1900-01-01"
-                      max="2100-12-31"
-                      disabled={isLocked}
-                      className={FLAT_FIELD}
-                    />
-                  </FieldCell>
-
-                  <FieldCell label="Due date" error={dateErrors.dueDate}>
-                    <input
-                      type="date"
-                      value={billForm.dueDate}
-                      onChange={(e) =>
-                        handleDateChange("dueDate", e.target.value)
-                      }
-                      min="1900-01-01"
-                      max="2100-12-31"
-                      disabled={isLocked}
-                      className={FLAT_FIELD}
-                    />
-                  </FieldCell>
-
-                  <FieldCell
-                    label="Receipt Mode"
-                    required
-                    missing={isReceiptModeRequired}
-                    hint="The Bank or Cash ledger this actually posts to"
+            </div>
+            <div className="text-left sm:text-right shrink-0">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
+                Receipt total
+              </div>
+              <div className="text-2xl font-black tabular-nums tracking-tight text-slate-900 dark:text-white">
+                {cur}
+                {Number(parseFloat(billForm.totalAmount) || 0).toFixed(2)}
+              </div>
+              {billInfo?.status && (
+                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Status:{" "}
+                  <span
+                    className={`${BADGE} ${
+                      isLocked
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                        : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
+                    }`}
                   >
-                    <SearchableDropdown
-                      options={receiptModeOptions}
-                      value={billForm.selectedReceiptMode?.id || null}
-                      onChange={handleReceiptModeSelect}
-                      onClear={handleReceiptModeClear}
-                      placeholder="Select…"
-                      searchPlaceholder="Search ledgers…"
-                      optionLabelKey="name"
-                      optionValueKey="id"
-                      disabled={isLocked}
-                      size="sm"
-                    />
-                    <SuggestionChip
-                      suggestion={suggestions.receipt_mode}
-                      filled={!!billForm.selectedReceiptMode}
-                      disabled={isLocked}
-                      onApply={(s) => handleReceiptModeSelect(s.value)}
-                    />
-                  </FieldCell>
+                    {billInfo.status}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
 
-                  {/* Currency correction: two boxes, not one. The
+          {/* The fields of the voucher. No heading and no icon: the
+                  fields below say what they hold. */}
+          <div className="px-5 pb-4 border-b border-t border-slate-200 dark:border-slate-800 pt-3">
+            <FieldGrid>
+              <FieldCell label="Bill number">
+                <input
+                  type="text"
+                  value={billForm.billNumber}
+                  onChange={(e) =>
+                    handleFormChange("billNumber", e.target.value)
+                  }
+                  placeholder="not on the bill"
+                  disabled={isLocked}
+                  className={FLAT_FIELD}
+                />
+              </FieldCell>
+
+              <FieldCell label="Bill date" error={dateErrors.billDate}>
+                <input
+                  type="date"
+                  value={billForm.billDate}
+                  onChange={(e) => handleDateChange("billDate", e.target.value)}
+                  min="1900-01-01"
+                  max="2100-12-31"
+                  disabled={isLocked}
+                  className={FLAT_FIELD}
+                />
+              </FieldCell>
+
+              <FieldCell label="Voucher date">
+                <input
+                  type="date"
+                  value={billForm.voucherDate}
+                  onChange={(e) =>
+                    handleFormChange("voucherDate", e.target.value)
+                  }
+                  min="1900-01-01"
+                  max="2100-12-31"
+                  disabled={isLocked}
+                  className={FLAT_FIELD}
+                />
+              </FieldCell>
+
+              <FieldCell label="Due date" error={dateErrors.dueDate}>
+                <input
+                  type="date"
+                  value={billForm.dueDate}
+                  onChange={(e) => handleDateChange("dueDate", e.target.value)}
+                  min="1900-01-01"
+                  max="2100-12-31"
+                  disabled={isLocked}
+                  className={FLAT_FIELD}
+                />
+              </FieldCell>
+
+              <FieldCell
+                label="Receipt Mode"
+                required
+                missing={isReceiptModeRequired}
+                hint="The Bank or Cash ledger this actually posts to"
+              >
+                <SearchableDropdown
+                  options={receiptModeOptions}
+                  value={billForm.selectedReceiptMode?.id || null}
+                  onChange={handleReceiptModeSelect}
+                  onClear={handleReceiptModeClear}
+                  placeholder="Select…"
+                  searchPlaceholder="Search ledgers…"
+                  optionLabelKey="name"
+                  optionValueKey="id"
+                  disabled={isLocked}
+                  size="sm"
+                />
+                <SuggestionChip
+                  suggestion={suggestions.receipt_mode}
+                  filled={!!billForm.selectedReceiptMode}
+                  disabled={isLocked}
+                  onApply={(s) => handleReceiptModeSelect(s.value)}
+                />
+              </FieldCell>
+
+              {/* Currency correction: two boxes, not one. The
                       accounting currency is always the rupee — that is
                       what posts to Tally — while the billing currency
                       is whatever the document was raised in. */}
-                  <FieldCell
-                    label="Accounting currency"
-                    hint="Vouchers always post to Tally in rupees"
-                  >
-                    <div className={`${FLAT_FIELD} flex items-center text-slate-500 dark:text-slate-400`}>
-                      INR — Indian Rupee
-                    </div>
-                  </FieldCell>
+              <FieldCell
+                label="Accounting currency"
+                hint="Vouchers always post to Tally in rupees"
+              >
+                <div
+                  className={`${FLAT_FIELD} flex items-center text-slate-500 dark:text-slate-400`}
+                >
+                  INR — Indian Rupee
+                </div>
+              </FieldCell>
 
-                  <FieldCell
-                    label="Billing currency"
-                    hint={
-                      tallyAnalysedData?.currency &&
-                      tallyAnalysedData.currency !== "INR"
-                        ? `1 ${tallyAnalysedData.currency} = ${tallyAnalysedData.exchange_rate} INR`
-                        : "As read from the document"
+              <FieldCell
+                label="Billing currency"
+                hint={
+                  tallyAnalysedData?.currency &&
+                  tallyAnalysedData.currency !== "INR"
+                    ? `1 ${tallyAnalysedData.currency} = ${tallyAnalysedData.exchange_rate} INR`
+                    : "As read from the document"
+                }
+              >
+                <select
+                  value={tallyAnalysedData?.currency || "INR"}
+                  disabled={isLocked || currencySaving}
+                  aria-label="Currency"
+                  onChange={async (e) => {
+                    const code = e.target.value;
+                    try {
+                      await setBillCurrency({ currency: code });
+                      refetch();
+                    } catch (err) {
+                      toast.error(
+                        err?.data?.detail ||
+                          err?.message ||
+                          `Could not set the currency to ${code}.`,
+                      );
                     }
-                  >
-                    <select
-                      value={tallyAnalysedData?.currency || "INR"}
-                      disabled={isLocked || currencySaving}
-                      aria-label="Currency"
-                      onChange={async (e) => {
-                        const code = e.target.value;
-                        try {
-                          await setBillCurrency({ currency: code });
-                          refetch();
-                        } catch (err) {
-                          toast.error(
-                            err?.data?.detail ||
-                              err?.message ||
-                              `Could not set the currency to ${code}.`,
-                          );
-                        }
-                      }}
-                      className={FLAT_FIELD}
-                    >
-                      {currencyOptions.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code} — {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </FieldCell>
-                </FieldGrid>
-              </div>
+                  }}
+                  className={FLAT_FIELD}
+                >
+                  {currencyOptions.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} — {c.label}
+                    </option>
+                  ))}
+                </select>
+              </FieldCell>
+            </FieldGrid>
+          </div>
 
-              {/* Line Items Section */}
-              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
-                <div>
-                  <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
-                        Line items{" "}
-                        {isConsolidated && (
-                          <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 text-[10px] font-bold normal-case tracking-normal">
-                            Consolidated
-                          </span>
-                        )}
-                      </h3>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      {/* Lines that already hold their GST.
+          {/* Line Items Section */}
+          <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
+                    Line items{" "}
+                    {isConsolidated && (
+                      <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 text-[10px] font-bold normal-case tracking-normal">
+                        Consolidated
+                      </span>
+                    )}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-3">
+                  {/* Lines that already hold their GST.
                           The purchase and sales vouchers have had this
                           since migration 0046; a receipt or payment can
                           be raised against an MRP-priced document just
                           as easily, and without the switch the operator
                           had to restate every line by hand. */}
-                      <SwitchPill label="Lines include GST">
-                        <Switch
-                          value={linesIncludeGst}
-                          onChange={handleLinesIncludeGstToggle}
-                          disabled={isLocked}
-                          activeClass="bg-blue-600"
-                        />
-                      </SwitchPill>
-                      <SwitchPill label="Consolidate Items">
-                        <Switch
-                          value={isConsolidated}
-                          onChange={handleConsolidateToggle}
-                          disabled={isLocked}
-                          activeClass="bg-blue-600"
-                        />
-                      </SwitchPill>
-                      <button
-                        onClick={addExpenseItem}
-                        disabled={isLocked}
-                        className={`inline-flex items-center justify-center h-8 w-8 p-0 text-xs font-semibold text-white bg-green-600 border border-transparent rounded-lg shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-green-500 transition-all duration-200 ${
-                          isLocked
-                            ? "opacity-50 cursor-not-allowed bg-gray-400 hover:bg-gray-400"
-                            : ""
-                        }`}
-                        title={
-                          isConsolidated ? "Add consolidated item" : "Add item"
-                        }
-                      >
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
+                  <SwitchPill label="Lines include GST">
+                    <Switch
+                      value={linesIncludeGst}
+                      onChange={handleLinesIncludeGstToggle}
+                      disabled={isLocked}
+                      activeClass="bg-blue-600"
+                    />
+                  </SwitchPill>
+                  <SwitchPill label="Consolidate Items">
+                    <Switch
+                      value={isConsolidated}
+                      onChange={handleConsolidateToggle}
+                      disabled={isLocked}
+                      activeClass="bg-blue-600"
+                    />
+                  </SwitchPill>
+                  <button
+                    onClick={addExpenseItem}
+                    disabled={isLocked}
+                    className={`inline-flex items-center justify-center h-8 w-8 p-0 text-xs font-semibold text-white bg-green-600 border border-transparent rounded-lg shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-green-500 transition-all duration-200 ${
+                      isLocked
+                        ? "opacity-50 cursor-not-allowed bg-gray-400 hover:bg-gray-400"
+                        : ""
+                    }`}
+                    title={
+                      isConsolidated ? "Add consolidated item" : "Add item"
+                    }
+                  >
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
 
-                  {/* Enhanced Expense Items Table - Scrollable */}
-                  {/* Correction 30: sized to its rows. A fixed 400px floor
+              {/* Enhanced Expense Items Table - Scrollable */}
+              {/* Correction 30: sized to its rows. A fixed 400px floor
                       left about 300px of white space under a
                       single line and pushed the GST box below the
                       fold, which is why it read as missing. The
                       scroller below still caps a long bill. */}
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <div className="overflow-x-auto">
-                      <div className="max-h-[600px] overflow-y-auto">
-                        <table className="w-full min-w-[800px]">
-                          <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
-                            <tr>
-                              <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[300px]">
-                                Item Details
-                              </th>
-                              <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
-                                Income Ledger{" "}
-                                <span className="text-red-500">*</span>
-                              </th>
-                              <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
-                                Amount
-                              </th>
-                              <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
-                                Type
-                              </th>
-                              <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[80px]">
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="bg-white dark:bg-slate-900 divide-y divide-slate-200 dark:divide-slate-800">
-                            {expenseItems.map((item, index) => (
-                              <tr
-                                key={item.id}
-                                className="hover:bg-slate-50 dark:bg-slate-900/60 transition-colors duration-150 [&>td]:align-top"
-                              >
-                                {/* Item Details */}
-                                <td className="px-3 py-2">
-                                  {/* Correction 41: item details are
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                <div className="overflow-x-auto">
+                  <div className="max-h-[600px] overflow-y-auto">
+                    <table className="w-full min-w-[800px]">
+                      <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
+                        <tr>
+                          <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[300px]">
+                            Item Details
+                          </th>
+                          <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
+                            Income Ledger{" "}
+                            <span className="text-red-500">*</span>
+                          </th>
+                          <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
+                            Amount
+                          </th>
+                          <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
+                            Type
+                          </th>
+                          <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[80px]">
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white dark:bg-slate-900 divide-y divide-slate-200 dark:divide-slate-800">
+                        {expenseItems.map((item, index) => (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-slate-50 dark:bg-slate-900/60 transition-colors duration-150 [&>td]:align-top"
+                          >
+                            {/* Item Details */}
+                            <td className="px-3 py-2">
+                              {/* Correction 41: item details are
                                       optional — no required ring. */}
-                                  <div>
-                                    <textarea
-                                      value={item.item_details}
-                                      onChange={(e) =>
-                                        handleExpenseItemChange(
-                                          index,
-                                          "item_details",
-                                          e.target.value,
-                                        )
-                                      }
-                                      placeholder="Enter item details..."
-                                      disabled={isLocked}
-                                      className={`${CONTROL_TEXTAREA} ${
-                                        isLocked
-                                          ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                                          : ""
-                                      }`}
-                                      rows={3}
-                                    />
-                                  </div>
-                                </td>
+                              <div>
+                                <textarea
+                                  value={item.item_details}
+                                  onChange={(e) =>
+                                    handleExpenseItemChange(
+                                      index,
+                                      "item_details",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="Enter item details..."
+                                  disabled={isLocked}
+                                  className={`${CONTROL_TEXTAREA} ${
+                                    isLocked
+                                      ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
+                                      : ""
+                                  }`}
+                                  rows={3}
+                                />
+                              </div>
+                            </td>
 
-                                <td className="px-3 py-2">
-                                  <QuickAddGroup
-                                    kind="ledger"
-                                    disabled={isLocked}
-                                    // Line-item column = Income Ledger. A
-                                    // receipt credits revenue, so a ledger
-                                    // created from here belongs under the
-                                    // sales accounts, not under expenses.
-                                    ledgerDefaultParent="Sales Accounts"
-                                    ledgerTitle="Add New Income Ledger"
-                                    title="Ledger not in the list? Create one"
-                                    className={`${
-                                      !item.chart_of_accounts_id && !isLocked
-                                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                        : ""
-                                    }`}
-                                  >
-                                    <SearchableDropdown
-                                      triggerClassName="rounded-r-none"
-                                      options={ledgerOptions}
-                                      value={item.chart_of_accounts_id || null}
-                                      onChange={(ledgerId) =>
-                                        handleChartOfAccountsSelect(
-                                          index,
-                                          ledgerId,
-                                        )
-                                      }
-                                      onClear={() =>
-                                        handleChartOfAccountsClear(index)
-                                      }
-                                      placeholder="Select income ledger..."
-                                      searchPlaceholder="Type to search income ledgers..."
-                                      optionLabelKey="name"
-                                      optionValueKey="id"
-                                      loading={ledgersLoading}
-                                      disabled={isLocked}
-                                      renderOption={(ledger) => (
-                                        <div className="flex flex-col py-1">
-                                          <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                            {ledger.name}
-                                          </div>
-                                        </div>
-                                      )}
-                                    />
-                                  </QuickAddGroup>
-                                </td>
+                            <td className="px-3 py-2">
+                              <QuickAddGroup
+                                kind="ledger"
+                                disabled={isLocked}
+                                // Line-item column = Income Ledger. A
+                                // receipt credits revenue, so a ledger
+                                // created from here belongs under the
+                                // sales accounts, not under expenses.
+                                ledgerDefaultParent="Sales Accounts"
+                                ledgerTitle="Add New Income Ledger"
+                                title="Ledger not in the list? Create one"
+                                className={`${
+                                  !item.chart_of_accounts_id && !isLocked
+                                    ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                                    : ""
+                                }`}
+                              >
+                                <SearchableDropdown
+                                  triggerClassName="rounded-r-none"
+                                  options={ledgerOptions}
+                                  value={item.chart_of_accounts_id || null}
+                                  onChange={(ledgerId) =>
+                                    handleChartOfAccountsSelect(index, ledgerId)
+                                  }
+                                  onClear={() =>
+                                    handleChartOfAccountsClear(index)
+                                  }
+                                  placeholder="Select income ledger..."
+                                  searchPlaceholder="Type to search income ledgers..."
+                                  optionLabelKey="name"
+                                  optionValueKey="id"
+                                  loading={ledgersLoading}
+                                  disabled={isLocked}
+                                  renderOption={(ledger) => (
+                                    <div className="flex flex-col py-1">
+                                      <div className="font-medium text-slate-900 dark:text-white text-sm">
+                                        {ledger.name}
+                                      </div>
+                                    </div>
+                                  )}
+                                />
+                              </QuickAddGroup>
+                            </td>
 
-                                <td className="px-3 py-2">
-                                  <input
-                                    type="number"
-                                    value={item.amount}
-                                    onChange={(e) =>
-                                      handleExpenseItemChange(
-                                        index,
-                                        "amount",
-                                        e.target.value,
-                                      )
-                                    }
-                                    placeholder="0.00"
-                                    disabled={isLocked}
-                                    className={`${CONTROL_NUM} ${
-                                      isLocked
-                                        ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                                        : ""
-                                    }`}
-                                    min="0"
-                                    step="0.01"
-                                  />
-                                  {/* Correction 16: the box holds the
+                            <td className="px-3 py-2">
+                              <input
+                                type="number"
+                                value={item.amount}
+                                onChange={(e) =>
+                                  handleExpenseItemChange(
+                                    index,
+                                    "amount",
+                                    e.target.value,
+                                  )
+                                }
+                                placeholder="0.00"
+                                disabled={isLocked}
+                                className={`${CONTROL_NUM} ${
+                                  isLocked
+                                    ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
+                                    : ""
+                                }`}
+                                min="0"
+                                step="0.01"
+                              />
+                              {/* Correction 16: the box holds the
                                       taxable value while "Lines include
                                       GST" is on, so the figure printed
                                       on the document would otherwise
@@ -3847,583 +3905,686 @@ const TallyReceiptVoucherDetail = () => {
                                       against. The slot keeps its height
                                       either way, so the row does not
                                       move when the switch is flipped. */}
-                                  <div className="mt-1 h-[13px] text-right text-[10px] leading-[13px] text-slate-500 dark:text-slate-400">
-                                    {item.amount_gross
-                                      ? `Gross ${cur}${(parseFloat(item.amount_gross) || 0).toFixed(2)}`
-                                      : null}
-                                  </div>
-                                </td>
+                              <div className="mt-1 h-[13px] text-right text-[10px] leading-[13px] text-slate-500 dark:text-slate-400">
+                                {item.amount_gross
+                                  ? `Gross ${cur}${(parseFloat(item.amount_gross) || 0).toFixed(2)}`
+                                  : null}
+                              </div>
+                            </td>
 
-                                {/* Debit/Credit Type */}
-                                <td className="px-3 py-2">
-                                  <select
-                                    value={item.debit_or_credit}
-                                    onChange={(e) =>
-                                      handleExpenseItemChange(
-                                        index,
-                                        "debit_or_credit",
-                                        e.target.value,
-                                      )
-                                    }
-                                    disabled={isLocked}
-                                    className={`${CONTROL_SELECT} text-center ${
-                                      isLocked
-                                        ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                                        : ""
-                                    }`}
-                                    style={CONTROL_SELECT_ARROW}
+                            {/* Debit/Credit Type */}
+                            <td className="px-3 py-2">
+                              <select
+                                value={item.debit_or_credit}
+                                onChange={(e) =>
+                                  handleExpenseItemChange(
+                                    index,
+                                    "debit_or_credit",
+                                    e.target.value,
+                                  )
+                                }
+                                disabled={isLocked}
+                                className={`${CONTROL_SELECT} text-center ${
+                                  isLocked
+                                    ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
+                                    : ""
+                                }`}
+                                style={CONTROL_SELECT_ARROW}
+                              >
+                                <option value="debit">Debit</option>
+                                <option value="credit">Credit</option>
+                              </select>
+                            </td>
+
+                            {/* Actions */}
+                            <td className="px-3 py-2 text-center">
+                              {expenseItems.length > 1 && (
+                                <button
+                                  onClick={() => removeExpenseItem(index)}
+                                  disabled={isLocked}
+                                  className={`inline-flex items-center justify-center w-8 h-8 text-red-600 bg-red-100 rounded-full hover:bg-red-200 transition-colors ${
+                                    isLocked
+                                      ? "opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                      : ""
+                                  }`}
+                                  title="Remove Item"
+                                >
+                                  <svg
+                                    className="w-4 h-4"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
                                   >
-                                    <option value="debit">Debit</option>
-                                    <option value="credit">Credit</option>
-                                  </select>
-                                </td>
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      strokeWidth={2}
+                                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                    />
+                                  </svg>
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
 
-                                {/* Actions */}
-                                <td className="px-3 py-2 text-center">
-                                  {expenseItems.length > 1 && (
-                                    <button
-                                      onClick={() => removeExpenseItem(index)}
-                                      disabled={isLocked}
-                                      className={`inline-flex items-center justify-center w-8 h-8 text-red-600 bg-red-100 rounded-full hover:bg-red-200 transition-colors ${
-                                        isLocked
-                                          ? "opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                          : ""
-                                      }`}
-                                      title="Remove Item"
-                                    >
-                                      <svg
-                                        className="w-4 h-4"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          strokeWidth={2}
-                                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                        />
-                                      </svg>
-                                    </button>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Expense Items Summary */}
-                      <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
-                        <div className="flex justify-between items-center text-sm">
-                          <span className="text-slate-600 dark:text-slate-400">
-                            Total Items: {expenseItems.length}{" "}
-                            {isConsolidated && (
-                              <span className="text-blue-600 font-medium ml-2">
-                                (Consolidated)
-                              </span>
-                            )}
+                  {/* Expense Items Summary */}
+                  <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                    <div className="flex justify-between items-center text-sm">
+                      <span className="text-slate-600 dark:text-slate-400">
+                        Total Items: {expenseItems.length}{" "}
+                        {isConsolidated && (
+                          <span className="text-blue-600 font-medium ml-2">
+                            (Consolidated)
                           </span>
-                          <span className="font-semibold text-slate-900 dark:text-white">
-                            Subtotal: {cur}
-                            {expenseItems
-                              .reduce(
-                                (sum, item) =>
-                                  sum + parseFloat(item.amount || 0),
-                                0,
-                              )
-                              .toLocaleString("en-IN", {
-                                minimumFractionDigits: 2,
-                              })}
-                          </span>
-                        </div>
-                      </div>
+                        )}
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        Subtotal: {cur}
+                        {expenseItems
+                          .reduce(
+                            (sum, item) => sum + parseFloat(item.amount || 0),
+                            0,
+                          )
+                          .toLocaleString("en-IN", {
+                            minimumFractionDigits: 2,
+                          })}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
 
-              {/* Tax and the other postings. No heading: the tables
+          {/* Tax and the other postings. No heading: the tables
                   below name themselves, and a heading over them made
                   the GST table read as a sub-part of something rather
                   than as part of the voucher. */}
-              <div className="p-5 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-3 flex-wrap">
-
-                  {/* Bill-image reconciliation badge — informational only.
-                      Flags drift between the values printed on the original
-                      invoice and the user-edited tax values. Mismatch
-                      shows in AMBER (warning), not red (error) — it does
-                      NOT block verification. Hidden when the bill image
-                      had no tax values to extract. */}
-                  {billTaxMatch.hasBillValues && (
-                    <span
-                      className={`ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wide ring-1 ${
-                        billTaxMatch.isMatch
-                          ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-emerald-200 dark:ring-emerald-900/60"
-                          : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-amber-200 dark:ring-amber-900/60"
-                      }`}
-                    >
-                      <Icon
-                        icon={
-                          billTaxMatch.isMatch
-                            ? "heroicons:check-circle"
-                            : "heroicons:information-circle"
-                        }
-                        className="text-[12px]"
-                      />
-                      {billTaxMatch.isMatch
-                        ? "Matches bill"
-                        : `Differs from bill · ${billTaxMatch.mismatches
-                            .map((k) => k.toUpperCase())
-                            .join(" + ")}`}
-                    </span>
-                  )}
-                </div>
-
-                {/* Detail row on bill mismatch — informational warning,
+          <div className="p-5 border-b border-slate-200 dark:border-slate-800">
+            {/* Detail row on bill mismatch — informational warning,
                     NOT an error. The operator can verify regardless;
                     this surfaces the gap so they can sanity-check. */}
-                {billTaxMatch.hasBillValues && !billTaxMatch.isMatch && (
-                  <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 px-3 py-2">
-                    <div className="flex items-start gap-2">
-                      <Icon
-                        icon="heroicons:information-circle"
-                        className="text-amber-600 dark:text-amber-400 text-base mt-0.5 shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        {/* Correction 45: only the tax types that actually differ.
+            {billTaxMatch.hasBillValues && !billTaxMatch.isMatch && (
+              <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 px-3 py-2">
+                <div className="flex items-start gap-2">
+                  <Icon
+                    icon="heroicons:information-circle"
+                    className="text-amber-600 dark:text-amber-400 text-base mt-0.5 shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    {/* Correction 45: only the tax types that actually differ.
                             A row like "IGST Line ₹0.00 · Bill ₹0.00" is
                             not a discrepancy and reading it as one
                             sent people hunting for a problem that
                             was never there. */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
-                          {billTaxMatch.mismatches.map((k) => {
-                            return (
-                              <div
-                                key={k}
-                                className="rounded-md px-2 py-1.5 ring-1 bg-white dark:bg-slate-900 ring-amber-200 dark:ring-amber-900/60"
-                              >
-                                <div className="font-bold uppercase text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">
-                                  {k}
-                                </div>
-                                <div className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                                  Edited {cur}{billTaxMatch.editedValues[k].toFixed(2)} · Bill {cur}
-                                  {billTaxMatch.billValues[k].toFixed(2)}
-                                </div>
-                                <div className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
-                                  Δ {billTaxMatch.diffs[k] > 0 ? "+" : ""}{cur}
-                                  {billTaxMatch.diffs[k].toFixed(2)}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
+                      {billTaxMatch.mismatches.map((k) => {
+                        return (
+                          <div
+                            key={k}
+                            className="rounded-md px-2 py-1.5 ring-1 bg-white dark:bg-slate-900 ring-amber-200 dark:ring-amber-900/60"
+                          >
+                            <div className="font-bold uppercase text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">
+                              {k}
+                            </div>
+                            <div className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                              Edited {cur}
+                              {billTaxMatch.editedValues[k].toFixed(2)} · Bill{" "}
+                              {cur}
+                              {billTaxMatch.billValues[k].toFixed(2)}
+                            </div>
+                            <div className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400 mt-0.5">
+                              Δ {billTaxMatch.diffs[k] > 0 ? "+" : ""}
+                              {cur}
+                              {billTaxMatch.diffs[k].toFixed(2)}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                )}
+                </div>
+              </div>
+            )}
 
-                {/* ──────────────────────────────────────────────────
+            {/* ──────────────────────────────────────────────────
                     GST Lines table — multi-rate Journal voucher GST.
                     Each row maps 1:1 to a <ledger> entry in the sync
                     XML. A single-rate intrastate bill has 2 rows
                     (CGST + SGST); interstate has 1 (IGST); mixed-rate
                     bills can have N rows.
                     ────────────────────────────────────────────────── */}
-                {(() => {
-                  const gstSelectCls =
-                    "w-full px-2 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer";
-                  // Per-row ledger pool depends on tax_type.
-                  const optionsForType = (taxType) => {
-                    if (taxType === "CGST") return cgstLedgerOptions;
-                    if (taxType === "SGST") return sgstLedgerOptions;
-                    if (taxType === "IGST") return igstLedgerOptions;
-                    return [];
-                  };
-                  const loadingForType = (taxType) => {
-                    if (taxType === "CGST") return cgstLedgersLoading;
-                    if (taxType === "SGST") return sgstLedgersLoading;
-                    if (taxType === "IGST") return igstLedgersLoading;
-                    return false;
-                  };
+            {(() => {
+              const gstSelectCls =
+                "w-full px-2 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer";
+              // Per-row ledger pool depends on tax_type.
+              const optionsForType = (taxType) => {
+                if (taxType === "CGST") return cgstLedgerOptions;
+                if (taxType === "SGST") return sgstLedgerOptions;
+                if (taxType === "IGST") return igstLedgerOptions;
+                return [];
+              };
+              const loadingForType = (taxType) => {
+                if (taxType === "CGST") return cgstLedgersLoading;
+                if (taxType === "SGST") return sgstLedgersLoading;
+                if (taxType === "IGST") return igstLedgersLoading;
+                return false;
+              };
 
-                  return (
-                    <div className="mb-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2" />
-                        <button
-                          type="button"
-                          onClick={handleGstLineAdd}
-                          disabled={isLocked}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              return (
+                <div className="mb-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                    <div className="flex items-center gap-2">
+                      {billTaxMatch.hasBillValues && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold uppercase tracking-wide ring-1 ${
+                            billTaxMatch.isMatch
+                              ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-emerald-200 dark:ring-emerald-900/60"
+                              : "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-amber-200 dark:ring-amber-900/60"
+                          }`}
                         >
-                          <Icon icon="heroicons:plus" className="text-[12px]" />
-                          Add GST line
-                        </button>
-                      </div>
-
-                      <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                        {/* Header */}
-                        <div className="hidden md:grid grid-cols-[80px_80px_110px_minmax(180px,1fr)_100px_40px] gap-2 px-2 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Rate</span>
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Type</span>
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 text-right">Amount ({cur})</span>
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Ledger</span>
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">DR/CR</span>
-                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 text-center">×</span>
-                        </div>
-
-                        {gstLines.length === 0 ? (
-                          <div className="px-3 py-4 text-center text-[12px] italic text-slate-500 dark:text-slate-400">
-                            No GST lines.
-                          </div>
-                        ) : (
-                          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {gstLines.map((line) => {
-                              const amountVal = parseFloat(line.amount || 0);
-                              // Must use the same non-zero test as
-                              // `getGstLinesWithoutLedger`. A ring that
-                              // disagrees with the gate is how Correction 47
-                              // happened: blocked on verify, nothing on screen
-                              // pointing at the field to fix.
-                              const missingLedger =
-                                amountVal !== 0 &&
-                                !line.ledger_id &&
-                                !isLocked;
-                              return (
-                                <div
-                                  key={line.id}
-                                  className="grid grid-cols-[80px_80px_110px_minmax(180px,1fr)_100px_40px] gap-2 px-2 py-2 items-center"
-                                >
-                                  {/* Rate */}
-                                  <select
-                                    value={line.rate}
-                                    onChange={(e) =>
-                                      handleGstLineChange(
-                                        line.id,
-                                        "rate",
-                                        e.target.value,
-                                      )
-                                    }
-                                    disabled={isLocked}
-                                    className={gstSelectCls}
-                                  >
-                                    {gstRateOptionsFor(
-                                      GST_RATE_OPTIONS,
-                                      line.rate,
-                                      billForm.billDate,
-                                    ).map((r) => (
-                                      <option key={r} value={r}>
-                                        {gstRateLabel(r)}
-                                      </option>
-                                    ))}
-                                  </select>
-
-                                  {/* Tax type */}
-                                  <select
-                                    value={line.tax_type}
-                                    onChange={(e) => {
-                                      // Type change ⇒ clear ledger (the
-                                      // dropdown pool is type-specific).
-                                      handleGstLineChange(
-                                        line.id,
-                                        "tax_type",
-                                        e.target.value,
-                                      );
-                                      handleGstLineChange(
-                                        line.id,
-                                        "ledger_id",
-                                        null,
-                                      );
-                                    }}
-                                    disabled={isLocked}
-                                    className={gstSelectCls}
-                                  >
-                                    <option value="CGST">CGST</option>
-                                    <option value="SGST">SGST</option>
-                                    <option value="IGST">IGST</option>
-                                  </select>
-
-                                  {/* Amount — typing-friendly editable */}
-                                  <EditableTaxAmount
-                                    value={line.amount}
-                                    disabled={isLocked}
-                                    onCommit={(v) =>
-                                      handleGstLineChange(line.id, "amount", v)
-                                    }
-                                  />
-
-                                  {/* Ledger */}
-                                  <div
-                                    className={`relative ${
-                                      missingLedger
-                                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                        : ""
-                                    }`}
-                                  >
-                                    <SearchableDropdown
-                                      options={optionsForType(line.tax_type)}
-                                      value={line.ledger_id || null}
-                                      onChange={(id) =>
-                                        handleGstLineChange(
-                                          line.id,
-                                          "ledger_id",
-                                          id,
-                                        )
-                                      }
-                                      onClear={() =>
-                                        handleGstLineChange(
-                                          line.id,
-                                          "ledger_id",
-                                          null,
-                                        )
-                                      }
-                                      placeholder={`Select ${line.tax_type} ledger…`}
-                                      searchPlaceholder={`Search ${line.tax_type} ledgers…`}
-                                      optionLabelKey="name"
-                                      optionValueKey="id"
-                                      loading={loadingForType(line.tax_type)}
-                                      disabled={isLocked}
-                                      size="sm"
-                                    />
-                                  </div>
-
-                                  {/* DR/CR */}
-                                  <select
-                                    value={line.debit_or_credit}
-                                    onChange={(e) =>
-                                      handleGstLineChange(
-                                        line.id,
-                                        "debit_or_credit",
-                                        e.target.value,
-                                      )
-                                    }
-                                    disabled={isLocked}
-                                    className={gstSelectCls}
-                                  >
-                                    <option value="debit">Debit</option>
-                                    <option value="credit">Credit</option>
-                                  </select>
-
-                                  {/* Delete */}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleGstLineRemove(line.id)
-                                    }
-                                    disabled={isLocked}
-                                    title="Remove this GST line"
-                                    className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    <Icon
-                                      icon="heroicons:trash"
-                                      className="text-[14px]"
-                                    />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                          <Icon
+                            icon={
+                              billTaxMatch.isMatch
+                                ? "heroicons:check-circle"
+                                : "heroicons:information-circle"
+                            }
+                            className="text-[12px]"
+                          />
+                          {billTaxMatch.isMatch
+                            ? "Matches bill"
+                            : `Differs from bill · ${billTaxMatch.mismatches
+                                .map((k) => k.toUpperCase())
+                                .join(" + ")}`}
+                        </span>
+                      )}
                     </div>
-                  );
-                })()}
+                    <button
+                      type="button"
+                      onClick={handleGstLineAdd}
+                      disabled={isLocked}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Icon icon="heroicons:plus" className="text-[12px]" />
+                      Add GST line
+                    </button>
+                  </div>
 
-                {(() => {
-                  const amountCls =
-                    "w-full px-2 py-1.5 text-left text-[13px] font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
+                  <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    {/* Header */}
+                    <div className="hidden md:grid grid-cols-[80px_80px_110px_minmax(180px,1fr)_100px_40px] gap-2 px-2 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        Rate
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        Type
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 text-right">
+                        Amount ({cur})
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        Ledger
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                        DR/CR
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 text-center">
+                        ×
+                      </span>
+                    </div>
 
-                  const selectCls =
-                    "w-full px-2 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer";
-
-                  // CGST/SGST/IGST rows REMOVED — multi-rate GST is now
-                  // managed via the dedicated GST Lines table rendered
-                  // above this Adjustments block.
-                  //
-                  // TDS is rendered on its own below rather than through
-                  // ``rows``: it needs a rate control the generic row
-                  // template has no slot for.
-                  const itemsSubtotal = expenseItems.reduce(
-                    (sum, item) => sum + (parseFloat(item.amount) || 0),
-                    0,
-                  );
-                  const tdsRateOptions = [
-                    { label: "None", value: 0 },
-                    { label: "1%", value: 1 },
-                    { label: "2%", value: 2 },
-                    { label: "5%", value: 5 },
-                    { label: "10%", value: 10 },
-                  ];
-                  const rows = [
-                    {
-                      key: "other_adjustment",
-                      label: "Other Adjustment",
-                      amountField: "other_adjustment",
-                      typeField: "other_adjustment_debit_or_credit",
-                      defaultType: "debit",
-                      missing: isOtherAdjustmentLedgerRequired(),
-                      required:
-                        parseFloat(taxSummaryForm.other_adjustment || 0) !== 0,
-                      options: adjustmentLedgerOptions,
-                      ledgerId: taxSummaryForm.other_adjustment_taxes,
-                      onSelect: handleOtherAdjustmentLedgerSelect,
-                      onClear: handleOtherAdjustmentLedgerClear,
-                      loading: ledgersLoading,
-                      placeholder: "Income ledger",
-                    },
-                    {
-                      key: "round_off",
-                      label: "Round Off",
-                      hint: "auto",
-                      hintTitle:
-                        "Auto-computed at verify to balance the journal.",
-                      amountField: "round_off",
-                      typeField: "round_off_debit_or_credit",
-                      defaultType: "debit",
-                      // Correction 47: `isRoundOffLedgerRequired()` has always
-                      // blocked verification, but this row was hard-coded to
-                      // `false` — so the ledger was mandatory with nothing on
-                      // screen saying so. No ring, no asterisk, just a blocked
-                      // Verify button and no clue which field to fix.
-                      missing: isRoundOffLedgerRequired(),
-                      required: parseFloat(taxSummaryForm.round_off || 0) !== 0,
-                      options: adjustmentLedgerOptions,
-                      ledgerId: taxSummaryForm.round_off_taxes,
-                      onSelect: handleRoundOffLedgerSelect,
-                      onClear: handleRoundOffLedgerClear,
-                      loading: ledgersLoading,
-                      placeholder: "Round-off ledger",
-                    },
-                    {
-                      // Correction 46 — the Bank/Cash side of the voucher.
-                      // Amount is derived, never typed:
-                      //   line items + GST + round off + other adjustment
-                      key: "amount_paid",
-                      suggestField: "receipt_mode",
-                      label: "Amount Paid",
-                      hint: "auto",
-                      hintTitle:
-                        "Line item subtotal + GST subtotal + Round off + Other Adjustment, less any TDS withheld.",
-                      readOnlyAmount: amountPaidComputed.toFixed(2),
-                      // The real posting side, not a field of its own — a
-                      // separate one would render a control that changed
-                      // nothing. Already defaults to credit: money leaves the
-                      // bank or cash ledger.
-                      typeField: "customerDebitCredit",
-                      defaultType: "credit",
-                      missing: isReceiptModeRequired,
-                      required: true,
-                      options: receiptModeOptions,
-                      // Same ledger as the Receipt Mode picker at the top of
-                      // the form — one bank/cash line, shown where the money
-                      // actually leaves.
-                      ledgerId: billForm.selectedReceiptMode?.id || null,
-                      onSelect: handleReceiptModeSelect,
-                      onClear: handleReceiptModeClear,
-                      loading: receiptModeLedgersLoading,
-                      placeholder: "Bank / Cash ledger",
-                      // No "+" here. This roster is scoped to the Receipt
-                      // parent ledgers configured in Settings → Tally
-                      // Integration (Bank Accounts / Bank OD A/c /
-                      // Cash-in-Hand). A ledger quick-added from this screen
-                      // would land under a different parent and never show
-                      // up in the list. New bank/cash accounts are added in
-                      // Tally (or Chart of Accounts) and sync in. The Receipt
-                      // Mode picker at the top has no quick-add for the same
-                      // reason.
-                      noQuickAdd: true,
-                    },
-                  ];
-
-                  return (
-                    // overflow-visible (not -hidden) so the inline ledger
-                    // dropdown panels can render outside the card without
-                    // getting clipped.
-                    <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-                      {/* Header */}
-                      <div className="hidden md:grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Other items</span>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Amount ({cur})</span>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Ledger account</span>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Type</span>
+                    {gstLines.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[12px] italic text-slate-500 dark:text-slate-400">
+                        No GST lines.
                       </div>
-
-                      {/* Tax / adjustment rows */}
+                    ) : (
                       <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {/* The amount cell carries both the rate picker and
+                        {gstLines.map((line) => {
+                          const amountVal = parseFloat(line.amount || 0);
+                          // Must use the same non-zero test as
+                          // `getGstLinesWithoutLedger`. A ring that
+                          // disagrees with the gate is how Correction 47
+                          // happened: blocked on verify, nothing on screen
+                          // pointing at the field to fix.
+                          const missingLedger =
+                            amountVal !== 0 && !line.ledger_id && !isLocked;
+                          return (
+                            <div
+                              key={line.id}
+                              className="grid grid-cols-[80px_80px_110px_minmax(180px,1fr)_100px_40px] gap-2 px-2 py-2 items-center"
+                            >
+                              {/* Rate */}
+                              <select
+                                value={line.rate}
+                                onChange={(e) =>
+                                  handleGstLineChange(
+                                    line.id,
+                                    "rate",
+                                    e.target.value,
+                                  )
+                                }
+                                disabled={isLocked}
+                                className={gstSelectCls}
+                              >
+                                {gstRateOptionsFor(
+                                  GST_RATE_OPTIONS,
+                                  line.rate,
+                                  billForm.billDate,
+                                ).map((r) => (
+                                  <option key={r} value={r}>
+                                    {gstRateLabel(r)}
+                                  </option>
+                                ))}
+                              </select>
+
+                              {/* Tax type */}
+                              <select
+                                value={line.tax_type}
+                                onChange={(e) => {
+                                  // Type change ⇒ clear ledger (the
+                                  // dropdown pool is type-specific).
+                                  handleGstLineChange(
+                                    line.id,
+                                    "tax_type",
+                                    e.target.value,
+                                  );
+                                  handleGstLineChange(
+                                    line.id,
+                                    "ledger_id",
+                                    null,
+                                  );
+                                }}
+                                disabled={isLocked}
+                                className={gstSelectCls}
+                              >
+                                <option value="CGST">CGST</option>
+                                <option value="SGST">SGST</option>
+                                <option value="IGST">IGST</option>
+                              </select>
+
+                              {/* Amount — typing-friendly editable */}
+                              <EditableTaxAmount
+                                value={line.amount}
+                                disabled={isLocked}
+                                onCommit={(v) =>
+                                  handleGstLineChange(line.id, "amount", v)
+                                }
+                              />
+
+                              {/* Ledger */}
+                              <div
+                                className={`relative ${
+                                  missingLedger
+                                    ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                                    : ""
+                                }`}
+                              >
+                                <SearchableDropdown
+                                  options={optionsForType(line.tax_type)}
+                                  value={line.ledger_id || null}
+                                  onChange={(id) =>
+                                    handleGstLineChange(
+                                      line.id,
+                                      "ledger_id",
+                                      id,
+                                    )
+                                  }
+                                  onClear={() =>
+                                    handleGstLineChange(
+                                      line.id,
+                                      "ledger_id",
+                                      null,
+                                    )
+                                  }
+                                  placeholder={`Select ${line.tax_type} ledger…`}
+                                  searchPlaceholder={`Search ${line.tax_type} ledgers…`}
+                                  optionLabelKey="name"
+                                  optionValueKey="id"
+                                  loading={loadingForType(line.tax_type)}
+                                  disabled={isLocked}
+                                  size="sm"
+                                />
+                              </div>
+
+                              {/* DR/CR */}
+                              <select
+                                value={line.debit_or_credit}
+                                onChange={(e) =>
+                                  handleGstLineChange(
+                                    line.id,
+                                    "debit_or_credit",
+                                    e.target.value,
+                                  )
+                                }
+                                disabled={isLocked}
+                                className={gstSelectCls}
+                              >
+                                <option value="debit">Debit</option>
+                                <option value="credit">Credit</option>
+                              </select>
+
+                              {/* Delete */}
+                              <button
+                                type="button"
+                                onClick={() => handleGstLineRemove(line.id)}
+                                disabled={isLocked}
+                                title="Remove this GST line"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                              >
+                                <Icon
+                                  icon="heroicons:trash"
+                                  className="text-[14px]"
+                                />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const amountCls =
+                "w-full px-2 py-1.5 text-left text-[13px] font-mono font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
+
+              const selectCls =
+                "w-full px-2 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer";
+
+              // CGST/SGST/IGST rows REMOVED — multi-rate GST is now
+              // managed via the dedicated GST Lines table rendered
+              // above this Adjustments block.
+              //
+              // TDS is rendered on its own below rather than through
+              // ``rows``: it needs a rate control the generic row
+              // template has no slot for.
+              const itemsSubtotal = expenseItems.reduce(
+                (sum, item) => sum + (parseFloat(item.amount) || 0),
+                0,
+              );
+              const tdsRateOptions = [
+                { label: "None", value: 0 },
+                { label: "1%", value: 1 },
+                { label: "2%", value: 2 },
+                { label: "5%", value: 5 },
+                { label: "10%", value: 10 },
+              ];
+              const rows = [
+                {
+                  key: "other_adjustment",
+                  label: "Other Adjustment",
+                  amountField: "other_adjustment",
+                  typeField: "other_adjustment_debit_or_credit",
+                  defaultType: "debit",
+                  missing: isOtherAdjustmentLedgerRequired(),
+                  required:
+                    parseFloat(taxSummaryForm.other_adjustment || 0) !== 0,
+                  options: adjustmentLedgerOptions,
+                  ledgerId: taxSummaryForm.other_adjustment_taxes,
+                  onSelect: handleOtherAdjustmentLedgerSelect,
+                  onClear: handleOtherAdjustmentLedgerClear,
+                  loading: ledgersLoading,
+                  placeholder: "Income ledger",
+                },
+                {
+                  key: "round_off",
+                  label: "Round Off",
+                  hint: "auto",
+                  hintTitle: "Auto-computed at verify to balance the journal.",
+                  amountField: "round_off",
+                  typeField: "round_off_debit_or_credit",
+                  defaultType: "debit",
+                  // Correction 47: `isRoundOffLedgerRequired()` has always
+                  // blocked verification, but this row was hard-coded to
+                  // `false` — so the ledger was mandatory with nothing on
+                  // screen saying so. No ring, no asterisk, just a blocked
+                  // Verify button and no clue which field to fix.
+                  missing: isRoundOffLedgerRequired(),
+                  required: parseFloat(taxSummaryForm.round_off || 0) !== 0,
+                  options: adjustmentLedgerOptions,
+                  ledgerId: taxSummaryForm.round_off_taxes,
+                  onSelect: handleRoundOffLedgerSelect,
+                  onClear: handleRoundOffLedgerClear,
+                  loading: ledgersLoading,
+                  placeholder: "Round-off ledger",
+                },
+                {
+                  // Correction 46 — the Bank/Cash side of the voucher.
+                  // Amount is derived, never typed:
+                  //   line items + GST + round off + other adjustment
+                  key: "amount_paid",
+                  suggestField: "receipt_mode",
+                  label: "Amount Paid",
+                  hint: "auto",
+                  hintTitle:
+                    "Line item subtotal + GST subtotal + Round off + Other Adjustment, less any TDS withheld.",
+                  readOnlyAmount: amountPaidComputed.toFixed(2),
+                  // The real posting side, not a field of its own — a
+                  // separate one would render a control that changed
+                  // nothing. Already defaults to credit: money leaves the
+                  // bank or cash ledger.
+                  typeField: "customerDebitCredit",
+                  defaultType: "credit",
+                  missing: isReceiptModeRequired,
+                  required: true,
+                  options: receiptModeOptions,
+                  // Same ledger as the Receipt Mode picker at the top of
+                  // the form — one bank/cash line, shown where the money
+                  // actually leaves.
+                  ledgerId: billForm.selectedReceiptMode?.id || null,
+                  onSelect: handleReceiptModeSelect,
+                  onClear: handleReceiptModeClear,
+                  loading: receiptModeLedgersLoading,
+                  placeholder: "Bank / Cash ledger",
+                  // No "+" here. This roster is scoped to the Receipt
+                  // parent ledgers configured in Settings → Tally
+                  // Integration (Bank Accounts / Bank OD A/c /
+                  // Cash-in-Hand). A ledger quick-added from this screen
+                  // would land under a different parent and never show
+                  // up in the list. New bank/cash accounts are added in
+                  // Tally (or Chart of Accounts) and sync in. The Receipt
+                  // Mode picker at the top has no quick-add for the same
+                  // reason.
+                  noQuickAdd: true,
+                },
+              ];
+
+              return (
+                // overflow-visible (not -hidden) so the inline ledger
+                // dropdown panels can render outside the card without
+                // getting clipped.
+                <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                  {/* Header */}
+                  <div className="hidden md:grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 rounded-t-lg">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      Other items
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      Amount ({cur})
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      Ledger account
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      Type
+                    </span>
+                  </div>
+
+                  {/* Tax / adjustment rows */}
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {/* The amount cell carries both the rate picker and
                             the figure it produces, so the row still lines up
                             under the shared four-column grid. The figure is
                             not typeable: TDS is a percentage of what is being
                             paid, and a hand-typed amount could disagree with
                             the rate shown beside it. */}
-                        <div className="grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 items-center">
-                          {/* Correction 28: on a receipt the customer
+                    <div className="grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 items-center">
+                      {/* Correction 28: on a receipt the customer
                               withholds the tax out of what they owe us,
                               so it is receivable from the department —
                               an asset, and a debit. Payment and expense
                               vouchers are unchanged. */}
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                            TDS receivable
-                            {parseFloat(taxSummaryForm.tds || 0) > 0 && (
-                              <span className="text-rose-500">*</span>
-                            )}
-                          </label>
-                          <div className="flex items-center gap-1.5">
-                            <select
-                              value={taxSummaryForm.tdsRate ?? 0}
-                              onChange={(e) =>
-                                handleTdsRateChange(e.target.value)
-                              }
-                              disabled={isLocked}
-                              title="Amount = Items Subtotal × rate"
-                              className="w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer"
-                            >
-                              {tdsRateOptions.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                            <span
-                              className="flex-1 min-w-0 truncate px-2 py-1.5 text-left text-[13px] font-mono font-semibold text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-md"
-                              title={`Auto-computed: Items Subtotal (${cur}${itemsSubtotal.toFixed(2)}) × ${taxSummaryForm.tdsRate || 0}%`}
-                            >
-                              {cur}{(parseFloat(taxSummaryForm.tds) || 0).toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="min-w-0">
-                          <QuickAddGroup
-                            kind="ledger"
-                            disabled={isLocked}
-                            ledgerDefaultParent="Duties & Taxes"
-                            ledgerTitle="Add New TDS Ledger"
-                            title="Ledger not in the list? Create one"
-                            onCreated={(ledger) =>
-                              ledger?.id && handleTdsLedgerSelect(ledger.id)
+                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                        TDS receivable
+                        {parseFloat(taxSummaryForm.tds || 0) > 0 && (
+                          <span className="text-rose-500">*</span>
+                        )}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={taxSummaryForm.tdsRate ?? 0}
+                          onChange={(e) => handleTdsRateChange(e.target.value)}
+                          disabled={isLocked}
+                          title="Amount = Items Subtotal × rate"
+                          className="w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer"
+                        >
+                          {tdsRateOptions.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <span
+                          className="flex-1 min-w-0 truncate px-2 py-1.5 text-left text-[13px] font-mono font-semibold text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-md"
+                          title={`Auto-computed: Items Subtotal (${cur}${itemsSubtotal.toFixed(2)}) × ${taxSummaryForm.tdsRate || 0}%`}
+                        >
+                          {cur}
+                          {(parseFloat(taxSummaryForm.tds) || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <QuickAddGroup
+                          kind="ledger"
+                          disabled={isLocked}
+                          ledgerDefaultParent="Duties & Taxes"
+                          ledgerTitle="Add New TDS Ledger"
+                          title="Ledger not in the list? Create one"
+                          onCreated={(ledger) =>
+                            ledger?.id && handleTdsLedgerSelect(ledger.id)
+                          }
+                          className={`relative ${
+                            isTdsLedgerRequired() && !isLocked
+                              ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                              : ""
+                          }`}
+                        >
+                          <SearchableDropdown
+                            triggerClassName="rounded-r-none"
+                            options={tdsLedgerOptions}
+                            value={taxSummaryForm.tdsLedgerId || null}
+                            onChange={handleTdsLedgerSelect}
+                            onClear={handleTdsLedgerClear}
+                            placeholder={
+                              parseFloat(taxSummaryForm.tds || 0) > 0
+                                ? "Select TDS ledger*"
+                                : "Select TDS ledger"
                             }
-                            className={`relative ${
-                              isTdsLedgerRequired() && !isLocked
-                                ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                : ""
-                            }`}
+                            searchPlaceholder="Search tds ledger…"
+                            optionLabelKey="name"
+                            optionValueKey="id"
+                            loading={tdsLedgersLoading}
+                            disabled={isLocked}
+                            renderOption={(ledger) => (
+                              <div className="flex flex-col py-1">
+                                <div className="font-medium text-slate-900 dark:text-white text-sm">
+                                  {ledger.name}
+                                </div>
+                              </div>
+                            )}
+                            size="sm"
+                          />
+                        </QuickAddGroup>
+                        <SuggestionChip
+                          suggestion={suggestions.tds_taxes}
+                          filled={!!taxSummaryForm.tdsLedgerId}
+                          disabled={isLocked}
+                          onApply={(hit) => handleTdsLedgerSelect(hit.value)}
+                        />
+                      </div>
+                      <select
+                        value={taxSummaryForm.tdsDebitCredit || "debit"}
+                        onChange={(e) =>
+                          handleTaxSummaryChange(
+                            "tdsDebitCredit",
+                            e.target.value,
+                          )
+                        }
+                        disabled={isLocked}
+                        className={selectCls}
+                        style={{
+                          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
+                          backgroundPosition: "right 0.4rem center",
+                          backgroundRepeat: "no-repeat",
+                          backgroundSize: "1rem 1rem",
+                          paddingRight: "1.75rem",
+                        }}
+                      >
+                        <option value="debit">Debit</option>
+                        <option value="credit">Credit</option>
+                      </select>
+                    </div>
+
+                    {rows.map((r) => (
+                      <div
+                        key={r.key}
+                        className="grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 items-center"
+                      >
+                        <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                          {r.label}
+                          {r.required && (
+                            <span className="text-rose-500">*</span>
+                          )}
+                          {r.hint && (
+                            <span
+                              className="text-[10px] text-slate-500 dark:text-slate-400"
+                              title={r.hintTitle}
+                            >
+                              ({r.hint})
+                            </span>
+                          )}
+                        </label>
+                        {r.readOnlyAmount !== undefined ? (
+                          <span
+                            className={`${amountCls} inline-flex items-center bg-slate-50 dark:bg-slate-900/60 cursor-default`}
+                            title={r.hintTitle}
                           >
+                            {r.readOnlyAmount}
+                          </span>
+                        ) : (
+                          <EditableTaxAmount
+                            value={taxSummaryForm[r.amountField]}
+                            disabled={isLocked}
+                            onCommit={(v) =>
+                              handleTaxSummaryChange(r.amountField, v)
+                            }
+                            className={amountCls}
+                          />
+                        )}
+                        {(() => {
+                          const picker = (
                             <SearchableDropdown
-                              triggerClassName="rounded-r-none"
-                              options={tdsLedgerOptions}
-                              value={taxSummaryForm.tdsLedgerId || null}
-                              onChange={handleTdsLedgerSelect}
-                              onClear={handleTdsLedgerClear}
-                              placeholder={
-                                parseFloat(taxSummaryForm.tds || 0) > 0
-                                  ? "Select TDS ledger*"
-                                  : "Select TDS ledger"
+                              triggerClassName={
+                                r.noQuickAdd ? "" : "rounded-r-none"
                               }
-                              searchPlaceholder="Search tds ledger…"
+                              options={r.options}
+                              value={r.ledgerId || null}
+                              onChange={r.onSelect}
+                              onClear={r.onClear}
+                              placeholder={
+                                r.required
+                                  ? `Select ${r.placeholder}*`
+                                  : `Select ${r.placeholder}`
+                              }
+                              searchPlaceholder={`Search ${r.placeholder.toLowerCase()}…`}
                               optionLabelKey="name"
                               optionValueKey="id"
-                              loading={tdsLedgersLoading}
+                              loading={r.loading}
                               disabled={isLocked}
                               renderOption={(ledger) => (
                                 <div className="flex flex-col py-1">
@@ -4434,159 +4595,67 @@ const TallyReceiptVoucherDetail = () => {
                               )}
                               size="sm"
                             />
-                          </QuickAddGroup>
-                          <SuggestionChip
-                            suggestion={suggestions.tds_taxes}
-                            filled={!!taxSummaryForm.tdsLedgerId}
-                            disabled={isLocked}
-                            onApply={(hit) => handleTdsLedgerSelect(hit.value)}
-                          />
-                          </div>
-                          <select
-                            value={taxSummaryForm.tdsDebitCredit || "debit"}
-                            onChange={(e) =>
-                              handleTaxSummaryChange(
-                                "tdsDebitCredit",
-                                e.target.value,
-                              )
-                            }
-                            disabled={isLocked}
-                            className={selectCls}
-                            style={{
-                              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
-                              backgroundPosition: "right 0.4rem center",
-                              backgroundRepeat: "no-repeat",
-                              backgroundSize: "1rem 1rem",
-                              paddingRight: "1.75rem",
-                            }}
-                          >
-                            <option value="debit">Debit</option>
-                            <option value="credit">Credit</option>
-                          </select>
-                        </div>
-
-                        {rows.map((r) => (
-                          <div
-                            key={r.key}
-                            className="grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 items-center"
-                          >
-                            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                              {r.label}
-                              {r.required && <span className="text-rose-500">*</span>}
-                              {r.hint && (
-                                <span
-                                  className="text-[10px] text-slate-500 dark:text-slate-400"
-                                  title={r.hintTitle}
-                                >
-                                  ({r.hint})
-                                </span>
-                              )}
-                            </label>
-                            {r.readOnlyAmount !== undefined ? (
-                              <span
-                                className={`${amountCls} inline-flex items-center bg-slate-50 dark:bg-slate-900/60 cursor-default`}
-                                title={r.hintTitle}
-                              >
-                                {r.readOnlyAmount}
-                              </span>
-                            ) : (
-                              <EditableTaxAmount
-                                value={taxSummaryForm[r.amountField]}
-                                disabled={isLocked}
-                                onCommit={(v) =>
-                                  handleTaxSummaryChange(r.amountField, v)
-                                }
-                                className={amountCls}
-                              />
-                            )}
-                            {(() => {
-                              const picker = (
-                              <SearchableDropdown
-                                triggerClassName={
-                                  r.noQuickAdd ? "" : "rounded-r-none"
-                                }
-                                options={r.options}
-                                value={r.ledgerId || null}
-                                onChange={r.onSelect}
-                                onClear={r.onClear}
-                                placeholder={
-                                  r.required ? `Select ${r.placeholder}*` : `Select ${r.placeholder}`
-                                }
-                                searchPlaceholder={`Search ${r.placeholder.toLowerCase()}…`}
-                                optionLabelKey="name"
-                                optionValueKey="id"
-                                loading={r.loading}
-                                disabled={isLocked}
-                                renderOption={(ledger) => (
-                                  <div className="flex flex-col py-1">
-                                    <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                      {ledger.name}
-                                    </div>
-                                  </div>
-                                )}
-                                size="sm"
-                              />
-                              );
-                              const ringed =
-                                r.missing && !isLocked
-                                  ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                  : "";
-                              const chip = (
-                                <SuggestionChip
-                                  suggestion={suggestionFor(suggestions, r)}
-                                  filled={!!r.ledgerId}
-                                  disabled={isLocked}
-                                  onApply={(hit) => r.onSelect(hit.value)}
-                                />
-                              );
-                              return r.noQuickAdd ? (
-                                <div className="min-w-0">
-                                  <div className={ringed}>{picker}</div>
-                                  {chip}
-                                </div>
-                              ) : (
-                                <div className="min-w-0">
-                                <QuickAddGroup
-                                  kind="ledger"
-                                  disabled={isLocked}
-                                  ledgerDefaultParent={
-                                    r.quickAddParent || "Indirect Expenses"
-                                  }
-                                  ledgerTitle={`Add New ${r.label} Ledger`}
-                                  title="Ledger not in the list? Create one"
-                                  onCreated={(ledger) =>
-                                    ledger?.id && r.onSelect(ledger.id)
-                                  }
-                                  className={`relative ${ringed}`}
-                                >
-                                  {picker}
-                                </QuickAddGroup>
-                                {chip}
-                                </div>
-                              );
-                            })()}
-                            <select
-                              value={taxSummaryForm[r.typeField] || r.defaultType}
-                              onChange={(e) =>
-                                handleTaxSummaryChange(r.typeField, e.target.value)
-                              }
+                          );
+                          const ringed =
+                            r.missing && !isLocked
+                              ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                              : "";
+                          const chip = (
+                            <SuggestionChip
+                              suggestion={suggestionFor(suggestions, r)}
+                              filled={!!r.ledgerId}
                               disabled={isLocked}
-                              className={selectCls}
-                              style={{
-                                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
-                                backgroundPosition: "right 0.4rem center",
-                                backgroundRepeat: "no-repeat",
-                                backgroundSize: "1rem 1rem",
-                                paddingRight: "1.75rem",
-                              }}
-                            >
-                              <option value="debit">Debit</option>
-                              <option value="credit">Credit</option>
-                            </select>
-                          </div>
-                        ))}
+                              onApply={(hit) => r.onSelect(hit.value)}
+                            />
+                          );
+                          return r.noQuickAdd ? (
+                            <div className="min-w-0">
+                              <div className={ringed}>{picker}</div>
+                              {chip}
+                            </div>
+                          ) : (
+                            <div className="min-w-0">
+                              <QuickAddGroup
+                                kind="ledger"
+                                disabled={isLocked}
+                                ledgerDefaultParent={
+                                  r.quickAddParent || "Indirect Expenses"
+                                }
+                                ledgerTitle={`Add New ${r.label} Ledger`}
+                                title="Ledger not in the list? Create one"
+                                onCreated={(ledger) =>
+                                  ledger?.id && r.onSelect(ledger.id)
+                                }
+                                className={`relative ${ringed}`}
+                              >
+                                {picker}
+                              </QuickAddGroup>
+                              {chip}
+                            </div>
+                          );
+                        })()}
+                        <select
+                          value={taxSummaryForm[r.typeField] || r.defaultType}
+                          onChange={(e) =>
+                            handleTaxSummaryChange(r.typeField, e.target.value)
+                          }
+                          disabled={isLocked}
+                          className={selectCls}
+                          style={{
+                            backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
+                            backgroundPosition: "right 0.4rem center",
+                            backgroundRepeat: "no-repeat",
+                            backgroundSize: "1rem 1rem",
+                            paddingRight: "1.75rem",
+                          }}
+                        >
+                          <option value="debit">Debit</option>
+                          <option value="credit">Credit</option>
+                        </select>
+                      </div>
+                    ))}
 
-                        {/* Payable / Paid row REMOVED.
+                    {/* Payable / Paid row REMOVED.
                             Its ledger dropdown duplicated the "Payable /
                             Paid via (Bank / Cash)" field at the top of the
                             form, and its amount was never user-editable —
@@ -4594,158 +4663,164 @@ const TallyReceiptVoucherDetail = () => {
                             debits equal credits. That balancing still runs;
                             the figure is simply shown once, as Total
                             amount, instead of twice. */}
-                      </div>
+                  </div>
 
-                      {/* Totals, bottom-right like the printed voucher
+                  {/* Totals, bottom-right like the printed voucher
                           and like every other voucher in the product.
                           This was a blue band with the figure in an
                           input and the agreement as a caption beside
                           it — a different shape for the same job. */}
-                      {(() => {
-                        // Currency correction: converted here, so every
-                        // figure in this panel is in rupees at once.
-                        const money = (v) => toInr(v).toFixed(2);
-                        const lines = expenseItems.reduce(
-                          (sum, it) => sum + (parseFloat(it.amount) || 0),
-                          0,
-                        );
-                        const gst = (gstLines || []).reduce(
-                          (sum, l) => sum + (parseFloat(l.amount) || 0),
-                          0,
-                        );
-                        const agrees = billTotalMatch.isMatch;
-                        return (
-                          <div className="flex flex-col gap-4 px-3 pt-4 pb-3 lg:flex-row lg:items-start lg:justify-end">
-                            {/* The column that was blank on every voucher. */}
-                            {/* Corrections 6 and 8: the voucher's
+                  {(() => {
+                    // Currency correction: converted here, so every
+                    // figure in this panel is in rupees at once.
+                    const money = (v) => toInr(v).toFixed(2);
+                    const lines = expenseItems.reduce(
+                      (sum, it) => sum + (parseFloat(it.amount) || 0),
+                      0,
+                    );
+                    const gst = (gstLines || []).reduce(
+                      (sum, l) => sum + (parseFloat(l.amount) || 0),
+                      0,
+                    );
+                    const agrees = billTotalMatch.isMatch;
+                    return (
+                      <div className="flex flex-col gap-4 px-3 pt-4 pb-3 lg:flex-row lg:items-start lg:justify-end">
+                        {/* The column that was blank on every voucher. */}
+                        {/* Corrections 6 and 8: the voucher's
                                 warnings live here, in the column that
                                 was blank on every voucher, rather than
                                 under the party. Renders nothing when
                                 there is nothing to say. */}
-                            <div className="min-w-0 lg:flex-1">
-                              <VoucherNotices
-                                billGst={analysedData?.to?.gst_number}
-                                tallyGst={billForm.selectedCustomer?.gst_in}
-                                partyLabel="customer"
-                                source="receipt"
-                              />
-                            </div>
-                            <div className="w-full sm:max-w-[340px] lg:shrink-0">
-                              <TotalLine
-                                label="Line items"
-                                note={`${expenseItems.length} item${expenseItems.length === 1 ? "" : "s"}`}
-                                cur={showCur}
-                                value={money(lines)}
-                              />
-                              {gst !== 0 && (
-                                <TotalLine label="GST" cur={showCur} value={money(gst)} />
-                              )}
-                              {parseFloat(taxSummaryForm.other_adjustment) ? (
-                                <TotalLine
-                                  label="Other adjustment"
-                                  note={taxSummaryForm.other_adjustment_debit_or_credit}
-                                  cur={showCur}
-                                  value={money(taxSummaryForm.other_adjustment)}
-                                />
-                              ) : null}
-                              {parseFloat(taxSummaryForm.round_off) ? (
-                                <TotalLine
-                                  label="Round off"
-                                  cur={showCur}
-                                  value={money(taxSummaryForm.round_off)}
-                                />
-                              ) : null}
-                              {/* Correction 12: the grand line below already
+                        <div className="min-w-0 lg:flex-1">
+                          <VoucherNotices
+                            billGst={analysedData?.to?.gst_number}
+                            tallyGst={billForm.selectedCustomer?.gst_in}
+                            partyLabel="customer"
+                            source="receipt"
+                          />
+                        </div>
+                        <div className="w-full sm:max-w-[340px] lg:shrink-0">
+                          <TotalLine
+                            label="Line items"
+                            note={`${expenseItems.length} item${expenseItems.length === 1 ? "" : "s"}`}
+                            cur={showCur}
+                            value={money(lines)}
+                          />
+                          {gst !== 0 && (
+                            <TotalLine
+                              label="GST"
+                              cur={showCur}
+                              value={money(gst)}
+                            />
+                          )}
+                          {parseFloat(taxSummaryForm.other_adjustment) ? (
+                            <TotalLine
+                              label="Other adjustment"
+                              note={
+                                taxSummaryForm.other_adjustment_debit_or_credit
+                              }
+                              cur={showCur}
+                              value={money(taxSummaryForm.other_adjustment)}
+                            />
+                          ) : null}
+                          {parseFloat(taxSummaryForm.round_off) ? (
+                            <TotalLine
+                              label="Round off"
+                              cur={showCur}
+                              value={money(taxSummaryForm.round_off)}
+                            />
+                          ) : null}
+                          {/* Correction 12: the grand line below already
                                   drops by the withheld amount, but nothing said
                                   why — the rows above added up to a different
                                   figure and the TDS appeared nowhere. */}
-                              {parseFloat(taxSummaryForm.tds) ? (
-                                <TotalLine
-                                  label="TDS receivable"
-                                  note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "debit"}`}
-                                  cur={showCur}
-                                  value={money(taxSummaryForm.tds)}
-                                />
-                              ) : null}
+                          {parseFloat(taxSummaryForm.tds) ? (
+                            <TotalLine
+                              label="TDS receivable"
+                              note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "debit"}`}
+                              cur={showCur}
+                              value={money(taxSummaryForm.tds)}
+                            />
+                          ) : null}
+                          <TotalLine
+                            grand
+                            label="Amount received"
+                            cur={showCur}
+                            value={money(amountPaidComputed)}
+                          />
+                          {billTotalMatch.hasBillValue && (
+                            <>
                               <TotalLine
-                                grand
-                                label="Amount received"
+                                compare
+                                label="Printed on the bill"
                                 cur={showCur}
-                                value={money(amountPaidComputed)}
+                                value={toInr(billTotalMatch.billTotal).toFixed(
+                                  2,
+                                )}
                               />
-                              {billTotalMatch.hasBillValue && (
-                                <>
-                                  <TotalLine
-                                    compare
-                                    label="Printed on the bill"
-                                    cur={showCur}
-                                    value={toInr(billTotalMatch.billTotal).toFixed(2)}
-                                  />
-                                  <TotalLine
-                                    compare
-                                    label="Difference"
-                                    cur={agrees ? "" : cur}
-                                    tone={agrees ? "ok" : "bad"}
-                                    value={
-                                      agrees
-                                        ? "none — matches the bill"
-                                        : `${billTotalMatch.diff > 0 ? "+" : "−"}${Math.abs(billTotalMatch.diff).toFixed(2)}`
-                                    }
-                                  />
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Notes Section */}
-              <div className="p-5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                    Notes
-                  </label>
-                  <textarea
-                    value={
-                      notes ||
-                      `Bill from ${
-                        billForm.selectedCustomer?.name ||
-                        analysedData?.to?.name ||
-                        tallyAnalysedData?.customer_name ||
-                        "Customer"
-                      } entered via Billmunshi ${
-                        window.location.origin
-                      }/tally/receipt-voucher/${billId}\n\n`
-                    }
-                    onChange={(e) => setNotes(e.target.value)}
-                    disabled={isLocked}
-                    className={`${CONTROL_TEXTAREA} h-24 ${
-                      isLocked
-                        ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                        : ""
-                    }`}
-                    placeholder="Add notes or comments..."
-                    rows={4}
-                  />
+                              <TotalLine
+                                compare
+                                label="Difference"
+                                cur={agrees ? "" : cur}
+                                tone={agrees ? "ok" : "bad"}
+                                value={
+                                  agrees
+                                    ? "none — matches the bill"
+                                    : `${billTotalMatch.diff > 0 ? "+" : "−"}${Math.abs(billTotalMatch.diff).toFixed(2)}`
+                                }
+                              />
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
-              </div>
-            </div>
+              );
+            })()}
+          </div>
 
-            {/* Approval. Renders nothing unless the workspace has
-                require_bill_approval on, so this is invisible by default. */}
-            <div className="mt-3">
-              <ApprovalPanel
-                organizationId={selectedOrganization?.id}
-                billId={billId}
+          {/* Notes Section */}
+          <div className="p-5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                Notes
+              </label>
+              <textarea
+                value={
+                  notes ||
+                  `Bill from ${
+                    billForm.selectedCustomer?.name ||
+                    analysedData?.to?.name ||
+                    tallyAnalysedData?.customer_name ||
+                    "Customer"
+                  } entered via Billmunshi ${
+                    window.location.origin
+                  }/tally/receipt-voucher/${billId}\n\n`
+                }
+                onChange={(e) => setNotes(e.target.value)}
+                disabled={isLocked}
+                className={`${CONTROL_TEXTAREA} h-24 ${
+                  isLocked
+                    ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
+                    : ""
+                }`}
+                placeholder="Add notes or comments..."
+                rows={4}
               />
             </div>
+          </div>
+        </div>
 
+        {/* Approval. Renders nothing unless the workspace has
+                require_bill_approval on, so this is invisible by default. */}
+        <div className="mt-3">
+          <ApprovalPanel
+            organizationId={selectedOrganization?.id}
+            billId={billId}
+          />
+        </div>
       </BillRecordLayout>
-
 
       <CurrencyPanel
         open={isCurrencyOpen}

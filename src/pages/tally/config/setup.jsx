@@ -58,10 +58,10 @@ const btnPrimary =
 /*  Field labels & metadata                                           */
 /* ------------------------------------------------------------------ */
 const TAX_FIELDS = [
-  { key: "igst_parents", display: "igst_parent_names", label: "IGST input ledgers", icon: "heroicons:receipt-percent" },
-  { key: "cgst_parents", display: "cgst_parent_names", label: "CGST input ledgers", icon: "heroicons:receipt-percent" },
-  { key: "sgst_parents", display: "sgst_parent_names", label: "SGST input ledgers", icon: "heroicons:receipt-percent" },
-  { key: "tds_parents", display: "tds_parent_names", label: "TDS payable", icon: "heroicons:document-currency-rupee" },
+  { key: "igst_parents", display: "igst_parent_names", label: "IGST parent ledger", icon: "heroicons:receipt-percent" },
+  { key: "cgst_parents", display: "cgst_parent_names", label: "CGST parent ledger", icon: "heroicons:receipt-percent" },
+  { key: "sgst_parents", display: "sgst_parent_names", label: "SGST parent ledger", icon: "heroicons:receipt-percent" },
+  { key: "tds_parents", display: "tds_parent_names", label: "TDS parent ledger", icon: "heroicons:document-currency-rupee" },
 ];
 
 const ACCOUNT_FIELDS = [
@@ -80,6 +80,49 @@ const ACCOUNT_FIELDS = [
   // even though both live under Duties & Taxes.
   { side: "purchase", key: "rcm_parents", display: "rcm_parent_names", label: "RCM payable ledgers", icon: "heroicons:arrows-right-left" },
 ];
+
+// The groups of the parent-ledger grid, in order. Tax was dropped from the
+// grid once the per-slab table arrived, which left tds_parents with no
+// control anywhere and the GST groups — still the fallback and still what
+// scopes the GST ledger pickers — unsettable.
+const PARENT_GROUPS = [
+  { key: "tax", title: "Tax", icon: "heroicons:receipt-percent", fields: TAX_FIELDS },
+  {
+    key: "purchase",
+    title: "Purchase",
+    icon: "heroicons:shopping-cart",
+    fields: ACCOUNT_FIELDS.filter((f) => f.side === "purchase"),
+  },
+  {
+    key: "sales",
+    title: "Sales",
+    icon: "heroicons:currency-rupee",
+    fields: ACCOUNT_FIELDS.filter((f) => f.side === "sales"),
+  },
+];
+
+// Every `*_parents` group the config endpoint round-trips. One list, so a
+// group added to the model is added here and nowhere else — a hand-written
+// copy of it once lost the sales and receipt groups silently.
+const PARENT_FIELD_KEYS = [
+  ...TAX_FIELDS.map((f) => f.key),
+  ...ACCOUNT_FIELDS.map((f) => f.key),
+  // Scoped from the Additional Mapping rows, not from a card.
+  "round_off_parents",
+  "cess_parents",
+  "discount_parents",
+  "freight_parents",
+];
+
+const emptyParents = () =>
+  Object.fromEntries(PARENT_FIELD_KEYS.map((k) => [k, []]));
+
+const configPayloadFrom = (source) => ({
+  tally_product_allow_sync: source.tally_product_allow_sync || false,
+  ...Object.fromEntries(
+    PARENT_FIELD_KEYS.map((k) => [k, source[k] || []]),
+  ),
+});
 
 // "Additional Adjustments Mapping" — Cess / Discount / Freight / Round Off / TDS
 // each pick ONE concrete Ledger from the org's Chart of Accounts (not a
@@ -224,22 +267,7 @@ const ADJUSTMENT_COLOR_CLASSES = {
 
 const EMPTY_CONFIG = {
   tally_product_allow_sync: false,
-  igst_parents: [],
-  cgst_parents: [],
-  sgst_parents: [],
-  tds_parents: [],
-  vendor_parents: [],
-  chart_of_accounts_parents: [],
-  chart_of_accounts_expense_parents: [],
-  payment_parents: [],
-  customer_parents: [],
-  sales_coa_parents: [],
-  receipt_parents: [],
-  rcm_parents: [],
-  round_off_parents: [],
-  cess_parents: [],
-  discount_parents: [],
-  freight_parents: [],
+  ...emptyParents(),
   // Additional Adjustments Mapping — single Ledger FK per adjustment.
   cess_ledger: null,
   discount_ledger: null,
@@ -517,27 +545,7 @@ const TallySetup = () => {
   );
 
   useEffect(() => {
-    if (config) {
-      setConfigData({
-        tally_product_allow_sync: config.tally_product_allow_sync || false,
-        igst_parents: config.igst_parents || [],
-        cgst_parents: config.cgst_parents || [],
-        sgst_parents: config.sgst_parents || [],
-        tds_parents: config.tds_parents || [],
-        vendor_parents: config.vendor_parents || [],
-        chart_of_accounts_parents: config.chart_of_accounts_parents || [],
-        chart_of_accounts_expense_parents: config.chart_of_accounts_expense_parents || [],
-        payment_parents: config.payment_parents || [],
-        customer_parents: config.customer_parents || [],
-        sales_coa_parents: config.sales_coa_parents || [],
-        receipt_parents: config.receipt_parents || [],
-        rcm_parents: config.rcm_parents || [],
-        round_off_parents: config.round_off_parents || [],
-        cess_parents: config.cess_parents || [],
-        discount_parents: config.discount_parents || [],
-        freight_parents: config.freight_parents || [],
-      });
-    }
+    if (config) setConfigData(configPayloadFrom(config));
   }, [config]);
 
   const totalConfigured = useMemo(() => {
@@ -573,30 +581,6 @@ const TallySetup = () => {
     !focusFieldKey || field.key === focusFieldKey;
   const showTaxBlock = TAX_FIELDS.some(visibleInModal);
   const showAccountBlock = ACCOUNT_FIELDS.some(visibleInModal);
-
-  // Every field the config API round-trips. Shared by the modal and by the
-  // inventory toggle so a partial payload can never silently blank a mapping
-  // the other path knows about.
-  const configPayloadFrom = (source) => ({
-    tally_product_allow_sync: source.tally_product_allow_sync || false,
-    igst_parents: source.igst_parents || [],
-    cgst_parents: source.cgst_parents || [],
-    sgst_parents: source.sgst_parents || [],
-    tds_parents: source.tds_parents || [],
-    vendor_parents: source.vendor_parents || [],
-    chart_of_accounts_parents: source.chart_of_accounts_parents || [],
-    chart_of_accounts_expense_parents:
-      source.chart_of_accounts_expense_parents || [],
-    payment_parents: source.payment_parents || [],
-    customer_parents: source.customer_parents || [],
-    sales_coa_parents: source.sales_coa_parents || [],
-    receipt_parents: source.receipt_parents || [],
-    rcm_parents: source.rcm_parents || [],
-    round_off_parents: source.round_off_parents || [],
-    cess_parents: source.cess_parents || [],
-    discount_parents: source.discount_parents || [],
-    freight_parents: source.freight_parents || [],
-  });
 
   const handleOpenModal = (fieldKey = null) => {
     setFocusFieldKey(typeof fieldKey === "string" ? fieldKey : null);
@@ -666,7 +650,7 @@ const TallySetup = () => {
           <Icon icon={icon} className="text-sm" />
         </span>
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+          <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-tight">
             {title}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -954,12 +938,10 @@ const TallySetup = () => {
         <div className="space-y-3">
           {/* Tax Ledger Mapping section.
 
-              Correction 43: the four tax parent-ledger cards (IGST input,
-              CGST input, SGST input, TDS payable) are gone. Tax ledgers are
-              chosen per GST slab in the table below, which made the cards a
-              second, competing place to configure the same thing. The stored
-              parent fields are untouched — the backend still falls back to
-              them when a slab has no explicit mapping. */}
+              The per-slab mapping below picks a concrete ledger per rate.
+              The tax parent groups in the grid further down are a different
+              thing: the fallback when a slab has no mapping, and what scopes
+              the GST and TDS ledger pickers on the voucher pages. */}
           <section>
             <div className="flex items-center justify-between mb-2 px-0.5">
               <div className="flex items-center gap-2">
@@ -1075,7 +1057,7 @@ const TallySetup = () => {
                   Select Parent Ledgers
                 </h2>
                 <Tooltip
-                  content="Select parent ledgers per side of the books. Purchase covers vendors, purchase and expense accounts, payments and RCM; Sales covers customers, sales accounts and receipts."
+                  content="Select parent ledgers per group. Tax covers the IGST, CGST, SGST and TDS groups; Purchase covers vendors, purchase and expense accounts, payments and RCM; Sales covers customers, sales accounts and receipts."
                   placement="right"
                   arrow
                 >
@@ -1085,7 +1067,7 @@ const TallySetup = () => {
                 </Tooltip>
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                {accountConfigured} mapped
+                {totalConfigured} mapped
               </span>
             </div>
             {/* Purchase and sales, apart.
@@ -1096,17 +1078,13 @@ const TallySetup = () => {
                 when one side has been configured and the other has
                 not — which is exactly the state that sends a sales
                 line to a purchase ledger. */}
-            {[
-              { side: "purchase", title: "Purchase", icon: "heroicons:shopping-cart" },
-              { side: "sales", title: "Sales", icon: "heroicons:currency-rupee" },
-            ].map(({ side, title, icon }) => {
-              const fields = ACCOUNT_FIELDS.filter((f) => f.side === side);
+            {PARENT_GROUPS.map(({ key, title, icon, fields }) => {
               const mapped = fields.reduce(
                 (sum, f) => sum + (config[f.display]?.length || 0),
                 0,
               );
               return (
-                <div key={side} className="mb-4 last:mb-0">
+                <div key={key} className="mb-4 last:mb-0">
                   <div className="flex items-center gap-2 mb-2 px-1">
                     <Icon icon={icon} className="text-sm text-slate-400 dark:text-slate-500" />
                     <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-400">
@@ -1119,8 +1097,11 @@ const TallySetup = () => {
                   {/* Auto-fill, not a fixed four. Purchase carries five
                       groups and Sales three, so a hard four-column grid
                       left the fifth card stranded on a row of its own
-                      with three columns of white space beside it. */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(215px,1fr))]">
+                      with three columns of white space beside it. The
+                      track is wide enough for the longest group name
+                      beside its Edit button — at 215px "TDS parent
+                      ledger" was clipped to "TDS parent…". */}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]">
                     {fields.map((f) => (
                       <React.Fragment key={f.key}>
                         {renderLedgerList(config[f.display] || [], f.label, f.icon, f.key)}
