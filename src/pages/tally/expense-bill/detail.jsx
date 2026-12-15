@@ -18,6 +18,7 @@ import CurrencyPanel from "@/components/bills/CurrencyPanel";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
@@ -240,6 +241,9 @@ const TallyExpenseBillDetail = () => {
 
   // State for managing expense items
   const [expenseItems, setExpenseItems] = useState([]);
+
+  // Ledger chosen in the column header for "Apply all"
+  const [bulkLedgerId, setBulkLedgerId] = useState(null);
 
   // Correction 12: off by default, like the other four vouchers.
   // Journal entries used to open consolidated, which hid the individual
@@ -1788,6 +1792,14 @@ const TallyExpenseBillDetail = () => {
         return updated;
       });
     }
+  };
+
+  // Apply the header-picked ledger to every line, overwriting what is there.
+  const handleChartOfAccountsApplyAll = (ledgerId) => {
+    if (!ledgerId) return;
+    expenseItems.forEach((_, index) =>
+      handleChartOfAccountsSelect(index, ledgerId),
+    );
   };
 
   // Handle Chart of Accounts deselection
@@ -3617,6 +3629,18 @@ const TallyExpenseBillDetail = () => {
                               <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
                                 Expense Ledger{" "}
                                 <span className="text-red-500">*</span>
+                                <ApplyLedgerToAll
+                                  options={ledgerOptions}
+                                  value={bulkLedgerId}
+                                  onChange={setBulkLedgerId}
+                                  onApply={handleChartOfAccountsApplyAll}
+                                  disabled={isLocked}
+                                  loading={ledgersLoading}
+                                  optionLabelKey="name"
+                                  optionValueKey="id"
+                                  placeholder="Select expense ledger..."
+                                  searchPlaceholder="Type to search expense ledgers..."
+                                />
                               </th>
                               <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
                                 Amount

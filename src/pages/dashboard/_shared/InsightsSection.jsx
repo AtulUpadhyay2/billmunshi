@@ -142,7 +142,7 @@ const InsightsSection = ({ data, isLoading }) => {
       <Card
         icon="heroicons:building-storefront"
         title="Biggest vendors & customers"
-        hint="Purchase & sales vouchers · by total value · all time"
+        hint="Every voucher type · by total value · all time"
       >
         {parties.length === 0 ? (
           <p className="text-[12px] text-slate-500 dark:text-slate-400 py-6 text-center">

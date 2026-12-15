@@ -19,6 +19,7 @@ import CurrencyPanel from "@/components/bills/CurrencyPanel";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
@@ -47,7 +48,6 @@ import { globalToast } from "@/utils/toast";
 import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
-import { isValidGstin } from "@/utils/gstin";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
@@ -367,6 +367,9 @@ const TallySalesBillDetail = () => {
 
   // State for managing products from tally_bill
   const [products, setProducts] = useState([]);
+
+  // Ledger chosen in the column header for "Apply all"
+  const [bulkTaxLedgerId, setBulkTaxLedgerId] = useState(null);
 
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
@@ -2643,6 +2646,14 @@ const TallySalesBillDetail = () => {
     }
   };
 
+  // Apply the header-picked ledger to every line, overwriting what is there.
+  const handleTaxLedgerApplyAll = (taxLedgerId) => {
+    if (!taxLedgerId) return;
+    products.forEach((_, index) =>
+      handleTaxLedgerSelect(index, taxLedgerId),
+    );
+  };
+
   // Handle tax ledger deselection
   //
   // ``tax_ledger_cleared`` is what makes the clear stick. The auto-match
@@ -4416,11 +4427,6 @@ const TallySalesBillDetail = () => {
                       }
                       className={`${FLAT_FIELD} font-mono text-xs! font-normal! w-[22ch]`}
                     />
-                    {customerForm.customerGST && !isValidGstin(customerForm.customerGST) && (
-                      <span className="text-[11px] font-mono text-rose-600 dark:text-rose-400">
-                        fails its check digit
-                      </span>
-                    )}
                   </div>
                 </div>
                 <div className="text-left sm:text-right shrink-0">
@@ -4754,6 +4760,18 @@ const TallySalesBillDetail = () => {
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[220px]">
                               Sales Ledger{" "}
                               <span className="text-red-500">*</span>
+                              <ApplyLedgerToAll
+                                options={taxLedgerOptions}
+                                value={bulkTaxLedgerId}
+                                onChange={setBulkTaxLedgerId}
+                                onApply={handleTaxLedgerApplyAll}
+                                disabled={isLocked}
+                                loading={taxLedgersLoading}
+                                optionLabelKey="name"
+                                optionValueKey="id"
+                                placeholder="Select sales ledger..."
+                                searchPlaceholder="Type to search sales ledgers..."
+                              />
                             </th>
                             <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[100px]">
                               Rate

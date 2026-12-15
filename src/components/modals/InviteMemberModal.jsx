@@ -7,6 +7,7 @@ import {
   CONTROL_SELECT_ARROW,
 } from "@/constants/ui";
 import { useInviteMember } from "@/services/memberService";
+import { EMAIL_INVALID_MESSAGE, isValidEmail } from "@/utils/email";
 import { toast } from "sonner";
 
 /**
@@ -84,8 +85,8 @@ const InviteMemberModal = ({ isOpen, onClose, organizationId }) => {
     // Validate email
     if (!formData.user_email) {
       newErrors.user_email = "Email is required";
-    } else if (!/\S+@\S+\.\S+/.test(formData.user_email)) {
-      newErrors.user_email = "Please enter a valid email address";
+    } else if (!isValidEmail(formData.user_email)) {
+      newErrors.user_email = EMAIL_INVALID_MESSAGE;
     }
 
     // Validate role

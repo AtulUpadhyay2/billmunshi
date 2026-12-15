@@ -7,6 +7,7 @@ import { apiFetch } from "@/utils/apiClient";
 import ReCaptcha from "@/components/ReCaptcha";
 import { isRecaptchaConfigured } from "@/config/recaptcha";
 import { BTN_ICON, BTN_PRIMARY, CONTROL, CONTROL_TEXTAREA } from "@/constants/ui";
+import { EMAIL_INVALID_MESSAGE, isValidEmail } from "@/utils/email";
 
 /**
  * Client Correction 51 — simple support chat: Name, Email, Message, Send.
@@ -23,8 +24,6 @@ import { BTN_ICON, BTN_PRIMARY, CONTROL, CONTROL_TEXTAREA } from "@/constants/ui
 // so its fields use the app's 32px control box rather than the roomier
 // marketing-page scale. The public launcher pill below keeps its own size:
 // that one is only ever seen on the website.
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const isLoggedIn = () => {
   try {
@@ -78,7 +77,7 @@ export const SupportChatPanel = ({ open, onClose }) => {
   const validate = () => {
     const next = {};
     if (!form.name.trim()) next.name = "Please enter your name";
-    if (!EMAIL_RE.test(form.email.trim())) next.email = "Please enter a valid email";
+    if (!isValidEmail(form.email)) next.email = EMAIL_INVALID_MESSAGE;
     if (!form.message.trim()) next.message = "Please type your message";
     if (needsCaptcha && !captchaToken) next.captcha = "Please complete the “I’m not a robot” check.";
     setErrors(next);

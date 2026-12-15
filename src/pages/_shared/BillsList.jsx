@@ -1147,8 +1147,7 @@ const BillsList = ({
                     )}
                   </th>
                   <th className={`${thBase} w-10`}>#</th>
-                  <th className={thBase}>Document</th>
-                  <th className={thBase}>Status</th>
+                  <th className={`${thBase} min-w-[380px]`}>Document</th>
                   <th className={`${thBase} hidden lg:table-cell`}>Uploaded by</th>
                   {/* The date Tally posts the voucher under. The column
                       used to carry the bill's own date and was named for
@@ -1181,7 +1180,7 @@ const BillsList = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={8 + extraCols} className="px-3 py-10 text-center">
+                    <td colSpan={7 + extraCols} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon icon={searchQuery ? "heroicons:magnifying-glass" : "heroicons:document-text"} className="text-lg" />
                       </div>
@@ -1244,7 +1243,19 @@ const BillsList = ({
                               <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                                 {getBillName(bill) || "—"}
                               </div>
-                              <div className="flex items-center flex-wrap gap-1 mt-0.5">
+                              {/* One line, never wrapped: a wrapping chip row
+                                  made every row a different height. Past the
+                                  cap the row scrolls instead. */}
+                              <div className="flex items-center flex-nowrap gap-1 mt-0.5 max-w-[320px] overflow-x-auto [&>*]:shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                                <StatusBadge
+                                  status={bill.status}
+                                  syncPending={module === "tally" && bill.tally_synced === false}
+                                  syncFailed={
+                                    module === "tally" &&
+                                    bill.tally_synced === false &&
+                                    !!bill.tally_sync_message
+                                  }
+                                />
                                 {bill.file && (
                                   <button
                                     type="button"
@@ -1337,17 +1348,6 @@ const BillsList = ({
                               )}
                             </div>
                           </div>
-                        </td>
-                        <td className={tdBase}>
-                          <StatusBadge
-                            status={bill.status}
-                            syncPending={module === "tally" && bill.tally_synced === false}
-                            syncFailed={
-                              module === "tally" &&
-                              bill.tally_synced === false &&
-                              !!bill.tally_sync_message
-                            }
-                          />
                         </td>
                         <td className={`${tdBase} hidden lg:table-cell text-[11px] text-slate-700 dark:text-slate-300 truncate max-w-40`}>
                           {bill.uploaded_by_name || "—"}

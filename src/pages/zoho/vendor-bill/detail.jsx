@@ -16,6 +16,7 @@ import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
@@ -64,6 +65,9 @@ const ZohoVendorBillDetail = () => {
 
   // State for managing products from zoho_bill
   const [products, setProducts] = useState([]);
+
+  // Account chosen in the column header for "Apply all"
+  const [bulkAccountId, setBulkAccountId] = useState(null);
 
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
@@ -590,6 +594,14 @@ const ZohoVendorBillDetail = () => {
 
       return updated;
     });
+  };
+
+  // Apply the header-picked account to every line, overwriting what is there.
+  const handleChartOfAccountsApplyAll = (accountId) => {
+    if (!accountId) return;
+    products.forEach((_, index) =>
+      handleProductChange(index, "chart_of_accounts", accountId),
+    );
   };
 
   const addProduct = () => {
@@ -1672,6 +1684,23 @@ const ZohoVendorBillDetail = () => {
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[150px]">
                               Chart of Accounts{" "}
                               <span className="text-red-500">*</span>
+                              <ApplyLedgerToAll
+                                options={
+                                  chartOfAccountsData?.results?.map(
+                                    (account) => ({
+                                      value: account.id,
+                                      label: account.accountName,
+                                    }),
+                                  ) || []
+                                }
+                                value={bulkAccountId}
+                                onChange={setBulkAccountId}
+                                onApply={handleChartOfAccountsApplyAll}
+                                disabled={isLocked}
+                                loading={chartOfAccountsLoading}
+                                placeholder="Select Account..."
+                                searchPlaceholder="Search accounts..."
+                              />
                             </th>
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
                               Taxes <span className="text-red-500">*</span>

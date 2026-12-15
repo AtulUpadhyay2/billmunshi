@@ -183,6 +183,55 @@ const primaryBtn = `inline-flex items-center justify-center gap-2 whitespace-now
 
 const secondaryBtn = `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full border border-[var(--lp-line-2)] bg-transparent px-5 py-2.5 text-sm font-medium text-[var(--lp-fg)] transition duration-200 hover:border-[var(--green)]/50 hover:bg-[var(--lp-line)] active:scale-[0.98] ${focusRing}`;
 
+const TOUR_VIDEO_ID = 'c9vTlfE_LqA';
+
+/* The product tour, behind its own poster.
+   YouTube's embed always paints its channel bar and a "Watch on YouTube"
+   button over the player, and no embed parameter turns those off any
+   more. So nothing of YouTube's is on the page until the visitor asks
+   for the video: until then this is our poster and our play button, and
+   the iframe is only mounted — already playing — once it is clicked. */
+const ProductTour = () => {
+    const [playing, setPlaying] = useState(false);
+
+    if (playing) {
+        return (
+            <div className="relative aspect-video w-full bg-black">
+                <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${TOUR_VIDEO_ID}?autoplay=1&rel=0&playsinline=1`}
+                    title="Billmunshi product tour"
+                    allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="absolute inset-0 h-full w-full border-0"
+                />
+            </div>
+        );
+    }
+
+    return (
+        <button
+            type="button"
+            onClick={() => setPlaying(true)}
+            aria-label="Play the Billmunshi product tour"
+            className={`group relative block aspect-video w-full overflow-hidden bg-black ${focusRing}`}
+        >
+            <img
+                src={`https://i.ytimg.com/vi/${TOUR_VIDEO_ID}/maxresdefault.jpg`}
+                alt=""
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover"
+            />
+            <span className="absolute inset-0 grid place-items-center bg-black/20 transition group-hover:bg-black/30">
+                <span className="grid h-16 w-16 place-items-center rounded-full bg-[var(--green)] text-[#06231a] shadow-[0_8px_26px_-10px_rgba(0,200,122,.7)] transition group-hover:scale-105">
+                    <svg viewBox="0 0 24 24" fill="currentColor" className="ml-1 h-7 w-7">
+                        <path d="M8 5v14l11-7z" />
+                    </svg>
+                </span>
+            </span>
+        </button>
+    );
+};
+
 /* A screenshot of the real product, in the theme the visitor is reading
    in — a dark console dropped onto a white page reads as a stock image,
    which is the opposite of the point. */
@@ -679,6 +728,19 @@ const Landing = () => {
                             </div>
                         ))}
                     </dl>
+                </section>
+
+                <section id="product-video" data-reveal className="border-b border-[var(--lp-line)]">
+                    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+                        <h2 className="text-balance text-3xl font-semibold tracking-[-0.04em] text-[var(--lp-fg)] sm:text-4xl">
+                            See it work
+                        </h2>
+                        <div className="mt-10">
+                            <BrowserFrame label="PRODUCT TOUR">
+                                <ProductTour />
+                            </BrowserFrame>
+                        </div>
+                    </div>
                 </section>
 
                 <section id="how-it-helps" data-reveal className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">

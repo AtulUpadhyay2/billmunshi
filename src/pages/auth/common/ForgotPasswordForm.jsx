@@ -7,10 +7,14 @@ import { toast } from "sonner";
 import { apiFetch } from "@/utils/apiClient";
 import { handleApiError } from "@/utils/apiErrorHandler";
 import { BTN_PRIMARY_CTA, CONTROL_SEARCH_VALIDATED, FIELD_LABEL } from "@/constants/ui";
+import { EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty } from "@/utils/email";
 
 const schema = yup
   .object({
-    email: yup.string().email("Invalid email").required("Email is Required"),
+    email: yup
+      .string()
+      .test("email-format", EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty)
+      .required("Email is Required"),
   })
   .required();
 

@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { Icon } from "@iconify/react";
 import BrandMark, { BrandWordmark } from "@/components/BrandMark";
-import { setUser, setSelectedOrganization } from "@/store/api/auth/authSlice";
+import { applyOrganizationSelection } from "@/utils/organizationLogin";
 import { useLazyGetOrganizationsQuery } from "@/store/api/auth/authApiSlice";
 import Modal from "@/components/ui/Modal";
 import { toast } from "sonner";
@@ -103,22 +103,7 @@ const SelectOrganization = () => {
     try {
       const selectedOrg = organizations.find((org) => org.id === selectedOrgId);
       if (selectedOrg) {
-        // Hydrate the user payload with the orgs we just fetched, so
-        // RequireAuth's `user.organizations.length === 0` check passes
-        // immediately and doesn't bounce the user to /auth/no-organization
-        // while a profile refresh is in flight.
-        const hydratedUser = {
-          ...loginData.user,
-          organizations,
-        };
-        dispatch(
-          setUser({
-            user: hydratedUser,
-            access: loginData.access,
-            refresh: loginData.refresh,
-          }),
-        );
-        dispatch(setSelectedOrganization(selectedOrg));
+        applyOrganizationSelection(dispatch, loginData, organizations, selectedOrg);
         toast.success(`Selected ${selectedOrg.name}`);
         navigate("/dashboard");
       }

@@ -8,7 +8,13 @@ import { useDispatch } from "react-redux";
 import {
   useLoginMutation,
   useLazyGetProfileQuery,
+  useLazyGetOrganizationsQuery,
 } from "@/store/api/auth/authApiSlice";
+import {
+  applyOrganizationSelection,
+  pickOrganization,
+} from "@/utils/organizationLogin";
+import { EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty } from "@/utils/email";
 import { toast } from "sonner";
 import { handleApiError } from "@/utils/apiErrorHandler";
 import VerifyEmailNotice from "@/components/auth/VerifyEmailNotice";
@@ -16,7 +22,10 @@ import { BTN_PRIMARY_CTA, CONTROL_SEARCH_VALIDATED, FIELD_LABEL } from "@/consta
 
 const schema = yup
   .object({
-    email: yup.string().email("Invalid email").required("Email is Required"),
+    email: yup
+      .string()
+      .test("email-format", EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty)
+      .required("Email is Required"),
     password: yup.string().required("Password is Required"),
   })
   .required();
@@ -30,6 +39,8 @@ const inputError =
 const LoginForm = () => {
   const [login, { isLoading }] = useLoginMutation();
   const [triggerGetProfile, { isLoading: isProfileLoading }] = useLazyGetProfileQuery();
+  const [triggerGetOrganizations, { isLoading: isOrgsLoading }] =
+    useLazyGetOrganizationsQuery();
   const dispatch = useDispatch();
 
   const {
@@ -77,17 +88,31 @@ const LoginForm = () => {
       const profileResult = await triggerGetProfile();
       const userData = profileResult.error ? response.data.user : profileResult.data;
 
-      navigate("/auth/select-organization", {
-        state: {
-          loginData: { user: userData, access: loginTokens.access, refresh: loginTokens.refresh },
-        },
-      });
+      const loginData = {
+        user: userData,
+        access: loginTokens.access,
+        refresh: loginTokens.refresh,
+      };
+
+      const orgResult = await triggerGetOrganizations();
+      const organizations = orgResult.error ? [] : orgResult.data?.data || [];
+      const organization = pickOrganization(organizations);
+
+      if (organization) {
+        applyOrganizationSelection(dispatch, loginData, organizations, organization);
+        navigate("/dashboard");
+        return;
+      }
+
+      // No active organization (or the fetch failed): let the picker screen
+      // show the list and offer the create form.
+      navigate("/auth/select-organization", { state: { loginData } });
     } catch (error) {
       handleApiError(error, "Login failed. Please try again.");
     }
   };
 
-  const loading = isLoading || isProfileLoading;
+  const loading = isLoading || isProfileLoading || isOrgsLoading;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

@@ -16,6 +16,7 @@ import {
   SECTION_TITLE,
   SUBTLE_LABEL,
 } from "@/constants/ui";
+import { EMAIL_INVALID_MESSAGE, isValidEmail } from "@/utils/email";
 
 
 
@@ -295,6 +296,10 @@ const Members = () => {
     e.preventDefault();
     if (!inviteData.email.trim()) {
       globalToast.error("Email is required");
+      return;
+    }
+    if (!isValidEmail(inviteData.email)) {
+      globalToast.error(EMAIL_INVALID_MESSAGE);
       return;
     }
     try {

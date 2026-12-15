@@ -12,6 +12,7 @@ import ReCaptcha from "@/components/ReCaptcha";
 import { isRecaptchaConfigured } from "@/config/recaptcha";
 import VerifyEmailNotice from "@/components/auth/VerifyEmailNotice";
 import { BTN_PRIMARY_CTA, BTN_SECONDARY, BTN_SOFT, CONTROL_SEARCH_VALIDATED, FIELD_LABEL } from "@/constants/ui";
+import { EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty } from "@/utils/email";
 
 const schema = yup
   .object({
@@ -33,7 +34,7 @@ const schema = yup
       .required("Accounting Software is Required"),
     email: yup
       .string()
-      .email("Invalid email")
+      .test("email-format", EMAIL_INVALID_MESSAGE, isValidEmailOrEmpty)
       .required("Work Email is Required"),
     password: yup
       .string()

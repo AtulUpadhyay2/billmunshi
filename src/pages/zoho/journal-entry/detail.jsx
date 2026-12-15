@@ -16,6 +16,7 @@ import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
@@ -58,6 +59,9 @@ const ZohoJournalEntryDetail = () => {
 
   // State for managing journal entry line items
   const [journalLineItems, setJournalLineItems] = useState([]);
+
+  // Account chosen in the column header for "Apply all"
+  const [bulkAccountId, setBulkAccountId] = useState(null);
 
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
@@ -350,6 +354,14 @@ const ZohoJournalEntryDetail = () => {
       setMenuCollapsed(true);
     }
   }, []); // Empty dependency array to run only on mount
+
+  // Apply the header-picked account to every line, overwriting what is there.
+  const handleChartOfAccountsApplyAll = (accountId) => {
+    if (!accountId) return;
+    setJournalLineItems((prev) =>
+      prev.map((item) => ({ ...item, chart_of_accounts_id: accountId })),
+    );
+  };
 
   // Add journal entry line item
   const addJournalLineItem = () => {
@@ -1423,6 +1435,18 @@ const ZohoJournalEntryDetail = () => {
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
                               Chart of Accounts{" "}
                               <span className="text-red-500">*</span>
+                              <ApplyLedgerToAll
+                                options={chartOfAccountsData?.results || []}
+                                value={bulkAccountId}
+                                onChange={setBulkAccountId}
+                                onApply={handleChartOfAccountsApplyAll}
+                                disabled={isLocked}
+                                loading={chartOfAccountsLoading}
+                                optionLabelKey="accountName"
+                                optionValueKey="id"
+                                placeholder="Select chart of accounts..."
+                                searchPlaceholder="Type to search accounts..."
+                              />
                             </th>
                             <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
                               Amount

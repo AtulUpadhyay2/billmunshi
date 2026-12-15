@@ -8,6 +8,8 @@
  *
  * Keep this list in sync with FREE_EMAIL_DOMAINS in the backend validator.
  */
+import { EMAIL_PATTERN } from "@/utils/email";
+
 export const FREE_EMAIL_DOMAINS = new Set([
   // Global consumer providers
   "gmail.com", "googlemail.com",
@@ -27,8 +29,6 @@ export const FREE_EMAIL_DOMAINS = new Set([
   "sharklasers.com", "getnada.com", "dispostable.com", "maildrop.cc",
 ]);
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export const PERSONAL_EMAIL_MESSAGE =
   "Please use your work email address. Personal email accounts (Gmail, Yahoo, Outlook, etc.) are not accepted.";
 
@@ -43,7 +43,7 @@ export const isBusinessEmail = (email) => {
 export const validateBusinessEmail = (email) => {
   const value = (email || "").trim();
   if (!value) return "Work email is required.";
-  if (!EMAIL_PATTERN.test(value)) return "Please enter a valid email address.";
+  if (!EMAIL_PATTERN.test(value)) return "Enter a valid email";
   if (FREE_EMAIL_DOMAINS.has(value.toLowerCase().split("@")[1])) {
     return PERSONAL_EMAIL_MESSAGE;
   }

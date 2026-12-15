@@ -34,11 +34,10 @@ export const getFilteredChildItems = (
 /**
  * Build the sidebar for this workspace.
  *
- * ``isAdmin`` gates the entries that are internal instruments rather
- * than product features. Accuracy is one: it reports how often our own
- * extractor was wrong, which is useful to the team and misleading to
- * anyone else. Defaults to true so a caller that has not loaded
- * permissions yet does not flicker the entry away from an admin.
+ * ``isAdmin`` gates entries that are internal instruments rather than
+ * product features. Nothing uses it at the moment — Accuracy, the only
+ * entry it ever gated, is now hidden from every menu — but both callers
+ * pass it and the next such entry will want it, so it stays.
  */
 export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
   // Extract enabled module names
@@ -150,9 +149,12 @@ export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
         return enabledModuleNames.length > 0;
       }
 
-      // Accuracy is admin-only and covers every module, not just Tally.
+      // Accuracy is out of the menu entirely. It was admin-only already,
+      // but a client admin is still an admin, and it is our instrument,
+      // not theirs. The route is untouched, so /accuracy still opens for
+      // anyone who types it and passes the endpoint's own permission.
       if (item.title === "Accuracy" && item.link === "/accuracy") {
-        return isAdmin;
+        return false;
       }
 
       // Trash covers every module, not just Tally: Zoho bills are
