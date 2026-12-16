@@ -47,6 +47,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
@@ -891,9 +892,7 @@ const TallyVendorBillDetail = () => {
       setIsTrashOpen(false);
       navigate("/tally/vendor-bill");
     } catch (err) {
-      globalToast.error(
-        err?.response?.data?.message || err?.message || "Could not move to Trash",
-      );
+      globalToast.error(extractErrorMessage(err, "Could not move to Trash"));
     }
   };
 
@@ -3760,12 +3759,7 @@ const TallyVendorBillDetail = () => {
       refetch();
     } catch (error) {
       console.error("Failed to sync vendor bill:", error);
-      globalToast.error(
-        error?.data?.message ||
-          error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync purchase voucher",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync purchase voucher"));
     } finally {
       setIsSyncing(false);
       syncInFlightRef.current = false;

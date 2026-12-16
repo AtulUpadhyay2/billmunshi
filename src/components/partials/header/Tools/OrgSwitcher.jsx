@@ -10,6 +10,7 @@ import Select from "@/components/ui/Select";
 import Button from "@/components/ui/Button";
 import { toast } from "sonner";
 import apiClient from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { cleanGstinInput, gstinFormatError } from "@/utils/gstin";
 import { BADGE, MENU_ITEM } from "@/constants/ui";
 
@@ -59,11 +60,7 @@ const OrgSwitcher = () => {
       });
     } catch (error) {
       console.error("Error creating organization:", error);
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Failed to create organization";
-      toast.error(errorMessage);
+      toast.error(extractErrorMessage(error, "Failed to create organization"));
       return;
     } finally {
       setCreateLoading(false);

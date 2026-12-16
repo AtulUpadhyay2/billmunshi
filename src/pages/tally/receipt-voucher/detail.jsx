@@ -46,6 +46,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
@@ -373,6 +374,8 @@ const TallyReceiptVoucherDetail = () => {
   const { data: customerLedgersData, isLoading: customerLedgersLoading } =
     useGetTallyCustomerLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
+      // Each customer's remembered default line ledger, for the fill below.
+      withDefaults: true,
     });
 
   // Fetch Receipt Mode ledgers (Correction 26) — ledgers whose parent is
@@ -485,11 +488,7 @@ const TallyReceiptVoucherDetail = () => {
       setIsTrashOpen(false);
       navigate("/tally/receipt-voucher");
     } catch (err) {
-      globalToast.error(
-        err?.response?.data?.message ||
-          err?.message ||
-          "Could not move to Trash",
-      );
+      globalToast.error(extractErrorMessage(err, "Could not move to Trash"));
     }
   };
 
@@ -883,6 +882,8 @@ const TallyReceiptVoucherDetail = () => {
             opening_balance: ledger.opening_balance,
             company: ledger.company,
             parent_name: group.parent_name,
+            default_ledger_id: ledger.default_ledger_id || null,
+            default_ledger_name: ledger.default_ledger_name || null,
           });
         });
       }
@@ -1344,6 +1345,43 @@ const TallyReceiptVoucherDetail = () => {
     }
   }, [expenseBillData, analysedData, tallyAnalysedData]);
 
+  // The party's remembered default line ledger, applied to the rows that
+  // have no account. On a receipt voucher the party is blank when the
+  // document is analysed, so the server's own recall never fires; the
+  // customer only arrives when it is picked here, and so does the fill.
+  //
+  // "Has no account" is not just an empty id: a saved voucher's rows come
+  // back carrying the ledger *name* with the id still unresolved until the
+  // matching effect below runs, and overwriting those would throw away the
+  // operator's own posting. A row the operator cleared stays cleared.
+  const applyCustomerDefaultLedger = (customer) => {
+    const defaultId = customer?.default_ledger_id;
+    if (!defaultId) return;
+    const defaultName =
+      customer.default_ledger_name ||
+      ledgerOptions.find((l) => l.id === defaultId)?.name ||
+      "";
+    setExpenseItems((prev) => {
+      let changed = false;
+      const next = prev.map((row) => {
+        if (
+          row.chart_of_accounts_cleared ||
+          row.chart_of_accounts_id ||
+          (row.chart_of_accounts && row.chart_of_accounts !== "No COA Ledger")
+        ) {
+          return row;
+        }
+        changed = true;
+        return {
+          ...row,
+          chart_of_accounts: defaultName,
+          chart_of_accounts_id: defaultId,
+        };
+      });
+      return changed ? next : prev;
+    });
+  };
+
   // Receipt vouchers: "Customer" (Correction 26 — formerly labelled
   // "Payable / Paid via (Bank / Cash)") holds a customer ledger; Bank/Cash
   // now lives in the separate Receipt Mode field. Rehydrate a saved
@@ -1375,6 +1413,7 @@ const TallyReceiptVoucherDetail = () => {
           customerName: matchedCustomer.name || prev.customerName,
           customerGST: matchedCustomer.gst_in || "",
         }));
+        applyCustomerDefaultLedger(matchedCustomer);
       }
     }
   }, [
@@ -1808,6 +1847,7 @@ const TallyReceiptVoucherDetail = () => {
         customerName: customer.name || "",
         customerGST: customer.gst_in || "",
       }));
+      applyCustomerDefaultLedger(customer);
       setCustomerManuallyCleared(false); // Reset flag when customer is manually selected
     }
   };
@@ -1830,11 +1870,14 @@ const TallyReceiptVoucherDetail = () => {
       customerName: customer.name || "",
       customerGST: customer.gst_in || "",
     }));
+    applyCustomerDefaultLedger(customer);
     setCustomerManuallyCleared(false);
     setPendingCustomerId(null);
   }, [pendingCustomerId, customerOptions]);
 
-  // Handle customer deselection
+  // Handle customer deselection. Filled line accounts are deliberately left
+  // standing: once a row carries an account it is indistinguishable from one
+  // the operator typed, and re-picking a party only fills what is still empty.
   const handleCustomerClear = () => {
     setBillForm((prev) => ({
       ...prev,
@@ -2675,46 +2718,8 @@ const TallyReceiptVoucherDetail = () => {
     } catch (error) {
       console.error("Failed to verify receipt voucher:", error);
 
-      // Handle specific error messages from API response
-      let errorMessage = "Failed to verify receipt voucher";
-      let errorDetails = "";
-
-      // React Query + apiFetch error structure
-      if (error?.data) {
-        const errorData = error.data;
-
-        // Extract message
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = errorData.error;
-        } else if (error.message) {
-          errorMessage = error.message;
-        }
-
-        // Extract details if available
-        if (errorData.details) {
-          errorDetails = errorData.details;
-        }
-      }
-      // Fallback to axios error structure (if any direct axios calls)
-      else if (error?.response?.data) {
-        const responseData = error.response.data;
-
-        if (responseData.message) {
-          errorMessage = responseData.message;
-        } else if (responseData.error) {
-          errorMessage = responseData.error;
-        }
-
-        if (responseData.details) {
-          errorDetails = responseData.details;
-        }
-      }
-      // Fallback to error message
-      else if (error?.message) {
-        errorMessage = error.message;
-      }
+      const errorMessage = extractErrorMessage(error, "Failed to verify receipt voucher");
+      const errorDetails = extractErrorData(error).details || "";
 
       setErrorAlert({
         show: true,
@@ -2759,12 +2764,7 @@ const TallyReceiptVoucherDetail = () => {
       refetch();
     } catch (error) {
       console.error("Failed to sync receipt voucher:", error);
-      globalToast.error(
-        error?.data?.message ||
-          error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync receipt voucher to Tally",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync receipt voucher to Tally"));
     } finally {
       setIsSyncing(false);
       syncInFlightRef.current = false;

@@ -1,15 +1,19 @@
 import { setUser, setSelectedOrganization } from "@/store/api/auth/authSlice";
+import { LAST_ORG_ID_KEY } from "@/utils/authStorage";
 
 export const isActiveOrganization = (org) =>
   String(org?.status || "").toLowerCase() === "active";
 
 /**
- * Id of the organization last selected, from the `selected_org` object the
- * auth slice persists on every selection. Read live: the slice's own
+ * Id of the organization last selected. Prefers `bm_last_org_id`, which
+ * survives sign-out; falls back to the `selected_org` object for a browser
+ * that was mid-session when this shipped. Read live: the auth slice's
  * `storedSelectedOrg` is only an initial-state seed.
  */
 export const readLastOrganizationId = () => {
   try {
+    const id = localStorage.getItem(LAST_ORG_ID_KEY);
+    if (id) return id;
     const raw = localStorage.getItem("selected_org");
     return raw ? JSON.parse(raw)?.id ?? null : null;
   } catch {

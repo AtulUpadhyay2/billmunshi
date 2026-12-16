@@ -34,6 +34,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 const ZohoJournalEntryDetail = () => {
@@ -766,37 +767,29 @@ const ZohoJournalEntryDetail = () => {
     } catch (error) {
       console.error("Verification failed:", error);
 
-      // Handle different types of error responses
-      let errorMessage = "Verification failed";
+      const errorData = extractErrorData(error);
+      let errorMessage;
 
-      if (error?.response?.data) {
-        // Check if it's a debit/credit balance error
-        if (
-          error.response.data.detail &&
-          error.response.data.debit_total !== undefined &&
-          error.response.data.credit_total !== undefined
-        ) {
-          errorMessage = error.response.data.detail;
+      // A debit/credit balance error carries the totals, so the message
+      // spells out where the entry went out of balance.
+      if (
+        errorData.detail &&
+        errorData.debit_total !== undefined &&
+        errorData.credit_total !== undefined
+      ) {
+        errorMessage = errorData.detail;
 
-          // Add additional context for debit/credit errors
-          if (error.response.data.difference !== undefined) {
-            errorMessage += `\n\nBalance Details:\n• Debit Total: ₹${parseFloat(
-              error.response.data.debit_total,
-            ).toLocaleString()}\n• Credit Total: ₹${parseFloat(
-              error.response.data.credit_total,
-            ).toLocaleString()}\n• Difference: ₹${parseFloat(
-              error.response.data.difference,
-            ).toLocaleString()}`;
-          }
-        } else if (error.response.data.message) {
-          errorMessage = error.response.data.message;
-        } else if (error.response.data.detail) {
-          errorMessage = error.response.data.detail;
-        } else if (typeof error.response.data === "string") {
-          errorMessage = error.response.data;
+        if (errorData.difference !== undefined) {
+          errorMessage += `\n\nBalance Details:\n• Debit Total: ₹${parseFloat(
+            errorData.debit_total,
+          ).toLocaleString()}\n• Credit Total: ₹${parseFloat(
+            errorData.credit_total,
+          ).toLocaleString()}\n• Difference: ₹${parseFloat(
+            errorData.difference,
+          ).toLocaleString()}`;
         }
-      } else if (error?.message) {
-        errorMessage = error.message;
+      } else {
+        errorMessage = extractErrorMessage(error, "Verification failed");
       }
 
       setErrorAlert({
@@ -822,11 +815,7 @@ const ZohoJournalEntryDetail = () => {
       refetch(); // Refresh the data to show updated status
     } catch (error) {
       console.error("Failed to sync journal entry:", error);
-      globalToast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync journal entry",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync journal entry"));
     } finally {
       setIsSyncing(false);
     }

@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { Icon } from "@iconify/react";
 import { toast } from "sonner";
 import apiClient from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import Modal from "@/components/ui/Modal";
 import TablePagination from "@/components/ui/TablePagination";
 import { setSelectedOrganization } from "@/store/api/auth/authSlice";
@@ -117,11 +118,7 @@ const ClientList = () => {
       setFormData({ name: "", module: "tally", gst_number: "" });
       fetchClients(true);
     } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Failed to create organization";
-      toast.error(errorMessage);
+      toast.error(extractErrorMessage(error, "Failed to create organization"));
     } finally {
       setCreateLoading(false);
     }

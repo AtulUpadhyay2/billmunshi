@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { useSearchParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import {
@@ -127,17 +128,14 @@ const Billing = () => {
         returnUrl: `${window.location.origin}/settings/billing?order_id=${order.order_id}`,
       });
     } catch (err) {
-      const code = err?.response?.data?.error_code || err?.data?.error_code;
+      const code = extractErrorData(err)?.error_code;
       if (code === "PHONE_REQUIRED") {
         setPendingPlan(planCode);
         setPhone(user?.phone_number || "");
         setPhoneOpen(true);
         return;
       }
-      globalToast.error(
-        err?.response?.data?.detail || err?.data?.detail || err?.message ||
-          "Could not start the payment.",
-      );
+      globalToast.error(extractErrorMessage(err, "Could not start the payment."));
     } finally {
       setBusyPlan(null);
     }

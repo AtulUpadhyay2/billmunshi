@@ -1,23 +1,32 @@
 import React from "react";
 import ZohoSyncTable from "@/pages/_shared/ZohoSyncTable";
 import { useGetCustomers, useSyncCustomers } from "@/services/zoho/zohoApiService";
+import useDefaultAccountColumn from "./useDefaultAccountColumn";
 
 const monoCell = (value) => (
   <span className="font-mono text-slate-700 dark:text-slate-300">{value || "—"}</span>
 );
 
+// This is the screen that edits the defaults, so it is the one that asks
+// for them.
+const useCustomersWithDefaults = (organizationId, options) =>
+  useGetCustomers(organizationId, { ...options, withDefaults: true });
+
 const Customers = () => {
+  const defaultAccountColumn = useDefaultAccountColumn("customers");
+
   return (
     <ZohoSyncTable
       title="Customers"
       subtitle="Customer contacts synced from Zoho Books."
       icon="heroicons:user-group"
       itemLabel="customer"
-      useGet={useGetCustomers}
+      useGet={useCustomersWithDefaults}
       useSync={useSyncCustomers}
       columns={[
         { key: "contactId", label: "Contact ID", render: (r) => monoCell(r.contactId) },
         { key: "companyName", label: "Company" },
+        defaultAccountColumn,
         {
           key: "gstNo",
           label: "GSTIN",

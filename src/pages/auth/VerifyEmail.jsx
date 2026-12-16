@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BTN_PRIMARY, BTN_SECONDARY } from "@/constants/ui";
 import { BrandWordmark } from "@/components/BrandMark";
 
@@ -48,10 +49,10 @@ const VerifyEmail = ({ mode = "account" }) => {
       } catch (err) {
         if (cancelled) return;
         setErrorMsg(
-          err?.data?.message ||
-            err?.data?.detail ||
-            err?.response?.data?.detail ||
+          extractErrorMessage(
+            err,
             "This verification link is invalid or has expired.",
+          ),
         );
         setState("error");
       }

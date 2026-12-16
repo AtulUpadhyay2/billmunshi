@@ -11,6 +11,7 @@ import {
   moveTargetsFor,
 } from "@/constants/voucherMove";
 import { toast } from "sonner";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 
 /**
  * Correction 15: move a voucher from inside the voucher.
@@ -79,9 +80,7 @@ const MoveVoucherMenu = ({
         onMoved?.(pending, result);
       }
     } catch (err) {
-      toast.error(
-        err?.response?.data?.message || err?.message || "Move failed",
-      );
+      toast.error(extractErrorMessage(err, "Move failed"));
     } finally {
       setMoving(false);
       setPending(null);

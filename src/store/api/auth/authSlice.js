@@ -1,5 +1,9 @@
 import { createSlice } from "@reduxjs/toolkit";
-import { clearAuthStorage, revokeSession } from "@/utils/authStorage";
+import {
+  clearAuthStorage,
+  rememberLastOrganizationId,
+  revokeSession,
+} from "@/utils/authStorage";
 
 const storedUser = JSON.parse(localStorage.getItem("user") || 'null');
 const storedToken = localStorage.getItem("access_token");
@@ -58,6 +62,7 @@ export const authSlice = createSlice({
       localStorage.removeItem("refresh_token");
       if (nextSelected) {
         localStorage.setItem("selected_org", JSON.stringify(nextSelected));
+        rememberLastOrganizationId(nextSelected);
       } else {
         localStorage.removeItem("selected_org");
       }
@@ -90,6 +95,7 @@ export const authSlice = createSlice({
         if (match) {
           state.selectedOrganization = match;
           localStorage.setItem("selected_org", JSON.stringify(match));
+          rememberLastOrganizationId(match);
         }
       }
       localStorage.setItem("user", JSON.stringify(user));
@@ -98,6 +104,7 @@ export const authSlice = createSlice({
       const org = action.payload; // {id, name, ...}
       state.selectedOrganization = org;
       localStorage.setItem("selected_org", JSON.stringify(org));
+      rememberLastOrganizationId(org);
     },
     updateUserOrganizations: (state, action) => {
       // This action allows updating user organizations without a full login
@@ -115,6 +122,7 @@ export const authSlice = createSlice({
           if (!match) {
             state.selectedOrganization = organizations[0];
             localStorage.setItem("selected_org", JSON.stringify(organizations[0]));
+            rememberLastOrganizationId(organizations[0]);
           }
         }
       }

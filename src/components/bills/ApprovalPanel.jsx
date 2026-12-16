@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "sonner";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import {
   ACTIONS,
   useApproveBill,
@@ -61,9 +62,6 @@ const when = (iso) => {
       });
 };
 
-const errorText = (error, fallback) =>
-  error?.response?.data?.message || error?.data?.message || error?.message || fallback;
-
 const Button = ({ tone = "slate", disabled, onClick, icon, children }) => {
   const tones = {
     slate:
@@ -112,7 +110,7 @@ const ApprovalPanel = ({ organizationId, billId }) => {
         setNote("");
         setRejecting(false);
       },
-      onError: (error) => toast.error(errorText(error, fallback)),
+      onError: (error) => toast.error(extractErrorMessage(error, fallback)),
     });
 
   return (

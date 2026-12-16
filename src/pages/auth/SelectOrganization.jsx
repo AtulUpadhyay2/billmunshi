@@ -9,6 +9,7 @@ import Modal from "@/components/ui/Modal";
 import { toast } from "sonner";
 import Loading from "@/components/Loading";
 import apiClient from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { cleanGstinInput, gstinFormatError } from "@/utils/gstin";
 import { clearAuthStorage, revokeSession } from "@/utils/authStorage";
 import {
@@ -139,11 +140,7 @@ const SelectOrganization = () => {
       setFormData({ name: "", module: "tally", gst_number: "" });
       fetchOrganizations();
     } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Failed to create organization";
-      toast.error(errorMessage);
+      toast.error(extractErrorMessage(error, "Failed to create organization"));
     } finally {
       setCreateLoading(false);
     }

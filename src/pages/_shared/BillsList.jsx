@@ -11,6 +11,7 @@ import FileViewerModal from "@/components/modals/FileViewerModal";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import { globalToast } from "@/utils/toast";
 import { notifyUploadResult, notifyUploadError } from "@/utils/uploadFeedback";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { CONTROL_SEARCH } from "@/constants/ui";
 import {
   MOVE_LABELS,
@@ -543,7 +544,7 @@ const BillsList = ({
       );
     } catch (err) {
       globalToast.error(
-        err?.message || err?.response?.data?.message || "Failed to download report",
+        extractErrorMessage(err, "Failed to download report"),
       );
     }
   };
@@ -737,7 +738,7 @@ const BillsList = ({
         setDeleteConfirmBillId(billId);
       }
     } catch (err) {
-      globalToast.error(err?.response?.data?.message || err?.message || `Failed to ${action} bill`);
+      globalToast.error(extractErrorMessage(err, `Failed to ${action} bill`));
     }
   };
 
@@ -751,7 +752,7 @@ const BillsList = ({
       globalToast.success("Moved to Trash");
       refetch();
     } catch (err) {
-      globalToast.error(err?.response?.data?.message || err?.message || "Failed to move bill to Trash");
+      globalToast.error(extractErrorMessage(err, "Failed to move bill to Trash"));
     } finally {
       setDeletingBills((p) => {
         const n = new Set(p);
@@ -828,7 +829,7 @@ const BillsList = ({
       setSelectedBills(new Set());
       refetch();
     } catch (err) {
-      globalToast.error(err?.response?.data?.message || err?.message || "Move failed");
+      globalToast.error(extractErrorMessage(err, "Move failed"));
     }
   };
 

@@ -6,6 +6,7 @@ import TablePagination from "@/components/ui/TablePagination";
 import { useGetMembers, useGetOrgRoles } from "@/services/memberService";
 import { globalToast } from "@/utils/toast";
 import apiClient from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import {
   BADGE,
   BTN_BASE_SHAPE,
@@ -316,11 +317,7 @@ const Members = () => {
       setInviteData({ email: "", first_name: "", last_name: "", role: "MANAGER" });
       refetch();
     } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Failed to invite member";
-      globalToast.error(errorMessage);
+      globalToast.error(extractErrorMessage(error, "Failed to invite member"));
     } finally {
       setInviteLoading(false);
     }
@@ -340,11 +337,7 @@ const Members = () => {
       setDeleteUserAccount(false);
       refetch();
     } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        "Failed to delete member";
-      globalToast.error(errorMessage);
+      globalToast.error(extractErrorMessage(error, "Failed to delete member"));
     } finally {
       setDeleteLoading(false);
     }

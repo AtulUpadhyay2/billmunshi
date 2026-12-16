@@ -44,6 +44,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
@@ -333,6 +334,8 @@ const TallyPaymentVoucherDetail = () => {
   const { data: vendorLedgersData, isLoading: vendorLedgersLoading } =
     useGetTallyVendorLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
+      // Each vendor's remembered default line ledger, for the fill below.
+      withDefaults: true,
     });
 
   // Fetch Payment Mode ledgers (Correction 26) — ledgers whose parent is
@@ -451,9 +454,7 @@ const TallyPaymentVoucherDetail = () => {
       setIsTrashOpen(false);
       navigate("/tally/payment-voucher");
     } catch (err) {
-      globalToast.error(
-        err?.response?.data?.message || err?.message || "Could not move to Trash",
-      );
+      globalToast.error(extractErrorMessage(err, "Could not move to Trash"));
     }
   };
 
@@ -871,6 +872,8 @@ const TallyPaymentVoucherDetail = () => {
             opening_balance: ledger.opening_balance,
             company: ledger.company,
             parent_name: group.parent_name,
+            default_ledger_id: ledger.default_ledger_id || null,
+            default_ledger_name: ledger.default_ledger_name || null,
           });
         });
       }
@@ -1343,6 +1346,43 @@ const TallyPaymentVoucherDetail = () => {
     }
   }, [expenseBillData, analysedData, tallyAnalysedData]);
 
+  // The party's remembered default line ledger, applied to the rows that
+  // have no account. On a payment voucher the party is blank when the
+  // document is analysed, so the server's own recall never fires; the
+  // vendor only arrives when it is picked here, and so does the fill.
+  //
+  // "Has no account" is not just an empty id: a saved voucher's rows come
+  // back carrying the ledger *name* with the id still unresolved until the
+  // matching effect below runs, and overwriting those would throw away the
+  // operator's own posting. A row the operator cleared stays cleared.
+  const applyVendorDefaultLedger = (vendor) => {
+    const defaultId = vendor?.default_ledger_id;
+    if (!defaultId) return;
+    const defaultName =
+      vendor.default_ledger_name ||
+      ledgerOptions.find((l) => l.id === defaultId)?.name ||
+      "";
+    setExpenseItems((prev) => {
+      let changed = false;
+      const next = prev.map((row) => {
+        if (
+          row.chart_of_accounts_cleared ||
+          row.chart_of_accounts_id ||
+          (row.chart_of_accounts && row.chart_of_accounts !== "No COA Ledger")
+        ) {
+          return row;
+        }
+        changed = true;
+        return {
+          ...row,
+          chart_of_accounts: defaultName,
+          chart_of_accounts_id: defaultId,
+        };
+      });
+      return changed ? next : prev;
+    });
+  };
+
   // Payment vouchers: "Vendor" (Correction 26 — formerly labelled
   // "Payable / Paid via (Bank / Cash)") holds a vendor ledger; Bank/Cash
   // now lives in the separate Payment Mode field. Rehydrate a saved
@@ -1374,6 +1414,7 @@ const TallyPaymentVoucherDetail = () => {
           vendorName: matchedVendor.name || prev.vendorName,
           vendorGST: matchedVendor.gst_in || "",
         }));
+        applyVendorDefaultLedger(matchedVendor);
       }
     }
   }, [
@@ -1807,6 +1848,7 @@ const TallyPaymentVoucherDetail = () => {
         vendorName: vendor.name || "",
         vendorGST: vendor.gst_in || "",
       }));
+      applyVendorDefaultLedger(vendor);
       setVendorManuallyCleared(false); // Reset flag when vendor is manually selected
     }
   };
@@ -1829,11 +1871,14 @@ const TallyPaymentVoucherDetail = () => {
       vendorName: vendor.name || "",
       vendorGST: vendor.gst_in || "",
     }));
+    applyVendorDefaultLedger(vendor);
     setVendorManuallyCleared(false);
     setPendingVendorId(null);
   }, [pendingVendorId, vendorOptions]);
 
-  // Handle vendor deselection
+  // Handle vendor deselection. Filled line accounts are deliberately left
+  // standing: once a row carries an account it is indistinguishable from one
+  // the operator typed, and re-picking a party only fills what is still empty.
   const handleVendorClear = () => {
     setBillForm((prev) => ({
       ...prev,
@@ -2769,46 +2814,8 @@ const TallyPaymentVoucherDetail = () => {
     } catch (error) {
       console.error("Failed to verify payment voucher:", error);
 
-      // Handle specific error messages from API response
-      let errorMessage = "Failed to verify payment voucher";
-      let errorDetails = "";
-
-      // React Query + apiFetch error structure
-      if (error?.data) {
-        const errorData = error.data;
-
-        // Extract message
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = errorData.error;
-        } else if (error.message) {
-          errorMessage = error.message;
-        }
-
-        // Extract details if available
-        if (errorData.details) {
-          errorDetails = errorData.details;
-        }
-      }
-      // Fallback to axios error structure (if any direct axios calls)
-      else if (error?.response?.data) {
-        const responseData = error.response.data;
-
-        if (responseData.message) {
-          errorMessage = responseData.message;
-        } else if (responseData.error) {
-          errorMessage = responseData.error;
-        }
-
-        if (responseData.details) {
-          errorDetails = responseData.details;
-        }
-      }
-      // Fallback to error message
-      else if (error?.message) {
-        errorMessage = error.message;
-      }
+      const errorMessage = extractErrorMessage(error, "Failed to verify payment voucher");
+      const errorDetails = extractErrorData(error).details || "";
 
       setErrorAlert({
         show: true,
@@ -2853,12 +2860,7 @@ const TallyPaymentVoucherDetail = () => {
       refetch();
     } catch (error) {
       console.error("Failed to sync payment voucher:", error);
-      globalToast.error(
-        error?.data?.message ||
-          error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync payment voucher to Tally",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync payment voucher to Tally"));
     } finally {
       setIsSyncing(false);
       syncInFlightRef.current = false;

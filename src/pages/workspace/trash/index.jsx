@@ -6,6 +6,7 @@ import TablePagination from "@/components/ui/TablePagination";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import FileViewerModal from "@/components/modals/FileViewerModal";
 import { globalToast } from "@/utils/toast";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { useUnifiedTrash, useTrashActions, MODULES, rowKey } from "./useUnifiedTrash";
 import { CONTROL_SEARCH } from "@/constants/ui";
 
@@ -237,9 +238,7 @@ const Trash = () => {
       if (failed.length > 0) {
         globalToast.error(
           `${failed.length} could not be ${label}: ` +
-            (failed[0].err?.response?.data?.detail ||
-              failed[0].err?.message ||
-              "unknown error"),
+            extractErrorMessage(failed[0].err, "unknown error"),
         );
       }
       setSelectedKeys(new Set());
@@ -257,7 +256,7 @@ const Trash = () => {
       refetch();
     } catch (err) {
       globalToast.error(
-        err?.response?.data?.message || err?.message || "Failed to restore document",
+        extractErrorMessage(err, "Failed to restore document"),
       );
     } finally {
       setRestoringIds((p) => {
@@ -278,7 +277,7 @@ const Trash = () => {
       refetch();
     } catch (err) {
       globalToast.error(
-        err?.response?.data?.message || err?.message || "Failed to delete document",
+        extractErrorMessage(err, "Failed to delete document"),
       );
     }
   };
@@ -291,7 +290,7 @@ const Trash = () => {
       refetch();
     } catch (err) {
       globalToast.error(
-        err?.response?.data?.message || err?.message || "Failed to empty trash",
+        extractErrorMessage(err, "Failed to empty trash"),
       );
     } finally {
       setIsEmptying(false);
@@ -559,7 +558,7 @@ const Trash = () => {
               <Icon icon="heroicons:exclamation-triangle" className="text-lg" />
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              {error?.response?.data?.message || error?.message || "Failed to load trash"}
+              {extractErrorMessage(error, "Failed to load trash")}
             </p>
           </div>
         ) : pageRows.length === 0 ? (

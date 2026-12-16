@@ -1,4 +1,5 @@
 import { globalToast } from "@/utils/toast";
+import { extractErrorData } from "@/utils/apiErrorHandler";
 
 /**
  * Handle a Tally bill sync attempt with master-sync guard awareness.
@@ -46,8 +47,9 @@ export async function tallySyncWithMastersGuard(syncFn, opts = {}) {
       return { status: "success", result };
     } catch (err) {
       const httpStatus = err?.status || err?.response?.status;
-      const errorCode = err?.data?.error_code || err?.response?.data?.error_code;
-      const pending = err?.data?.pending_masters || err?.response?.data?.pending_masters || [];
+      const errorData = extractErrorData(err);
+      const errorCode = errorData?.error_code;
+      const pending = errorData?.pending_masters || [];
 
       if (httpStatus === 409 && errorCode === "MASTERS_PENDING") {
         const elapsed = performance.now() - start;

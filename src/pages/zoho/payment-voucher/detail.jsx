@@ -30,6 +30,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 // Mirrors ZOHO_PAYMENT_MODE_CHOICES on the backend. Zoho rejects a mode it
@@ -444,10 +445,10 @@ const ZohoPaymentVoucherDetail = () => {
       globalToast.success("Payment verified successfully!");
     } catch (error) {
       console.error("Verification failed:", error);
-      const errorMessage =
-        error?.response?.data?.message ||
-        error?.message ||
-        "Verification failed. Please try again.";
+      const errorMessage = extractErrorMessage(
+        error,
+        "Verification failed. Please try again.",
+      );
 
       globalToast.error(errorMessage);
 
@@ -469,11 +470,7 @@ const ZohoPaymentVoucherDetail = () => {
       refetch(); // Refresh the data to show updated status
     } catch (error) {
       console.error("Failed to sync payment:", error);
-      globalToast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync payment",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync payment"));
     } finally {
       setIsSyncing(false);
     }

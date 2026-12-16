@@ -40,6 +40,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
@@ -457,9 +458,7 @@ const TallyExpenseBillDetail = () => {
       setIsTrashOpen(false);
       navigate("/tally/journal-entry");
     } catch (err) {
-      globalToast.error(
-        err?.response?.data?.message || err?.message || "Could not move to Trash",
-      );
+      globalToast.error(extractErrorMessage(err, "Could not move to Trash"));
     }
   };
 
@@ -2591,46 +2590,8 @@ const TallyExpenseBillDetail = () => {
     } catch (error) {
       console.error("Failed to verify journal entry:", error);
 
-      // Handle specific error messages from API response
-      let errorMessage = "Failed to verify journal entry";
-      let errorDetails = "";
-
-      // React Query + apiFetch error structure
-      if (error?.data) {
-        const errorData = error.data;
-
-        // Extract message
-        if (errorData.message) {
-          errorMessage = errorData.message;
-        } else if (errorData.error) {
-          errorMessage = errorData.error;
-        } else if (error.message) {
-          errorMessage = error.message;
-        }
-
-        // Extract details if available
-        if (errorData.details) {
-          errorDetails = errorData.details;
-        }
-      }
-      // Fallback to axios error structure (if any direct axios calls)
-      else if (error?.response?.data) {
-        const responseData = error.response.data;
-
-        if (responseData.message) {
-          errorMessage = responseData.message;
-        } else if (responseData.error) {
-          errorMessage = responseData.error;
-        }
-
-        if (responseData.details) {
-          errorDetails = responseData.details;
-        }
-      }
-      // Fallback to error message
-      else if (error?.message) {
-        errorMessage = error.message;
-      }
+      const errorMessage = extractErrorMessage(error, "Failed to verify journal entry");
+      const errorDetails = extractErrorData(error).details || "";
 
       setErrorAlert({
         show: true,
@@ -2675,12 +2636,7 @@ const TallyExpenseBillDetail = () => {
       refetch();
     } catch (error) {
       console.error("Failed to sync journal entry:", error);
-      globalToast.error(
-        error?.data?.message ||
-          error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync journal entry to Tally",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync journal entry to Tally"));
     } finally {
       setIsSyncing(false);
       syncInFlightRef.current = false;

@@ -19,6 +19,29 @@ export const AUTH_STORAGE_KEYS = [
 ];
 
 /**
+ * Which organization was last worked in, as a bare id.
+ *
+ * Deliberately NOT in AUTH_STORAGE_KEYS: it survives sign-out so the
+ * next login lands straight in the right workspace. `selected_org`
+ * cannot be kept for that — it holds the whole org object, so leaving
+ * it behind would show the previous user's client name to whoever signs
+ * in next on this browser. An opaque id leaks nothing, and login only
+ * honours it when it matches an ACTIVE org in the account's own list
+ * (see pickOrganization), so another user's leftover id is ignored.
+ */
+export const LAST_ORG_ID_KEY = "bm_last_org_id";
+
+/** Mirror of a selection, kept for the next login. Never cleared: a stale
+ *  id is simply not found in the next account's list and falls through. */
+export const rememberLastOrganizationId = (org) => {
+  try {
+    if (org?.id != null) localStorage.setItem(LAST_ORG_ID_KEY, String(org.id));
+  } catch {
+    // Private mode, blocked storage: the hint is optional.
+  }
+};
+
+/**
  * Tell the server to revoke the refresh token and drop its cookie.
  *
  * The refresh token is httpOnly now, so the browser cannot delete it —

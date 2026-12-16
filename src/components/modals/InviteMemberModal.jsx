@@ -9,6 +9,7 @@ import {
 import { useInviteMember } from "@/services/memberService";
 import { EMAIL_INVALID_MESSAGE, isValidEmail } from "@/utils/email";
 import { toast } from "sonner";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 
 /**
  * Invite someone into the current organisation.
@@ -120,8 +121,7 @@ const InviteMemberModal = ({ isOpen, onClose, organizationId }) => {
     } catch (error) {
       console.error("Invite member error:", error);
 
-      // Parse error message (axios error structure)
-      const errorData = error.response?.data;
+      const errorData = extractErrorData(error);
 
       // Handle specific error messages from API
       if (errorData?.user_email) {
@@ -136,7 +136,10 @@ const InviteMemberModal = ({ isOpen, onClose, organizationId }) => {
         toast.error(errorData.detail);
       } else {
         toast.error(
-          error.message || "Failed to send invitation. Please try again.",
+          extractErrorMessage(
+            error,
+            "Failed to send invitation. Please try again.",
+          ),
         );
       }
     }

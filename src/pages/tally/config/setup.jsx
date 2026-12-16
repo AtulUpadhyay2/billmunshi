@@ -18,6 +18,7 @@ import {
   useGetTallyIgstLedgers,
 } from "@/services/tally/tallyApiService";
 import { globalToast } from "@/utils/toast";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { GST_RATE_PERCENTS } from "@/constants/gstRates";
 
 // "0.00", "5.00", "18.00", "40.00". Only these rows are shown and saved —
@@ -387,11 +388,9 @@ const TallySetup = () => {
       globalToast.success("Tax & Adjustments saved");
       refetchGstRateMappings();
     } catch (err) {
-      const errorMessage =
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        "Failed to save GST rate mappings";
-      globalToast.error(errorMessage);
+      globalToast.error(
+        extractErrorMessage(err, "Failed to save GST rate mappings"),
+      );
     }
   };
 
@@ -449,11 +448,9 @@ const TallySetup = () => {
       markAutoPickDone(selectedOrganization.id);
       refetch();
     } catch (err) {
-      const errorMessage =
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        "Failed to save additional adjustments mapping";
-      globalToast.error(errorMessage);
+      globalToast.error(
+        extractErrorMessage(err, "Failed to save additional adjustments mapping"),
+      );
     }
   };
 
@@ -603,11 +600,7 @@ const TallySetup = () => {
       globalToast.success(`Inventory sync turned ${next ? "on" : "off"}`);
       refetch();
     } catch (err) {
-      globalToast.error(
-        err.response?.data?.message ||
-          err.response?.data?.detail ||
-          "Failed to update inventory sync",
-      );
+      globalToast.error(extractErrorMessage(err, "Failed to update inventory sync"));
     }
   };
 
@@ -632,12 +625,11 @@ const TallySetup = () => {
       handleCloseModal();
       refetch();
     } catch (err) {
-      const errorMessage =
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        err.response?.data?.errors ||
-        "Failed to save configuration";
-      globalToast.error(errorMessage);
+      // `data.errors` used to sit in this chain. The save endpoint never
+      // sends that key, and where anything does send it it is an array of
+      // objects, so a toast rendered "[object Object]". The helper's own
+      // order covers the shapes this endpoint really returns.
+      globalToast.error(extractErrorMessage(err, "Failed to save configuration"));
     }
   };
 

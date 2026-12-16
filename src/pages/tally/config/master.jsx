@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import TablePagination from "@/components/ui/TablePagination";
 import { useGetTallyMasters } from "@/services/tally/tallyApiService";
 import { CONTROL_SEARCH } from "@/constants/ui";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 
 
 const btnBase =
@@ -228,7 +229,7 @@ const TallyMaster = () => {
               </div>
               <p className="text-xs font-semibold text-slate-900 dark:text-white">Failed to load masters</p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 mb-3">
-                {error?.response?.data?.message || error?.message || "An error occurred while fetching the masters data."}
+                {extractErrorMessage(error, "An error occurred while fetching the masters data.")}
               </p>
               <button type="button" onClick={() => refetch()} className={btnNeutral}>
                 <Icon icon="heroicons:arrow-path" className="text-sm" />

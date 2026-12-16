@@ -307,12 +307,18 @@ export const useSyncTdsTcs = () => {
 // ==================== VENDORS ====================
 
 // Fetch Vendors
+// `withDefaults` adds the contact's default line account, off by default
+// because it joins a second table only the config screen reads.
 export const useGetVendors = (organizationId, options = {}) => {
+  const { withDefaults = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ["zohoVendors", organizationId],
-    queryFn: () => apiFetch(`zoho/org/${organizationId}/vendors/`),
+    queryKey: ["zohoVendors", organizationId, withDefaults],
+    queryFn: () =>
+      apiFetch(
+        `zoho/org/${organizationId}/vendors/${withDefaults ? "?with_defaults=1" : ""}`
+      ),
     enabled: !!organizationId,
-    ...options,
+    ...queryOptions,
   });
 };
 
@@ -336,12 +342,17 @@ export const useSyncVendors = () => {
 // ==================== CUSTOMERS ====================
 
 // Fetch Customers
+// `withDefaults` as on vendors above.
 export const useGetCustomers = (organizationId, options = {}) => {
+  const { withDefaults = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ["zohoCustomers", organizationId],
-    queryFn: () => apiFetch(`zoho/org/${organizationId}/customers/`),
+    queryKey: ["zohoCustomers", organizationId, withDefaults],
+    queryFn: () =>
+      apiFetch(
+        `zoho/org/${organizationId}/customers/${withDefaults ? "?with_defaults=1" : ""}`
+      ),
     enabled: !!organizationId,
-    ...options,
+    ...queryOptions,
   });
 };
 
@@ -394,6 +405,57 @@ export const useSyncCustomers = () => {
       queryClient.invalidateQueries({
         queryKey: ["zohoAllCustomers", organizationId],
       });
+    },
+  });
+};
+
+// ==================== CONTACT DEFAULTS ====================
+
+const CONTACT_QUERY_KEY = {
+  vendors: "zohoVendors",
+  customers: "zohoCustomers",
+};
+
+/**
+ * Set (or clear) one contact's default line account. `accountId: null`
+ * clears it. Zoho has no item master, so the account is the whole default.
+ */
+export const useSetZohoContactDefault = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ organizationId, contactType, contactId, accountId }) =>
+      apiFetch(
+        `zoho/org/${organizationId}/${contactType}/${contactId}/default/`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ account_id: accountId ?? null }),
+          headers: { "Content-Type": "application/json" },
+        }
+      ),
+    onSuccess: (data, variables) => {
+      const defaults = {
+        default_account_id: data?.default_account_id ?? null,
+        default_account_name: data?.default_account_name ?? null,
+        default_source: data?.default_source ?? null,
+      };
+      const key = CONTACT_QUERY_KEY[variables.contactType];
+      queryClient.setQueriesData(
+        {
+          predicate: (query) =>
+            query.queryKey?.[0] === key &&
+            query.queryKey?.[1] === variables.organizationId,
+        },
+        (old) => {
+          if (!old?.results) return old;
+          return {
+            ...old,
+            results: old.results.map((r) =>
+              r.id === variables.contactId ? { ...r, ...defaults } : r
+            ),
+          };
+        }
+      );
     },
   });
 };

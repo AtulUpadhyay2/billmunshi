@@ -229,11 +229,18 @@ export const useGetTallyLedgers = (organizationId, options = {}) => {
   // chart-of-accounts page shows (Correction 28). It is off by default
   // because computing it walks every voucher relation, and most callers
   // only want the master list.
-  const { withUsage = false, ...queryOptions } = options;
+  // `withDefaults` adds the party-level default ledger / stock item the
+  // same page edits. Also off by default: it joins a second table that
+  // only matters for Sundry Creditors and Sundry Debtors.
+  const { withUsage = false, withDefaults = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ['tallyLedgers', organizationId, withUsage],
+    queryKey: ['tallyLedgers', organizationId, withUsage, withDefaults],
     queryFn: async () => {
-      const response = await apiFetch(`tally/org/${organizationId}/ledgers/${withUsage ? '?with_usage=1' : ''}`, {
+      const params = [];
+      if (withUsage) params.push('with_usage=1');
+      if (withDefaults) params.push('with_defaults=1');
+      const query = params.length ? `?${params.join('&')}` : '';
+      const response = await apiFetch(`tally/org/${organizationId}/ledgers/${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -247,6 +254,68 @@ export const useGetTallyLedgers = (organizationId, options = {}) => {
 };
 
 /**
+ * Set (or clear) one party ledger's default line ledger and stock item.
+ *
+ * Either half is optional; `null` clears that half, and clearing both
+ * drops the row server-side and returns all five fields as null.
+ *
+ * The response is written straight into whatever `tallyLedgers` queries
+ * are cached rather than invalidating them: the page that edits these is
+ * the one query that asks for `with_usage`, and refetching it to learn a
+ * value the response already carried would walk every voucher relation
+ * on each keystroke-sized edit.
+ */
+export const useSetTallyLedgerDefault = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ organizationId, ledgerId, ...fields }) => {
+      const body = {};
+      if ('ledger_id' in fields) body.ledger_id = fields.ledger_id;
+      if ('stock_item_id' in fields) body.stock_item_id = fields.stock_item_id;
+      const response = await apiFetch(
+        `tally/org/${organizationId}/ledgers/${ledgerId}/default/`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(body),
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+      return response;
+    },
+    onSuccess: (data, variables) => {
+      const defaults = {
+        default_ledger_id: data?.default_ledger_id ?? null,
+        default_ledger_name: data?.default_ledger_name ?? null,
+        default_item_id: data?.default_item_id ?? null,
+        default_item_name: data?.default_item_name ?? null,
+        default_source: data?.default_source ?? null,
+      };
+      queryClient.setQueriesData(
+        {
+          predicate: (query) =>
+            query.queryKey?.[0] === 'tallyLedgers' &&
+            query.queryKey?.[1] === variables.organizationId,
+        },
+        (old) => {
+          if (!old?.grouped_ledgers) return old;
+          const grouped = {};
+          Object.entries(old.grouped_ledgers).forEach(([key, group]) => {
+            grouped[key] = {
+              ...group,
+              ledgers: (group.ledgers || []).map((l) =>
+                l.id === variables.ledgerId ? { ...l, ...defaults } : l,
+              ),
+            };
+          });
+          return { ...old, grouped_ledgers: grouped };
+        },
+      );
+    },
+  });
+};
+
+/**
  * Get Tally vendor ledgers for an organization
  */
 /**
@@ -254,17 +323,22 @@ export const useGetTallyLedgers = (organizationId, options = {}) => {
  * ``customer_parents`` config group (normally Sundry Debtors).
  */
 export const useGetTallyCustomerLedgers = (organizationId, options = {}) => {
+  // `withDefaults` adds each customer's remembered default line ledger, for
+  // the receipt page's fill-on-pick. Off by default, as on the ledger list.
+  const { withDefaults = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ['tallyCustomerLedgers', organizationId],
+    queryKey: ['tallyCustomerLedgers', organizationId, withDefaults],
     queryFn: async () => {
       const response = await apiFetch(
-        `tally/org/${organizationId}/configs/ledgers/?parent_type=customer_parents`,
+        `tally/org/${organizationId}/configs/ledgers/?parent_type=customer_parents${
+          withDefaults ? '&with_defaults=1' : ''
+        }`,
         { method: 'GET', headers: { 'Content-Type': 'application/json' } },
       );
       return response;
     },
     enabled: !!organizationId,
-    ...options,
+    ...queryOptions,
   });
 };
 
@@ -312,11 +386,15 @@ export const useGetTallyRcmLedgers = (organizationId, options = {}) => {
 };
 
 export const useGetTallyVendorLedgers = (organizationId, options = {}) => {
+  // `withDefaults` as on customers above — the payment page's fill-on-pick.
+  const { withDefaults = false, ...queryOptions } = options;
   return useQuery({
-    queryKey: ['tallyVendorLedgers', organizationId],
+    queryKey: ['tallyVendorLedgers', organizationId, withDefaults],
     queryFn: async () => {
       const response = await apiFetch(
-        `tally/org/${organizationId}/configs/ledgers/?parent_type=vendor_parents`,
+        `tally/org/${organizationId}/configs/ledgers/?parent_type=vendor_parents${
+          withDefaults ? '&with_defaults=1' : ''
+        }`,
         {
           method: 'GET',
           headers: {
@@ -327,7 +405,7 @@ export const useGetTallyVendorLedgers = (organizationId, options = {}) => {
       return response;
     },
     enabled: !!organizationId,
-    ...options,
+    ...queryOptions,
   });
 };
 

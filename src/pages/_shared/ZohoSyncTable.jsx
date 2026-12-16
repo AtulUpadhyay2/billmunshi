@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import { toast } from "sonner";
 import TablePagination from "@/components/ui/TablePagination";
 import { CONTROL_SEARCH } from "@/constants/ui";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 
 // Same scale as the bills list, so every table section of the app reads as one
 
@@ -108,7 +109,7 @@ const ZohoSyncTable = ({
       refetch();
     } catch (err) {
       toast.error(
-        err?.response?.data?.message || err?.message || `Failed to sync ${title.toLowerCase()}`
+        extractErrorMessage(err, `Failed to sync ${title.toLowerCase()}`)
       );
     }
   };

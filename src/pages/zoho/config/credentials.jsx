@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import { toast } from "sonner";
 import { apiFetch } from "@/utils/apiClient";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import {
   useGetZohoCredentials,
   useInitiateZohoOAuth,
@@ -174,12 +175,7 @@ const ZohoCredentials = () => {
           window.history.replaceState({}, document.title, window.location.pathname);
         })
         .catch((err) => {
-          const msg =
-            err.response?.data?.detail ||
-            err.response?.data?.message ||
-            err.message ||
-            "OAuth flow failed";
-          toast.error(msg);
+          toast.error(extractErrorMessage(err, "OAuth flow failed"));
           window.history.replaceState({}, document.title, window.location.pathname);
         });
     }
@@ -207,7 +203,7 @@ const ZohoCredentials = () => {
         toast.error("Failed to initiate OAuth flow");
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || err.message || "Failed to start OAuth");
+      toast.error(extractErrorMessage(err, "Failed to start OAuth"));
     }
   };
 

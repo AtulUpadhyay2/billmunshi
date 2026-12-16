@@ -2,9 +2,35 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import TablePagination from "@/components/ui/TablePagination";
-import { useGetTallyLedgers } from "@/services/tally/tallyApiService";
+import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import {
+  useGetTallyConfig,
+  useGetTallyExpenseChartOfAccountsLedgers,
+  useGetTallyLedgers,
+  useGetTallyMasters,
+  useGetTallyPurchaseLedgers,
+  useGetTallySalesLedgers,
+  useSetTallyLedgerDefault,
+} from "@/services/tally/tallyApiService";
 import { CONTROL_SEARCH } from "@/constants/ui";
+import { globalToast } from "@/utils/toast";
 
+// Party groups the defaults apply to. The configured vendor/customer
+// parent groups are the real answer; these names are the fallback for an
+// organization that has not configured them yet.
+const PARTY_NAME_RE = /sundry\s*(creditor|debtor)/i;
+
+const PARTY_FILTER = "PARTY";
+
+const flattenLedgerOptions = (data) => {
+  const out = [];
+  Object.values(data?.grouped_ledgers || {}).forEach((group) => {
+    (group.ledgers || []).forEach((l) =>
+      out.push({ value: l.id, label: l.name }),
+    );
+  });
+  return out;
+};
 
 const btnBase =
   "inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50";
@@ -14,6 +40,46 @@ const btnNeutral =
 const thBase =
   "px-3 py-2 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
 const tdBase = "px-3 py-1.5";
+
+/**
+ * One inline default picker. The row's saved value is prepended as an
+ * option when the option list does not carry it — a ledger that has
+ * since moved out of the configured parent group would otherwise render
+ * as an empty box and read as "nothing set".
+ */
+const DefaultPicker = ({
+  options,
+  value,
+  valueName,
+  onPick,
+  loading,
+  saving,
+  placeholder,
+}) => {
+  const opts = useMemo(() => {
+    if (value && valueName && !options.some((o) => o.value === value)) {
+      return [{ value, label: valueName }, ...options];
+    }
+    return options;
+  }, [options, value, valueName]);
+
+  return (
+    <SearchableDropdown
+      size="sm"
+      options={opts}
+      value={value || null}
+      onChange={(next) => onPick(next || null)}
+      onClear={() => onPick(null)}
+      placeholder={placeholder}
+      searchPlaceholder="Type to search..."
+      // A saving row is only dimmed, not put back into "Loading…" —
+      // the point of saving on the pick is that the new value stays on
+      // screen while it goes.
+      loading={loading && !value}
+      disabled={saving}
+    />
+  );
+};
 
 const Ledgers = () => {
   const { selectedOrganization } = useSelector((state) => state.auth);
@@ -26,7 +92,65 @@ const Ledgers = () => {
     enabled: !!selectedOrganization?.id,
     // Correction 28: this page is the one that shows the usage columns.
     withUsage: true,
+    // …and the one that edits the party-level defaults.
+    withDefaults: true,
   });
+
+  const orgEnabled = { enabled: !!selectedOrganization?.id };
+  const { data: configResponse } = useGetTallyConfig(
+    selectedOrganization?.id,
+    orgEnabled,
+  );
+  const config = configResponse?.data;
+
+  // Line-ledger options, per side. A customer offered a purchase account
+  // posts revenue to the wrong side of the books, so the creditor rows
+  // and the debtor rows are offered different lists.
+  const { data: purchaseLedgersData, isLoading: purchaseLedgersLoading } =
+    useGetTallyPurchaseLedgers(selectedOrganization?.id, orgEnabled);
+  const { data: expenseLedgersData, isLoading: expenseLedgersLoading } =
+    useGetTallyExpenseChartOfAccountsLedgers(
+      selectedOrganization?.id,
+      orgEnabled,
+    );
+  const { data: salesLedgersData, isLoading: salesLedgersLoading } =
+    useGetTallySalesLedgers(selectedOrganization?.id, orgEnabled);
+  const { data: mastersData, isLoading: mastersLoading } = useGetTallyMasters(
+    selectedOrganization?.id,
+    orgEnabled,
+  );
+
+  const purchaseOptions = useMemo(() => {
+    const seen = new Set();
+    return [
+      ...flattenLedgerOptions(purchaseLedgersData),
+      ...flattenLedgerOptions(expenseLedgersData),
+    ].filter((o) => (seen.has(o.value) ? false : seen.add(o.value)));
+  }, [purchaseLedgersData, expenseLedgersData]);
+
+  const salesOptions = useMemo(
+    () => flattenLedgerOptions(salesLedgersData),
+    [salesLedgersData],
+  );
+
+  const itemOptions = useMemo(
+    () =>
+      (mastersData?.stock_items || []).map((i) => ({
+        value: i.id,
+        label: i.name,
+      })),
+    [mastersData],
+  );
+
+  const ledgerOptionsLoading =
+    purchaseLedgersLoading || expenseLedgersLoading || salesLedgersLoading;
+
+  const setDefaultMutation = useSetTallyLedgerDefault();
+  // Values shown ahead of the server's answer, and rolled back if it
+  // never comes. Keyed by ledger id; cleared once the response has been
+  // written into the query cache.
+  const [optimistic, setOptimistic] = useState({});
+  const [savingIds, setSavingIds] = useState([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [parentFilter, setParentFilter] = useState("ALL");
@@ -37,21 +161,50 @@ const Ledgers = () => {
     setPage(1);
   }, [searchQuery, parentFilter, pageSize]);
 
+  // Ledger ids are not shared across organizations; a leftover optimistic
+  // value would otherwise sit on whatever row happens to collide.
+  useEffect(() => {
+    setOptimistic({});
+    setSavingIds([]);
+  }, [selectedOrganization?.id]);
+
+  const asArray = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+  const vendorParents = useMemo(
+    () => new Set(asArray(config?.vendor_parents)),
+    [config],
+  );
+  const customerParents = useMemo(
+    () => new Set(asArray(config?.customer_parents)),
+    [config],
+  );
+
   // Flatten grouped ledgers into a single list with parent_name attached
   const flatLedgers = useMemo(() => {
     const grouped = ledgersData?.grouped_ledgers || {};
     const rows = [];
     Object.values(grouped).forEach((group) => {
+      const name = group.parent_name || "";
+      const isCustomer =
+        customerParents.has(group.parent_id) || /debtor/i.test(name);
+      const isVendor =
+        vendorParents.has(group.parent_id) || /creditor/i.test(name);
+      const isParty =
+        isCustomer || isVendor || PARTY_NAME_RE.test(name);
       (group.ledgers || []).forEach((l) => {
         rows.push({
           ...l,
+          ...(optimistic[l.id] || {}),
           parent_name: group.parent_name,
           parent_id: group.parent_id,
+          is_party: isParty,
+          // Creditors win a tie: a group configured on both sides is a
+          // purchase group as far as a bill is concerned.
+          side: isVendor || !isCustomer ? "purchase" : "sales",
         });
       });
     });
     return rows.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  }, [ledgersData]);
+  }, [ledgersData, optimistic, vendorParents, customerParents]);
 
   const parentList = useMemo(() => {
     const grouped = ledgersData?.grouped_ledgers || {};
@@ -68,9 +221,20 @@ const Ledgers = () => {
     return { totalLedgers, totalParents, withGst };
   }, [ledgersData, flatLedgers]);
 
+  const partyCount = useMemo(
+    () => flatLedgers.filter((l) => l.is_party).length,
+    [flatLedgers],
+  );
+
   const filtered = useMemo(() => {
     return flatLedgers.filter((l) => {
-      if (parentFilter !== "ALL" && l.parent_id !== parentFilter) return false;
+      if (parentFilter === PARTY_FILTER && !l.is_party) return false;
+      if (
+        parentFilter !== "ALL" &&
+        parentFilter !== PARTY_FILTER &&
+        l.parent_id !== parentFilter
+      )
+        return false;
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
@@ -87,6 +251,52 @@ const Ledgers = () => {
     const startIdx = (page - 1) * pageSize;
     return filtered.slice(startIdx, startIdx + pageSize);
   }, [filtered, page, pageSize]);
+
+  // Saves on the pick itself. The cell shows the new value straight away
+  // and goes back to the old one if the save fails.
+  const handleSetDefault = async (ledger, half, optionId, optionName) => {
+    const patch =
+      half === "ledger"
+        ? { default_ledger_id: optionId, default_ledger_name: optionName }
+        : { default_item_id: optionId, default_item_name: optionName };
+    const before = optimistic[ledger.id];
+
+    setOptimistic((prev) => ({
+      ...prev,
+      [ledger.id]: { ...prev[ledger.id], ...patch, default_source: "manual" },
+    }));
+    setSavingIds((prev) => [...prev, ledger.id]);
+
+    try {
+      await setDefaultMutation.mutateAsync({
+        organizationId: selectedOrganization.id,
+        ledgerId: ledger.id,
+        ...(half === "ledger"
+          ? { ledger_id: optionId }
+          : { stock_item_id: optionId }),
+      });
+      // The response is already in the query cache.
+      setOptimistic((prev) => {
+        const { [ledger.id]: _done, ...rest } = prev;
+        return rest;
+      });
+    } catch (err) {
+      setOptimistic((prev) => {
+        const next = { ...prev };
+        if (before) next[ledger.id] = before;
+        else delete next[ledger.id];
+        return next;
+      });
+      globalToast.error(
+        err?.data?.message ||
+          err?.data?.detail ||
+          err?.message ||
+          "Failed to save default",
+      );
+    } finally {
+      setSavingIds((prev) => prev.filter((id) => id !== ledger.id));
+    }
+  };
 
   if (!selectedOrganization?.id) {
     return (
@@ -183,6 +393,7 @@ const Ledgers = () => {
                 className={`${CONTROL_SEARCH} pr-8 cursor-pointer appearance-none md:max-w-xs`}
               >
                 <option value="ALL">All parent groups ({stats.totalParents})</option>
+                <option value={PARTY_FILTER}>Party ledgers ({partyCount})</option>
                 {parentList.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.count})
@@ -222,18 +433,23 @@ const Ledgers = () => {
                 <tr>
                   <th className={thBase}>Ledger</th>
                   <th className={`${thBase} hidden md:table-cell`}>Parent group</th>
-                  <th className={`${thBase} hidden lg:table-cell`}>GSTIN</th>
+                  {/* The two editable columns sit next to the party they
+                      belong to; the descriptive columns were pushed one
+                      breakpoint right to make room. */}
+                  <th className={`${thBase} w-[13rem]`}>Default ledger</th>
+                  <th className={`${thBase} hidden md:table-cell w-[13rem]`}>Default item</th>
                   {/* Correction 28 */}
                   <th className={`${thBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
-                    Vouchers processed
+                    Vouchers
                   </th>
-                  <th className={`${thBase} hidden xl:table-cell`}>Expense ledger</th>
+                  <th className={`${thBase} hidden xl:table-cell`}>GSTIN</th>
+                  <th className={`${thBase} hidden 2xl:table-cell`}>Expense ledger</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-3 py-10 text-center">
+                    <td colSpan={7} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon
                           icon={searchQuery || parentFilter !== "ALL" ? "heroicons:magnifying-glass" : "heroicons:book-open"}
@@ -253,12 +469,15 @@ const Ledgers = () => {
                 ) : (
                   paged.map((ledger) => {
                     const showAlias = ledger.alias && ledger.alias !== "0";
+                    const saving = savingIds.includes(ledger.id);
+                    const ledgerOptions =
+                      ledger.side === "sales" ? salesOptions : purchaseOptions;
                     return (
                       <tr
                         key={ledger.id}
                         className="group hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
                       >
-                        <td className={tdBase}>
+                        <td className={`${tdBase} max-w-[16rem]`}>
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="shrink-0 w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 flex items-center justify-center">
                               <Icon icon="heroicons:book-open" className="text-sm" />
@@ -283,16 +502,60 @@ const Ledgers = () => {
                             {ledger.parent_name}
                           </span>
                         </td>
-                        <td className={`${tdBase} hidden lg:table-cell`}>
-                          {ledger.gst_in && ledger.gst_in.trim() !== "" ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-700 dark:text-slate-300">
-                              <Icon icon="heroicons:identification" className="text-xs text-slate-400" />
-                              {ledger.gst_in}
-                            </span>
+                        <td className={`${tdBase} align-middle`}>
+                          {ledger.is_party ? (
+                            <div className="flex items-center gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <DefaultPicker
+                                  options={ledgerOptions}
+                                  value={ledger.default_ledger_id}
+                                  valueName={ledger.default_ledger_name}
+                                  loading={ledgerOptionsLoading}
+                                  saving={saving}
+                                  placeholder="Set ledger"
+                                  onPick={(next) =>
+                                    handleSetDefault(
+                                      ledger,
+                                      "ledger",
+                                      next,
+                                      ledgerOptions.find((o) => o.value === next)
+                                        ?.label || null,
+                                    )
+                                  }
+                                />
+                              </div>
+                              {ledger.default_source === "learned" && (
+                                <span className="shrink-0 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700">
+                                  <Icon icon="heroicons:sparkles" className="text-[10px]" />
+                                  Auto
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-[10px] italic text-slate-400 dark:text-slate-500">
-                              Not provided
-                            </span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
+                          )}
+                        </td>
+                        <td className={`${tdBase} hidden md:table-cell align-middle`}>
+                          {ledger.is_party ? (
+                            <DefaultPicker
+                              options={itemOptions}
+                              value={ledger.default_item_id}
+                              valueName={ledger.default_item_name}
+                              loading={mastersLoading}
+                              saving={saving}
+                              placeholder="Set item"
+                              onPick={(next) =>
+                                handleSetDefault(
+                                  ledger,
+                                  "item",
+                                  next,
+                                  itemOptions.find((o) => o.value === next)
+                                    ?.label || null,
+                                )
+                              }
+                            />
+                          ) : (
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
                           )}
                         </td>
                         {/* Correction 28: how many vouchers have gone
@@ -308,6 +571,18 @@ const Ledgers = () => {
                           )}
                         </td>
                         <td className={`${tdBase} hidden xl:table-cell`}>
+                          {ledger.gst_in && ledger.gst_in.trim() !== "" ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-700 dark:text-slate-300">
+                              <Icon icon="heroicons:identification" className="text-xs text-slate-400" />
+                              {ledger.gst_in}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] italic text-slate-400 dark:text-slate-500">
+                              Not provided
+                            </span>
+                          )}
+                        </td>
+                        <td className={`${tdBase} hidden 2xl:table-cell`}>
                           {ledger.is_expense_ledger ? (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-1 ring-emerald-100 dark:ring-emerald-900/60">
                               <Icon icon="heroicons:check" className="text-[11px]" />

@@ -1,4 +1,5 @@
 import { globalToast } from "@/utils/toast";
+import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 
 /**
  * Toast helpers for bill uploads.
@@ -162,7 +163,7 @@ export const notifyUploadResult = (result, successMessage) => {
 const BILLING_REFUSALS = new Set(["BILL_QUOTA_EXCEEDED", "SUBSCRIPTION_INACTIVE"]);
 
 export const notifyUploadError = (err, fallbackMessage) => {
-  const data = err?.response?.data;
+  const data = extractErrorData(err);
   const rejected = data?.rejected_files || [];
 
   if (BILLING_REFUSALS.has(data?.error_code)) {
@@ -186,7 +187,7 @@ export const notifyUploadError = (err, fallbackMessage) => {
     return;
   }
   globalToast.error(
-    data?.message || data?.detail || err?.message || fallbackMessage,
+    extractErrorMessage(err, fallbackMessage),
     { duration: UPLOAD_TOAST_DURATION },
   );
 };

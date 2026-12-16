@@ -34,6 +34,7 @@ import {
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 const ZohoSalesBillDetail = () => {
@@ -799,10 +800,10 @@ const ZohoSalesBillDetail = () => {
       globalToast.success("Sales invoice verified successfully!");
     } catch (error) {
       console.error("Verification failed:", error);
-      const errorMessage =
-        error?.response?.data?.message ||
-        error?.message ||
-        "Verification failed. Please try again.";
+      const errorMessage = extractErrorMessage(
+        error,
+        "Verification failed. Please try again.",
+      );
 
       globalToast.error(errorMessage);
 
@@ -825,11 +826,7 @@ const ZohoSalesBillDetail = () => {
       refetch(); // Refresh the data to show updated status
     } catch (error) {
       console.error("Failed to sync sales invoice:", error);
-      globalToast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Failed to sync sales invoice",
-      );
+      globalToast.error(extractErrorMessage(error, "Failed to sync sales invoice"));
     } finally {
       setIsSyncing(false);
     }
