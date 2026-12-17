@@ -1331,7 +1331,21 @@ const TallySalesBillDetail = () => {
   // also gone.
   const handleDateChange = (name, value) => {
     // Always update the value first so typing feels responsive.
-    handleFormChange(name, value);
+    if (name === "dateIssued") {
+      // The due date trails the bill date while nothing else is in it:
+      // blank, or still equal to the bill date it was defaulted from. A
+      // due date the invoice supplied, or one typed here, is kept.
+      setCustomerForm((prev) => ({
+        ...prev,
+        dateIssued: value,
+        dueDate:
+          !prev.dueDate || prev.dueDate === prev.dateIssued
+            ? value
+            : prev.dueDate,
+      }));
+    } else {
+      handleFormChange(name, value);
+    }
 
     // Then surface a non-blocking inline error if it's invalid. Empty
     // values clear the error. Errors only appear on a fully-formed but
@@ -4431,20 +4445,6 @@ const TallySalesBillDetail = () => {
                     {cur}
                     {toMoneyString(billSummaryForm.total, "0.00")}
                   </div>
-                  {billInfo?.status && (
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Status:{" "}
-                      <span
-                        className={`${BADGE} ${
-                          isLocked
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                        }`}
-                      >
-                        {billInfo.status}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 

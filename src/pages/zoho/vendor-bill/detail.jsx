@@ -36,7 +36,7 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 const ZohoVendorBillDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -278,7 +278,21 @@ const ZohoVendorBillDetail = () => {
       globalToast("error", errorMessage);
       return; // Don't update the state with invalid date
     }
-    handleFormChange(name, value);
+    if (name === "dateIssued") {
+      // The due date trails the bill date while nothing else is in it:
+      // blank, or still equal to the bill date it was defaulted from. A
+      // due date the invoice supplied, or one typed here, is kept.
+      setVendorForm((prev) => ({
+        ...prev,
+        dateIssued: value,
+        dueDate:
+          !prev.dueDate || prev.dueDate === prev.dateIssued
+            ? value
+            : prev.dueDate,
+      }));
+    } else {
+      handleFormChange(name, value);
+    }
   };
 
   // Calculate total amount automatically
@@ -1534,20 +1548,6 @@ const ZohoVendorBillDetail = () => {
                     {cur}
                     {Number(parseFloat(billSummaryForm.total) || 0).toFixed(2)}
                   </div>
-                  {vendorBillData?.status && (
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Status:{" "}
-                      <span
-                        className={`${BADGE} ${
-                          isLocked
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                        }`}
-                      >
-                        {vendorBillData.status}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 

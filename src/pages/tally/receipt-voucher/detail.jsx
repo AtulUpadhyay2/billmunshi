@@ -811,7 +811,21 @@ const TallyReceiptVoucherDetail = () => {
   // also gone.
   const handleDateChange = (name, value) => {
     // Always update the value first so typing feels responsive.
-    handleFormChange(name, value);
+    if (name === "billDate") {
+      // The due date trails the bill date while nothing else is in it:
+      // blank, or still equal to the bill date it was defaulted from. A
+      // due date the invoice supplied, or one typed here, is kept.
+      setBillForm((prev) => ({
+        ...prev,
+        billDate: value,
+        dueDate:
+          !prev.dueDate || prev.dueDate === prev.billDate
+            ? value
+            : prev.dueDate,
+      }));
+    } else {
+      handleFormChange(name, value);
+    }
 
     if (!value) {
       setDateErrors((prev) => ({ ...prev, [name]: "" }));
@@ -3557,20 +3571,6 @@ const TallyReceiptVoucherDetail = () => {
                 {cur}
                 {Number(parseFloat(billForm.totalAmount) || 0).toFixed(2)}
               </div>
-              {billInfo?.status && (
-                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Status:{" "}
-                  <span
-                    className={`${BADGE} ${
-                      isLocked
-                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                        : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                    }`}
-                  >
-                    {billInfo.status}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 

@@ -34,7 +34,7 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 const ZohoExpenseBillDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -243,7 +243,21 @@ const ZohoExpenseBillDetail = () => {
       globalToast("error", errorMessage);
       return; // Don't update the state with invalid date
     }
-    handleFormChange(name, value);
+    if (name === "billDate") {
+      // The due date trails the bill date while nothing else is in it:
+      // blank, or still equal to the bill date it was defaulted from. A
+      // due date the invoice supplied, or one typed here, is kept.
+      setBillForm((prev) => ({
+        ...prev,
+        billDate: value,
+        dueDate:
+          !prev.dueDate || prev.dueDate === prev.billDate
+            ? value
+            : prev.dueDate,
+      }));
+    } else {
+      handleFormChange(name, value);
+    }
   };
 
   // Utility function to check if file is PDF
@@ -1189,20 +1203,6 @@ const ZohoExpenseBillDetail = () => {
                     {cur}
                     {Number(parseFloat(billForm.totalAmount) || 0).toFixed(2)}
                   </div>
-                  {expenseBillData?.status && (
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Status:{" "}
-                      <span
-                        className={`${BADGE} ${
-                          isLocked
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                        }`}
-                      >
-                        {expenseBillData.status}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 

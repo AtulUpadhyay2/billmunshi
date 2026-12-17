@@ -35,7 +35,7 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 
 const ZohoJournalEntryDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -253,7 +253,21 @@ const ZohoJournalEntryDetail = () => {
       globalToast("error", errorMessage);
       return; // Don't update the state with invalid date
     }
-    handleFormChange(name, value);
+    if (name === "entryDate") {
+      // The due date trails the bill date while nothing else is in it:
+      // blank, or still equal to the bill date it was defaulted from. A
+      // due date the invoice supplied, or one typed here, is kept.
+      setJournalEntryForm((prev) => ({
+        ...prev,
+        entryDate: value,
+        dueDate:
+          !prev.dueDate || prev.dueDate === prev.entryDate
+            ? value
+            : prev.dueDate,
+      }));
+    } else {
+      handleFormChange(name, value);
+    }
   };
 
   // Utility function to check if file is PDF
@@ -1292,20 +1306,6 @@ const ZohoJournalEntryDetail = () => {
                     {cur}
                     {Number(parseFloat(journalEntryForm.totalAmount) || 0).toFixed(2)}
                   </div>
-                  {journalEntryData?.status && (
-                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Status:{" "}
-                      <span
-                        className={`${BADGE} ${
-                          isLocked
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400"
-                        }`}
-                      >
-                        {journalEntryData.status}
-                      </span>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -1333,12 +1333,12 @@ const ZohoJournalEntryDetail = () => {
                     />
                   </FieldCell>
 
-                  <FieldCell label="Bill date" error={dateErrors.billDate}>
+                  <FieldCell label="Bill date" error={dateErrors.entryDate}>
                     <input
                       type="date"
-                      value={journalEntryForm.billDate}
+                      value={journalEntryForm.entryDate}
                       onChange={(e) =>
-                        handleDateChange("billDate", e.target.value)
+                        handleDateChange("entryDate", e.target.value)
                       }
                       min="1900-01-01"
                       max="2100-12-31"
