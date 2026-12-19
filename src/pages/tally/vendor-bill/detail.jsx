@@ -63,6 +63,7 @@ import {
   taxOnLine,
   netOfTax,
   evenGstHalves,
+  equalHalvesToleranceForLines,
   rateOf,
 } from "@/utils/taxBase";
 import { toast } from "sonner";
@@ -625,10 +626,19 @@ const TallyVendorBillDetail = () => {
       lineGstSeenRef.current = true;
     }
 
+    // Correction 6b: the pair that reaches the voucher is equal too.
+    // Every line is evened below, so their sums normally are; this is
+    // the guard for the sums themselves, because a bill long enough can
+    // accumulate a gap out of lines that were each left alone.
+    const evened = evenGstHalves(
+      lineTaxTotals.cgst,
+      lineTaxTotals.sgst,
+      equalHalvesToleranceForLines((products || []).length),
+    );
     setBillSummaryForm((prev) => ({
       ...prev,
-      cgst: String(lineTaxTotals.cgst || 0),
-      sgst: String(lineTaxTotals.sgst || 0),
+      cgst: String(evened.cgst || 0),
+      sgst: String(evened.sgst || 0),
       igst: String(lineTaxTotals.igst || 0),
     }));
   }, [lineTaxTotals.cgst, lineTaxTotals.sgst, lineTaxTotals.igst, products]);
@@ -1167,9 +1177,16 @@ const TallyVendorBillDetail = () => {
   // read a paisa apart. Runs once the lines are up and only on a
   // rounding-sized gap, so a genuinely odd pair is left for the
   // extraction check to report rather than quietly reshaped.
+  //
+  // Correction 6b: a locked bill is evened too. It used to be skipped,
+  // and since the figures under Sub Total are the sums of these lines,
+  // a verified bill printed the raw pair — 9.93 against 9.92 — which is
+  // exactly the complaint. Nothing is saved from a locked bill, so this
+  // only decides what the summary shows, and it now shows the pair the
+  // voucher is actually made of.
   const halvesEvenedRef = useRef(false);
   useEffect(() => {
-    if (halvesEvenedRef.current || isLocked) return;
+    if (halvesEvenedRef.current) return;
     if (!products || products.length === 0) return;
     const carriesTax = products.some(
       (p) => (parseFloat(p.cgst) || 0) !== 0 || (parseFloat(p.sgst) || 0) !== 0,
@@ -1602,8 +1619,34 @@ const TallyVendorBillDetail = () => {
       });
     }
 
+    // Correction 56: whatever the setup page mapped is selectable here.
+    //
+    // This list is scoped to the purchase and expense Chart-of-Accounts
+    // parent groups, while Additional Adjustments on the setup page
+    // picks from the WHOLE chart. A Round Off ledger sitting under a
+    // group that is in neither — which is the normal place for it — was
+    // therefore absent, and both the config auto-pick below and the
+    // bill's own stored ledger need the option to exist: one checks the
+    // list before selecting, the other has no label to render without
+    // it. The mapping was saved, displayed on the setup page, and
+    // dropped on the floor by every bill.
+    const cfg = configResponse?.data;
+    if (cfg) {
+      [
+        ["cess_ledger", "cess_ledger_name"],
+        ["discount_ledger", "discount_ledger_name"],
+        ["freight_ledger", "freight_ledger_name"],
+        ["round_off_ledger", "round_off_ledger_name"],
+      ].forEach(([idKey, nameKey]) => {
+        const id = cfg[idKey];
+        if (!id || seenIds.has(id)) return;
+        seenIds.add(id);
+        options.push({ id, name: cfg[nameKey] || "", type: "Configured" });
+      });
+    }
+
     return options;
-  }, [purchaseLedgersData, expenseLedgersData]);
+  }, [purchaseLedgersData, expenseLedgersData, configResponse]);
 
   // Process masters data for item name dropdown - Memoized
   const stockItemOptions = useMemo(() => {
@@ -2688,6 +2731,28 @@ const TallyVendorBillDetail = () => {
     setPendingVendorId(null);
   }, [pendingVendorId, vendorOptions]);
 
+  // Correction 55: the same for a stock item created from a line's "+".
+  // The item was created and the row it was created from stayed empty
+  // and outlined red, because nothing told the row about it — the "+"
+  // had no ``onCreated`` at all. The row is remembered by its own id,
+  // not its index, so a row added or removed while the modal is open
+  // cannot send the item to the wrong line.
+  const [pendingItem, setPendingItem] = useState(null);
+  const handleItemCreated = (rowId) => (item) => {
+    if (item?.id) setPendingItem({ rowId, itemId: item.id });
+  };
+  useEffect(() => {
+    if (!pendingItem) return;
+    if (!stockItemOptions.some((i) => i.id === pendingItem.itemId)) return;
+    const index = products.findIndex((p) => p.id === pendingItem.rowId);
+    if (index === -1) {
+      setPendingItem(null);
+      return;
+    }
+    handleItemNameSelect(index, pendingItem.itemId);
+    setPendingItem(null);
+  }, [pendingItem, stockItemOptions, products]);
+
   // Handle vendor deselection
   const handleVendorClear = () => {
     setVendorForm((prev) => ({
@@ -3248,6 +3313,7 @@ const TallyVendorBillDetail = () => {
   const handleSummaryTaxAmountChange = (rateKey, taxType, rawValue) => {
     const newTotal = parseFloat(rawValue);
     if (Number.isNaN(newTotal)) return;
+    const heads = taxType === "igst" ? ["igst"] : ["cgst", "sgst"];
 
     setProducts((prev) => {
       const bucketIndexes = [];
@@ -3275,7 +3341,14 @@ const TallyVendorBillDetail = () => {
         }
         share = Math.round(share * 100) / 100;
         allocated = Math.round((allocated + share) * 100) / 100;
-        next[idx] = { ...next[idx], [taxType]: share.toFixed(2) };
+        // Correction 6b: CGST and SGST are one tax typed in two boxes.
+        // Whichever of the two the operator edits, the figure they typed
+        // is what lands — on both heads. Editing one alone is the other
+        // way the pair came out uneven, and the box being typed in is
+        // never rewritten.
+        heads.forEach((head) => {
+          next[idx] = { ...next[idx], [head]: share.toFixed(2) };
+        });
       });
       return next;
     });
@@ -4903,6 +4976,7 @@ const TallyVendorBillDetail = () => {
                                     kind="item"
                                     disabled={isLocked}
                                     title="Item not in the list? Create one"
+                                    onCreated={handleItemCreated(product.id)}
                                     // Seed the New Item modal with OCR-derived
                                     // fields from this line so the user doesn't retype.
                                     itemDefaultName={

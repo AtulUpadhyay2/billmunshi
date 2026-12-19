@@ -109,14 +109,40 @@ export const netOfTax = (taxableValue, rateText, inclusive) => {
  */
 export const EQUAL_HALVES_TOLERANCE = 0.05;
 
-export const evenGstHalves = (cgstValue, sgstValue) => {
+export const evenGstHalves = (
+  cgstValue,
+  sgstValue,
+  tolerance = EQUAL_HALVES_TOLERANCE,
+) => {
   const cgst = parseFloat(cgstValue) || 0;
   const sgst = parseFloat(sgstValue) || 0;
   if (!cgst || !sgst) return { cgst, sgst, changed: false };
-  const gap = Math.abs(cgst - sgst);
-  if (gap === 0 || gap > EQUAL_HALVES_TOLERANCE) {
+  // Compared and halved in whole paise. In rupees, 1000.10 - 999.90 is
+  // 0.20000000000004 and sat outside a 0.20 tolerance, and halving
+  // 2293.33 + 2293.32 landed on 2293.32499… and rounded down — two
+  // answers that followed from binary fractions rather than from money.
+  const cgstPaise = Math.round(cgst * 100);
+  const sgstPaise = Math.round(sgst * 100);
+  const gapPaise = Math.abs(cgstPaise - sgstPaise);
+  if (gapPaise === 0 || gapPaise > Math.round(tolerance * 100)) {
     return { cgst, sgst, changed: false };
   }
-  const half = Math.round(((cgst + sgst) / 2) * 100) / 100;
+  const half = Math.round((cgstPaise + sgstPaise) / 2) / 100;
   return { cgst: half, sgst: half, changed: true };
 };
+
+/**
+ * Correction 6b — the same rule for the pair at the BOTTOM of the bill.
+ *
+ * The bill-level CGST and SGST are the sums of the per-line figures, so
+ * each line that was read a paisa apart adds a paisa to the gap: twenty
+ * such lines put the two boxes twenty paise apart with no single line
+ * further out than a rounding step. The per-line tolerance would read
+ * that accumulated gap as a genuine disagreement and leave it, which is
+ * how a bill summary came to print 5193.35 against 5193.33.
+ *
+ * So the tolerance at bill level grows with the number of lines the sum
+ * was taken over, and stays at the per-line figure for a short bill.
+ */
+export const equalHalvesToleranceForLines = (lineCount) =>
+  Math.max(EQUAL_HALVES_TOLERANCE, 0.01 * (parseInt(lineCount, 10) || 0));
