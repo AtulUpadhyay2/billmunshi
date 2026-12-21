@@ -126,6 +126,26 @@ export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
         return enabledModuleNames.includes("tally");
       }
 
+      // Handle the Tally Banking group (Transactions, Statements) and the
+      // GST group (Import 2A, Transactions).
+      //
+      // Enumeration debt, deliberately taken: every Tally group gets its
+      // own branch here, so adding one means remembering this file. The
+      // honest fix is to derive the gate from the children's path prefix
+      // instead of matching titles — the same mistake that once dropped
+      // the sales/receipt parent groups. Not done in the same pass that
+      // introduced these two, because the Tally Settings group would be
+      // caught by the derived rule and needs its own gate.
+      if (
+        (item.title === "Banking" || item.title === "GST") &&
+        item.child &&
+        item.child.some(
+          (child) => child.childlink && child.childlink.startsWith("/tally/"),
+        )
+      ) {
+        return enabledModuleNames.includes("tally");
+      }
+
       // Handle the Tally Sales group (Sales Voucher, Receipt Voucher)
       if (
         item.title === "Sales" &&

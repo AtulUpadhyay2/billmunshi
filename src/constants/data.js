@@ -185,6 +185,43 @@ export const menuItems = [
     link: "/tally/journal-entry",
   },
 
+  // Banking and GST follow Journal Entry in the order the client asked
+  // for. Banking turns a bank statement into Receipt/Payment/Contra
+  // vouchers; GST turns a GSTR-2A export into journal entries.
+  {
+    title: "Banking",
+    isHide: true,
+    icon: "heroicons-outline:library",
+    link: "#",
+    child: [
+      {
+        childtitle: "Transactions",
+        childlink: "/tally/banking/transactions",
+      },
+      {
+        childtitle: "Statements",
+        childlink: "/tally/banking/statements",
+      },
+    ],
+  },
+
+  {
+    title: "GST",
+    isHide: true,
+    icon: "heroicons-outline:document-text",
+    link: "#",
+    child: [
+      {
+        childtitle: "Import 2A",
+        childlink: "/tally/gst/import-2a",
+      },
+      {
+        childtitle: "Transactions",
+        childlink: "/tally/gst/transactions",
+      },
+    ],
+  },
+
 
   {
     title: "Tally Settings",

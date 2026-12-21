@@ -86,6 +86,16 @@ const TallySalesBillDetail = lazy(
 );
 
 const TallyExpenseBill = lazy(() => import("./pages/tally/expense-bill"));
+const TallyBankTransactions = lazy(
+  () => import("./pages/tally/banking/transactions"),
+);
+const TallyBankStatements = lazy(
+  () => import("./pages/tally/banking/statements"),
+);
+const TallyGstImport2A = lazy(() => import("./pages/tally/gst/import-2a"));
+const TallyGstTransactions = lazy(
+  () => import("./pages/tally/gst/transactions"),
+);
 const TallyExpenseBillDetail = lazy(
   () => import("./pages/tally/expense-bill/detail"),
 );
@@ -332,6 +342,19 @@ function App() {
             element={
               <PerBill><TallyExpenseBillDetail /></PerBill>
             }
+          />
+          <Route
+            path="tally/banking/transactions"
+            element={<TallyBankTransactions />}
+          />
+          <Route
+            path="tally/banking/statements"
+            element={<TallyBankStatements />}
+          />
+          <Route path="tally/gst/import-2a" element={<TallyGstImport2A />} />
+          <Route
+            path="tally/gst/transactions"
+            element={<TallyGstTransactions />}
           />
           <Route path="tally/expense-bill" element={<TallyExpenseBill />} />
           <Route

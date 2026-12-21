@@ -1663,6 +1663,19 @@ const TallyVendorBillDetail = () => {
     }));
   }, [mastersData]);
 
+  // Units actually in use in this org's stock masters, offered as
+  // suggestions on the line's Unit box. A datalist rather than a select:
+  // Tally accepts any unit symbol, and an invoice can name one the
+  // masters have not seen yet.
+  const unitSuggestions = useMemo(() => {
+    const seen = new Set();
+    stockItemOptions.forEach((item) => {
+      const unit = (item.unit || "").trim();
+      if (unit) seen.add(unit);
+    });
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [stockItemOptions]);
+
   // Update form when data is loaded
   useEffect(() => {
     if (vendorBillData) {
@@ -4894,7 +4907,12 @@ const TallyVendorBillDetail = () => {
                       scroller below still caps a long bill. */}
                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
                     <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-                      <table className="w-full min-w-[1180px]">
+                      <datalist id="tally-stock-units">
+                        {unitSuggestions.map((unit) => (
+                          <option key={unit} value={unit} />
+                        ))}
+                      </datalist>
+                      <table className="w-full min-w-[1270px]">
                         <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                           <tr>
                             {productSync && (
@@ -4936,6 +4954,9 @@ const TallyVendorBillDetail = () => {
                             </th>
                             <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[80px]">
                               Quantity
+                            </th>
+                            <th className="px-3 py-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[90px]">
+                              Unit
                             </th>
                             <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[100px]">
                               Amount
@@ -5156,6 +5177,32 @@ const TallyVendorBillDetail = () => {
                                   }`}
                                   min="0"
                                   step="1"
+                                />
+                              </td>
+
+                              {/* Unit (Nos, Kg, Pcs...). Already stored on
+                                  the line and already sent to Tally — it
+                                  was only never shown, so a misread unit
+                                  could not be corrected here. */}
+                              <td className="px-3 py-2">
+                                <input
+                                  type="text"
+                                  list="tally-stock-units"
+                                  value={product.unit || ""}
+                                  onChange={(e) =>
+                                    handleProductChange(
+                                      index,
+                                      "unit",
+                                      e.target.value,
+                                    )
+                                  }
+                                  placeholder="Nos"
+                                  disabled={isLocked}
+                                  className={`${CONTROL_NUM} text-center ${
+                                    isLocked
+                                      ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
+                                      : ""
+                                  }`}
                                 />
                               </td>
 
