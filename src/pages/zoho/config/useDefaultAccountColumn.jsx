@@ -1,3 +1,4 @@
+import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
@@ -66,7 +67,7 @@ const useDefaultAccountColumn = (contactType) => {
     () =>
       (accountsData?.results || []).map((a) => ({
         value: a.id,
-        label: a.accountName,
+        label: accountOptionLabel(a),
       })),
     [accountsData]
   );

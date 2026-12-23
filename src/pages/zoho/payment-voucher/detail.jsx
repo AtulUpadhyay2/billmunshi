@@ -1,3 +1,4 @@
+import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
@@ -963,7 +964,7 @@ const ZohoPaymentVoucherDetail = () => {
                         options={
                           chartOfAccountsData?.results?.map((account) => ({
                             value: account.id,
-                            label: account.accountName,
+                            label: accountOptionLabel(account),
                           })) || []
                         }
                         value={paymentForm.selectedAccount || ""}

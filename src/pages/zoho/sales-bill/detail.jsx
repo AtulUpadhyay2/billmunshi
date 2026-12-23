@@ -1,3 +1,4 @@
+import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -1516,7 +1517,7 @@ const ZohoSalesBillDetail = () => {
                                   chartOfAccountsData?.results?.map(
                                     (account) => ({
                                       value: account.id,
-                                      label: account.accountName,
+                                      label: accountOptionLabel(account),
                                     }),
                                   ) || []
                                 }
@@ -1584,7 +1585,7 @@ const ZohoSalesBillDetail = () => {
                                       chartOfAccountsData?.results?.map(
                                         (account) => ({
                                           value: account.id,
-                                          label: account.accountName,
+                                          label: accountOptionLabel(account),
                                         }),
                                       ) || []
                                     }
@@ -1904,7 +1905,7 @@ const ZohoSalesBillDetail = () => {
                           options={
                             chartOfAccountsData?.results?.map((account) => ({
                               value: account.id,
-                              label: account.accountName,
+                              label: accountOptionLabel(account),
                             })) || []
                           }
                           value={discountForm.discount_account || ""}

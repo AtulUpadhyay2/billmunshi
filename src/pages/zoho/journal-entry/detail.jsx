@@ -1,3 +1,4 @@
+import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
@@ -415,6 +416,7 @@ const ZohoJournalEntryDetail = () => {
       id: account.id,
       accountId: account.account_id,
       accountName: account.account_name,
+      accountType: account.account_type,
     };
     queryClient.setQueriesData(
       { queryKey: ["zohoAllChartOfAccounts", selectedOrganization?.id] },
@@ -1608,7 +1610,7 @@ const ZohoJournalEntryDetail = () => {
                                     renderOption={(account) => (
                                       <div className="flex flex-col py-1">
                                         <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                          {account.accountName}
+                                          {accountOptionLabel(account)}
                                         </div>
                                       </div>
                                     )}
