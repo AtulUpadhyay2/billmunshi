@@ -1,4 +1,4 @@
-import { accountOptionLabel } from "@/utils/zohoAccounts";
+import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -900,7 +900,9 @@ const ZohoVendorBillDetail = () => {
   };
 
   // Handle verification
-  const handleVerification = async () => {
+  const handleVerification = async (options = {}) => {
+    // Sync calls this first so line edits are saved before posting.
+    const silent = options?.silent === true;
     try {
       setVerificationStatus(null);
       setVerificationMessage("");
@@ -910,28 +912,28 @@ const ZohoVendorBillDetail = () => {
         globalToast.error("Please select a vendor");
         setVerificationStatus("error");
         setVerificationMessage("Please select a vendor");
-        return;
+        return false;
       }
 
       if (!vendorForm.invoiceNumber.trim()) {
         globalToast.error("Invoice number is required");
         setVerificationStatus("error");
         setVerificationMessage("Invoice number is required");
-        return;
+        return false;
       }
 
       if (!vendorForm.dateIssued) {
         globalToast.error("Date issued is required");
         setVerificationStatus("error");
         setVerificationMessage("Date issued is required");
-        return;
+        return false;
       }
 
       if (!billSummaryForm.total || parseFloat(billSummaryForm.total) <= 0) {
         globalToast.error("Valid total amount is required");
         setVerificationStatus("error");
         setVerificationMessage("Valid total amount is required");
-        return;
+        return false;
       }
 
       // Check if at least one product exists with valid data
@@ -946,7 +948,7 @@ const ZohoVendorBillDetail = () => {
         setVerificationMessage(
           "Add at least one product with a rate and quantity",
         );
-        return;
+        return false;
       }
 
       // Check if all products have chart of accounts
@@ -959,7 +961,7 @@ const ZohoVendorBillDetail = () => {
         setVerificationMessage(
           "Please select Chart of Accounts for all products",
         );
-        return;
+        return false;
       }
 
       // Check if all products have taxes
@@ -968,7 +970,7 @@ const ZohoVendorBillDetail = () => {
         globalToast.error("Please select Taxes for all products");
         setVerificationStatus("error");
         setVerificationMessage("Please select Taxes for all products");
-        return;
+        return false;
       }
 
       // Check if discount account is required but not selected
@@ -984,7 +986,7 @@ const ZohoVendorBillDetail = () => {
         setVerificationMessage(
           "Please select Discount Account when discount is provided",
         );
-        return;
+        return false;
       }
 
       // Prepare the verification data based on the structure you provided
@@ -1050,8 +1052,10 @@ const ZohoVendorBillDetail = () => {
         billData: verificationData,
       });
 
-      // Show success toast
-      globalToast.success("Vendor bill verified successfully!");
+      if (!silent) {
+        globalToast.success("Vendor bill verified successfully!");
+      }
+      return true;
 
       // setVerificationStatus('success');
       // setVerificationMessage('Vendor bill verified successfully');
@@ -1072,6 +1076,7 @@ const ZohoVendorBillDetail = () => {
 
       setVerificationStatus("error");
       setVerificationMessage(errorMessage);
+      return false;
     }
   };
 
@@ -1079,6 +1084,11 @@ const ZohoVendorBillDetail = () => {
   const handleSync = async () => {
     try {
       setIsSyncing(true);
+
+      // Line edits live in local state until a save. Posting without one
+      // sent Zoho the previous values, so save first and stop if it fails.
+      const saved = await handleVerification({ silent: true });
+      if (!saved) return;
 
       await syncVendorBill({
         organizationId: selectedOrganization?.id,
@@ -1816,7 +1826,7 @@ const ZohoVendorBillDetail = () => {
                               <span className="text-red-500">*</span>
                               <ApplyLedgerToAll
                                 options={
-                                  chartOfAccountsData?.results?.map(
+                                  billLineAccounts(chartOfAccountsData?.results).map(
                                     (account) => ({
                                       value: account.id,
                                       label: accountOptionLabel(account),
@@ -1890,7 +1900,7 @@ const ZohoVendorBillDetail = () => {
                                 >
                                   <SearchableDropdown
                                     options={
-                                      chartOfAccountsData?.results?.map(
+                                      billLineAccounts(chartOfAccountsData?.results).map(
                                         (account) => ({
                                           value: account.id,
                                           label: accountOptionLabel(account),
@@ -2424,7 +2434,7 @@ const ZohoVendorBillDetail = () => {
                       >
                         <SearchableDropdown
                           options={
-                            chartOfAccountsData?.results?.map((account) => ({
+                            billLineAccounts(chartOfAccountsData?.results).map((account) => ({
                               value: account.id,
                               label: accountOptionLabel(account),
                             })) || []

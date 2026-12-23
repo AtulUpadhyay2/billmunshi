@@ -1,4 +1,4 @@
-import { accountOptionLabel } from "@/utils/zohoAccounts";
+import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
 import React, { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
@@ -1480,7 +1480,7 @@ const ZohoExpenseBillDetail = () => {
                               Expense Accounts{" "}
                               <span className="text-red-500">*</span>
                               <ApplyLedgerToAll
-                                options={chartOfAccountsData?.results || []}
+                                options={billLineAccounts(chartOfAccountsData?.results)}
                                 value={bulkAccountId}
                                 onChange={setBulkAccountId}
                                 onApply={handleChartOfAccountsApplyAll}
@@ -1542,7 +1542,7 @@ const ZohoExpenseBillDetail = () => {
                                   }`}
                                 >
                                   <SearchableDropdown
-                                    options={chartOfAccountsData?.results || []}
+                                    options={billLineAccounts(chartOfAccountsData?.results)}
                                     value={item.chart_of_accounts_id || null}
                                     onChange={(accountId) => {
                                       const newItems = [...expenseItems];

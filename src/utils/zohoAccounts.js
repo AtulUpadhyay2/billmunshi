@@ -1,19 +1,28 @@
 /**
- * How a chart-of-accounts head is labelled in a picker.
+ * Chart-of-accounts heads in a picker.
  *
  * The list holds every head in the client's books — bank, equity,
- * receivables, income — because that is what Zoho returns. Zoho then
- * refuses a voucher that uses the wrong kind with "Involved account
- * types are not applicable" and names nothing, so the operator had no
- * way to tell a purchase head from a bank one before pressing Sync.
+ * receivables, income — because that is what Zoho returns. On a bill
+ * line Zoho then refuses the voucher with "Involved account types are
+ * not applicable" and names nothing.
  *
- * The type is not used to filter the list: Zoho's docs do not state
- * which types each voucher accepts, and a guessed filter would hide
- * heads that are genuinely usable. Showing it is what we can do without
- * inventing a rule.
+ * Control and money accounts are therefore kept out of bill-line
+ * pickers. They stay in the journal, payment and receipt pickers,
+ * where they are the correct answer.
  */
-export const accountOptionLabel = (account) => {
-  const name = account?.accountName || "";
-  const type = (account?.accountType || "").replace(/_/g, " ").trim();
-  return type ? `${name} · ${type}` : name;
-};
+
+const NEVER_ON_A_BILL_LINE = new Set([
+  "accounts_payable",
+  "accounts_receivable",
+  "bank",
+  "cash",
+  "credit_card",
+]);
+
+export const accountOptionLabel = (account) => account?.accountName || "";
+
+/** The heads a bill line may use. A head of unknown type is kept. */
+export const billLineAccounts = (accounts) =>
+  (accounts || []).filter(
+    (account) => !NEVER_ON_A_BILL_LINE.has(account?.accountType),
+  );

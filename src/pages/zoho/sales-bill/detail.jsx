@@ -1,4 +1,4 @@
-import { accountOptionLabel } from "@/utils/zohoAccounts";
+import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -1514,7 +1514,7 @@ const ZohoSalesBillDetail = () => {
                               <span className="text-red-500">*</span>
                               <ApplyLedgerToAll
                                 options={
-                                  chartOfAccountsData?.results?.map(
+                                  billLineAccounts(chartOfAccountsData?.results).map(
                                     (account) => ({
                                       value: account.id,
                                       label: accountOptionLabel(account),
@@ -1582,7 +1582,7 @@ const ZohoSalesBillDetail = () => {
                                 >
                                   <SearchableDropdown
                                     options={
-                                      chartOfAccountsData?.results?.map(
+                                      billLineAccounts(chartOfAccountsData?.results).map(
                                         (account) => ({
                                           value: account.id,
                                           label: accountOptionLabel(account),
@@ -1903,7 +1903,7 @@ const ZohoSalesBillDetail = () => {
                       >
                         <SearchableDropdown
                           options={
-                            chartOfAccountsData?.results?.map((account) => ({
+                            billLineAccounts(chartOfAccountsData?.results).map((account) => ({
                               value: account.id,
                               label: accountOptionLabel(account),
                             })) || []
