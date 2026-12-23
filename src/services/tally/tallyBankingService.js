@@ -31,6 +31,44 @@ export const flattenGroupedLedgers = (data) => {
   return out;
 };
 
+/**
+ * Put a just-created ledger into this page's own ledger caches.
+ *
+ * `useQuickCreateLedger` invalidates the *bill* screens' query keys;
+ * this grid reads `["bankingLedgers", orgId, parentType]`, which is not
+ * among them. Unseeded, the ledger is created and selected and the box
+ * still shows its placeholder, because `SearchableDropdown` resolves the
+ * label out of `options` — the same failure the bill screens already hit
+ * once, which is why `seedLedgerCaches` exists next door.
+ *
+ * Only a parent group the cache already holds is seeded: inventing one
+ * would mean inventing a parent id the server never issued. For a
+ * genuinely new group the invalidation below is what brings it in.
+ */
+export const useSeedBankingLedger = () => {
+  const queryClient = useQueryClient();
+  return (organizationId, parentTypes, ledger) => {
+    if (!ledger?.id || !ledger?.name) return;
+    const groupName = ledger.parent_ledger_name || ledger.parent;
+    parentTypes.forEach((parentType) => {
+      const key = ["bankingLedgers", organizationId, parentType];
+      queryClient.setQueryData(key, (old) => {
+        const group = groupName ? old?.grouped_ledgers?.[groupName] : null;
+        if (!group || !Array.isArray(group.ledgers)) return old;
+        if (group.ledgers.some((l) => l.id === ledger.id)) return old;
+        return {
+          ...old,
+          grouped_ledgers: {
+            ...old.grouped_ledgers,
+            [groupName]: { ...group, ledgers: [...group.ledgers, ledger] },
+          },
+        };
+      });
+      queryClient.invalidateQueries({ queryKey: key });
+    });
+  };
+};
+
 /** Ledgers under one TallyConfig parent group. */
 export const useLedgersByParentType = (organizationId, parentType, options = {}) =>
   useQuery({
@@ -192,6 +230,48 @@ export const useDeleteBankTransaction = () => {
         `banking/org/${organizationId}/transactions/${transactionId}/delete/`,
         { method: "DELETE", headers: JSON_HEADERS },
       ),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["bankTransactions", variables.organizationId],
+      });
+    },
+  });
+};
+
+/**
+ * Save — persist the edits and run the sync gate, queueing nothing.
+ *
+ * The Verify button of the bill detail screens, for this grid: the
+ * response carries `blocked`, the rows Tally would refuse, so the
+ * operator learns it before Sync rather than after.
+ */
+export const useSaveBankTransactions = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, transactions }) =>
+      apiFetch(`banking/org/${organizationId}/transactions/save/`, {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ transactions }),
+      }),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["bankTransactions", variables.organizationId],
+      });
+    },
+  });
+};
+
+/** Pull queued rows back to Draft, so the bridge stops being served them. */
+export const useUnqueueBankTransactions = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, transactionIds }) =>
+      apiFetch(`banking/org/${organizationId}/transactions/unqueue/`, {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ transaction_ids: transactionIds }),
+      }),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["bankTransactions", variables.organizationId],

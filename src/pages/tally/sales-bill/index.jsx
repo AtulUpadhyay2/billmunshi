@@ -15,6 +15,7 @@ import { useMoveTallySalesBills } from "@/services/tally/tallySalesBillService";
 const TallySalesBill = () => {
   return (
     <BillsList
+      partySide="customer"
       variant="vendor"
       module="tally"
       useUploadTargets={useTallyUploadTargets}

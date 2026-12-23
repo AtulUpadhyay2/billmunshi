@@ -67,12 +67,15 @@ const ResetPasswordForm = () => {
     );
   }
 
-  const onSubmit = async ({ new_password }) => {
+  const onSubmit = async ({ new_password, confirm_password }) => {
     try {
+      // confirm_password is required by the endpoint, which checks the
+      // match itself. Validating it here and then dropping it from the
+      // body made every reset fail with "This field is required".
       await apiFetch("auth/password/confirm/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uidb64, token, new_password }),
+        body: JSON.stringify({ uidb64, token, new_password, confirm_password }),
       });
       toast.success("Password reset successful. Please sign in.");
       navigate("/auth/login", { replace: true });

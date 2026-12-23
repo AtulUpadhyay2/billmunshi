@@ -15,6 +15,7 @@ import { useZohoUploadTargets } from "@/services/zoho/useZohoUploadTargets";
 const ZohoReceiptVoucher = () => {
   return (
     <BillsList
+      partySide="customer"
       variant="expense"
       module="zoho"
       useUploadTargets={useZohoUploadTargets}

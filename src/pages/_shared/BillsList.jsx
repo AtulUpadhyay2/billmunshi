@@ -357,6 +357,11 @@ const BillsList = ({
   // purchase bill has a vendor and expense ledgers, and the move would
   // carry neither across. Sales and Receipt pass false.
   allowMove = true,
+  // Which side of the ledger this page sits on. The party column held
+  // the same name on every list, so a sales invoice showed its customer
+  // under "Vendor name". The field behind it is unchanged — only what
+  // the operator is told it is.
+  partySide = "vendor",
 }) => {
   const navigate = useNavigate();
   const { selectedOrganization } = useSelector((state) => state.auth);
@@ -1163,7 +1168,9 @@ const BillsList = ({
                   <th className={`${thBase} hidden md:table-cell`}>Uploaded on</th>
                   {showBillFacts && (
                     <>
-                      <th className={`${thBase} hidden xl:table-cell`}>Vendor name</th>
+                      <th className={`${thBase} hidden xl:table-cell`}>
+                        {partySide === "customer" ? "Customer name" : "Vendor name"}
+                      </th>
                       <th className={`${thBase} hidden xl:table-cell`}>Invoice no.</th>
                       <th className={`${thBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
                         Invoice amount

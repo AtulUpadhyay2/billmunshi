@@ -1,5 +1,5 @@
 /**
- * Bank Statements — upload a bank's own Excel/CSV export, map its columns
+ * Bank Statements — upload a bank's own Excel/CSV/PDF export, map its columns
  * once, analyse it into transactions.
  *
  * Listed like the purchase-bill dashboard: one row per file, its status,
@@ -184,7 +184,7 @@ const BankStatements = () => {
             Bank Statements
           </h1>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Upload your bank's Excel or CSV export and analyze its transactions.
+            Upload your bank's Excel, CSV or PDF export and analyze its transactions.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -216,7 +216,7 @@ const BankStatements = () => {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
+            accept=".xlsx,.xls,.csv,.pdf"
             className="hidden"
             onChange={handleFilePicked}
           />

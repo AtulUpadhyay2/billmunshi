@@ -15,6 +15,7 @@ import { useZohoUploadTargets } from "@/services/zoho/useZohoUploadTargets";
 const ZohoSalesBill = () => {
   return (
     <BillsList
+      partySide="customer"
       variant="vendor"
       module="zoho"
       useUploadTargets={useZohoUploadTargets}

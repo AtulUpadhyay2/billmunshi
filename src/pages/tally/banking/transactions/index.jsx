@@ -2,20 +2,25 @@
  * Bank Transactions — the grid the client specified, in their column
  * order: what the statement said, then what we add.
  *
- *   Select | Date | Description | Deposit | Withdrawal
+ *   Select | Status | Date | Description | Deposit | Withdrawal
  *   | Ledger | Enable GST | GST Rate | Taxable Value
  *   | IGST amt+ledger | CGST amt+ledger | SGST amt+ledger | actions
  *
  * Deposit posts as a Receipt, withdrawal as a Payment, and a transfer to
  * another of the org's own accounts as a Contra — the voucher type is
- * shown on the row and can be overridden there. Sync queues the whole
- * selection as one batch.
+ * shown on the row and can be overridden there.
+ *
+ * Save runs the sync gate and persists; Sync queues the selection as one
+ * batch. Status is a column rather than an icon because the actions
+ * column sits off the right edge of this grid, which is why the client
+ * saw a successful sync change nothing at all.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { CONTROL_NUM } from "@/constants/ui";
 import { GST_RATE_PERCENTS } from "@/constants/gstRates";
 import { globalToast } from "@/utils/toast";
@@ -26,7 +31,10 @@ import {
   useGetBankStatements,
   useGetBankTransactions,
   useLedgersByParentType,
+  useSaveBankTransactions,
+  useSeedBankingLedger,
   useSyncBankTransactions,
+  useUnqueueBankTransactions,
   useUpdateBankTransactions,
 } from "@/services/tally/tallyBankingService";
 
@@ -55,8 +63,71 @@ const VOUCHER_STYLES = {
   Contra: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-400",
 };
 
+const STATE_STYLES = {
+  Draft: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+  Queued: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
+  // Handed to the bridge, not confirmed back. The feed will not offer it
+  // again, so this is the state an operator may have to act on.
+  Sent: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
+  Synced: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400",
+};
+
+//: States a row can still be pulled back out of.
+const REOPENABLE = new Set(["Queued", "Sent"]);
+
+const GST_HEADS = ["igst", "cgst", "sgst"];
+
+//: Parent groups each "+" can create into, and the caches a new ledger
+//: has to be seeded into so the box it came from can show its name.
+const LEDGER_PARENT_TYPES = [
+  "chart_of_accounts_expense_parents",
+  "vendor_parents",
+  "customer_parents",
+  "payment_parents",
+];
+const GST_PARENT_TYPES = {
+  igst: ["igst_parents"],
+  cgst: ["cgst_parents"],
+  sgst: ["sgst_parents"],
+};
+
+const NO_ERRORS = new Set();
+
+const ERROR_RING = "!border-rose-400 dark:!border-rose-500";
+
 const money = (value) =>
   Number(value || 0) === 0 ? "" : Number(value).toFixed(2);
+
+/**
+ * The row's empty-but-required pickers, by field name.
+ *
+ * Mirrors the backend gate in `banking/services/payload.py` so the grid
+ * says the same thing the Save and Sync endpoints do — but as the
+ * operator types, rather than after they press a button. A GST head
+ * carrying nothing needs no ledger, which is why the amount is tested
+ * and not merely `enable_gst`.
+ */
+const rowErrors = (row) => {
+  if (row.tally_synced) return NO_ERRORS;
+  const missing = new Set();
+  if (!row.ledger) missing.add("ledger");
+  if (row.enable_gst && row.voucher_type !== "Contra") {
+    GST_HEADS.forEach((head) => {
+      if (Number(row[head] || 0) !== 0 && !row[`${head}_ledger`]) {
+        missing.add(`${head}_ledger`);
+      }
+    });
+  }
+  return missing;
+};
+
+/** Draft -> Queued -> Synced, with a fallback for a pre-`sync_state` row. */
+const syncState = (row) => {
+  if (row.sync_state) return row.sync_state;
+  if (row.tally_synced) return "Synced";
+  if (row.status !== "Synced") return "Draft";
+  return row.handed_over_at ? "Sent" : "Queued";
+};
 
 const BankTransactions = () => {
   const navigate = useNavigate();
@@ -114,7 +185,17 @@ const BankTransactions = () => {
 
   const updateTransactions = useUpdateBankTransactions();
   const deleteTransaction = useDeleteBankTransaction();
+  const saveTransactions = useSaveBankTransactions();
   const syncTransactions = useSyncBankTransactions();
+  const unqueueTransactions = useUnqueueBankTransactions();
+  const seedBankingLedger = useSeedBankingLedger();
+
+  /** Replace the rows the server just spoke about, leave the rest alone. */
+  const applyResults = (results) => {
+    if (!results?.length) return;
+    const byId = new Map(results.map((r) => [r.id, r]));
+    setRows((prev) => prev.map((r) => byId.get(r.id) || r));
+  };
 
   /** Send one row's edit and replace the row with the server's answer. */
   const patchRow = async (id, patch) => {
@@ -123,13 +204,23 @@ const BankTransactions = () => {
         organizationId: orgId,
         transactions: [{ id, ...patch }],
       });
-      const updated = response?.results?.[0];
-      if (updated) {
-        setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      }
+      applyResults(response?.results);
     } catch (error) {
       globalToast.error(extractErrorMessage(error));
     }
+  };
+
+  /**
+   * Select the ledger the "+" just created into the box it came from.
+   *
+   * Keyed on the row **id**, never on its index: the grid re-sorts and
+   * re-filters under the operator, and an index-keyed callback has
+   * already written one row's pick onto another in this codebase.
+   */
+  const handleLedgerCreated = (rowId, field, parentTypes, ledger) => {
+    if (!ledger?.id) return;
+    seedBankingLedger(orgId, parentTypes, ledger);
+    patchRow(rowId, { [field]: ledger.id });
   };
 
   const toggle = (id) =>
@@ -140,7 +231,46 @@ const BankTransactions = () => {
       return next;
     });
 
+  const errorsByRow = useMemo(() => {
+    const map = new Map();
+    rows.forEach((row) => map.set(row.id, rowErrors(row)));
+    return map;
+  }, [rows]);
+
   const syncable = rows.filter((r) => selected.has(r.id) && !r.tally_synced);
+  const incomplete = syncable.filter((r) => errorsByRow.get(r.id)?.size);
+  const blocked = incomplete.length > 0;
+  const busy =
+    saveTransactions.isPending ||
+    syncTransactions.isPending ||
+    unqueueTransactions.isPending;
+
+  /**
+   * Save — the Verify of this grid: persist, gate, queue nothing.
+   *
+   * The money fields ride along explicitly because they live in local
+   * state until they lose focus; Save is the operator's way of flushing
+   * a figure they are still inside.
+   */
+  const handleSave = async () => {
+    try {
+      const result = await saveTransactions.mutateAsync({
+        organizationId: orgId,
+        transactions: syncable.map((r) => ({
+          id: r.id,
+          taxable_value: r.taxable_value || 0,
+          igst: r.igst || 0,
+          cgst: r.cgst || 0,
+          sgst: r.sgst || 0,
+        })),
+      });
+      applyResults(result.results);
+      if (result.blocked?.length) globalToast.error(result.blocked[0].reason);
+      else globalToast.success("Saved");
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error));
+    }
+  };
 
   const handleSync = async () => {
     try {
@@ -148,10 +278,24 @@ const BankTransactions = () => {
         organizationId: orgId,
         transactionIds: syncable.map((r) => r.id),
       });
+      applyResults(result.results);
       setSelected(new Set());
-      if (result.blocked?.length) {
-        globalToast.error(result.blocked[0].reason);
-      }
+      if (result.blocked?.length) globalToast.error(result.blocked[0].reason);
+      else globalToast.success(`Queued ${result.queued}`);
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error));
+    }
+  };
+
+  /** Take a queued row out of the feed again, while Tally has not posted it. */
+  const handleUnqueue = async (id) => {
+    try {
+      const result = await unqueueTransactions.mutateAsync({
+        organizationId: orgId,
+        transactionIds: [id],
+      });
+      applyResults(result.results);
+      if (result.blocked?.length) globalToast.error(result.blocked[0].reason);
     } catch (error) {
       globalToast.error(extractErrorMessage(error));
     }
@@ -203,10 +347,22 @@ const BankTransactions = () => {
           </button>
           <button
             type="button"
+            className={btnNeutral}
+            data-testid="save-batch"
+            disabled={syncable.length === 0 || blocked || busy}
+            onClick={handleSave}
+            title={blocked ? "Pick the missing ledgers" : "Save"}
+          >
+            <Icon icon="heroicons:check-badge" className="text-sm" />
+            Save ({syncable.length})
+          </button>
+          <button
+            type="button"
             className={btnPrimary}
             data-testid="sync-batch"
-            disabled={syncable.length === 0 || syncTransactions.isPending}
+            disabled={syncable.length === 0 || blocked || busy}
             onClick={handleSync}
+            title={blocked ? "Pick the missing ledgers" : "Sync"}
           >
             <Icon icon="heroicons:arrow-up-on-square" className="text-sm" />
             Sync ({syncable.length})
@@ -228,11 +384,12 @@ const BankTransactions = () => {
                   className="cursor-pointer"
                 />
               </th>
+              <th className={thBase}>Status</th>
               <th className={thBase}>Date</th>
               <th className={thBase}>Description</th>
               <th className={thBase}>Deposit</th>
               <th className={thBase}>Withdrawal</th>
-              <th className={thBase}>Ledger</th>
+              <th className={thBase}>Ledger *</th>
               <th className={thBase}>Voucher</th>
               <th className={thBase}>GST</th>
               <th className={thBase}>Rate</th>
@@ -246,20 +403,28 @@ const BankTransactions = () => {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {isLoading && (
               <tr>
-                <td className={`${tdBase} py-6 text-center`} colSpan={14}>
+                <td className={`${tdBase} py-6 text-center`} colSpan={15}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={14}>
+                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={15}>
                   No transactions. Analyze a statement first.
                 </td>
               </tr>
             )}
             {rows.map((row) => {
+              // The lock is `tally_synced` and nothing else. Queued stays
+              // editable, as every other feed in this product decides it
+              // — see the re-verification rule in the vendor-bill view.
+              // The connector does not call `transactions/tally_status/`
+              // for banking yet, so a queue-state lock would strand every
+              // queued row with no way back.
               const locked = row.tally_synced;
+              const state = syncState(row);
+              const missing = errorsByRow.get(row.id) || NO_ERRORS;
               const isContra = row.voucher_type === "Contra";
               return (
                 <tr
@@ -275,6 +440,30 @@ const BankTransactions = () => {
                       disabled={locked}
                       className="cursor-pointer"
                     />
+                  </td>
+                  <td className={`${tdBase} whitespace-nowrap`}>
+                    <span
+                      data-testid={`txn-state-${row.id}`}
+                      title={
+                        row.tally_sync_message ||
+                        (state === "Sent"
+                          ? "Sent to Tally, not confirmed back"
+                          : undefined)
+                      }
+                      className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${STATE_STYLES[state]}`}
+                    >
+                      {state}
+                    </span>
+                    {REOPENABLE.has(state) && (
+                      <button
+                        type="button"
+                        onClick={() => handleUnqueue(row.id)}
+                        disabled={busy}
+                        className="mt-0.5 block text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        To Draft
+                      </button>
+                    )}
                   </td>
                   <td className={`${tdBase} whitespace-nowrap font-mono`}>
                     {row.txn_date
@@ -300,19 +489,31 @@ const BankTransactions = () => {
                   <td className={`${tdBase} font-mono tabular-nums text-right`}>
                     {money(row.withdrawal)}
                   </td>
-                  <td className={`${tdBase} min-w-[13rem]`}>
-                    <SearchableDropdown
-                      options={ledgerOptions}
-                      value={row.ledger}
-                      onChange={(value) => patchRow(row.id, { ledger: value })}
-                      onClear={() => patchRow(row.id, { ledger: null })}
-                      placeholder="Select ledger…"
-                      searchPlaceholder="Search ledgers…"
-                      optionLabelKey="name"
-                      optionValueKey="id"
+                  <td className={`${tdBase} min-w-[15rem]`}>
+                    <QuickAddGroup
+                      kind="ledger"
                       disabled={locked}
-                      size="sm"
-                    />
+                      ledgerDefaultParent="Indirect Expenses"
+                      onCreated={(ledger) =>
+                        handleLedgerCreated(row.id, "ledger", LEDGER_PARENT_TYPES, ledger)
+                      }
+                    >
+                      <SearchableDropdown
+                        options={ledgerOptions}
+                        value={row.ledger}
+                        onChange={(value) => patchRow(row.id, { ledger: value })}
+                        onClear={() => patchRow(row.id, { ledger: null })}
+                        placeholder="Select ledger…"
+                        searchPlaceholder="Search ledgers…"
+                        optionLabelKey="name"
+                        optionValueKey="id"
+                        disabled={locked}
+                        size="sm"
+                        triggerClassName={`rounded-r-none ${
+                          missing.has("ledger") ? ERROR_RING : ""
+                        }`}
+                      />
+                    </QuickAddGroup>
                   </td>
                   <td className={`${tdBase} min-w-[7.5rem]`}>
                     <SearchableDropdown
@@ -382,7 +583,7 @@ const BankTransactions = () => {
                     ["cgst", cgstOptions],
                     ["sgst", sgstOptions],
                   ].map(([tax, options]) => (
-                    <td key={tax} className={`${tdBase} min-w-[11rem]`}>
+                    <td key={tax} className={`${tdBase} min-w-[13rem]`}>
                       <div className="flex flex-col gap-1">
                         <input
                           type="number"
@@ -403,18 +604,33 @@ const BankTransactions = () => {
                             patchRow(row.id, { [tax]: event.target.value || 0 })
                           }
                         />
-                        <SearchableDropdown
-                          options={options}
-                          value={row[`${tax}_ledger`]}
-                          onChange={(value) => patchRow(row.id, { [`${tax}_ledger`]: value })}
-                          onClear={() => patchRow(row.id, { [`${tax}_ledger`]: null })}
-                          placeholder="Ledger…"
-                          searchPlaceholder="Search…"
-                          optionLabelKey="name"
-                          optionValueKey="id"
+                        <QuickAddGroup
+                          kind="ledger"
                           disabled={locked || !row.enable_gst}
-                          size="sm"
-                        />
+                          ledgerDefaultParent="Duties & Taxes"
+                          ledgerTitle={`Add ${tax.toUpperCase()} Ledger`}
+                          onCreated={(ledger) =>
+                            handleLedgerCreated(
+                              row.id, `${tax}_ledger`, GST_PARENT_TYPES[tax], ledger,
+                            )
+                          }
+                        >
+                          <SearchableDropdown
+                            options={options}
+                            value={row[`${tax}_ledger`]}
+                            onChange={(value) => patchRow(row.id, { [`${tax}_ledger`]: value })}
+                            onClear={() => patchRow(row.id, { [`${tax}_ledger`]: null })}
+                            placeholder="Ledger…"
+                            searchPlaceholder="Search…"
+                            optionLabelKey="name"
+                            optionValueKey="id"
+                            disabled={locked || !row.enable_gst}
+                            size="sm"
+                            triggerClassName={`rounded-r-none ${
+                              missing.has(`${tax}_ledger`) ? ERROR_RING : ""
+                            }`}
+                          />
+                        </QuickAddGroup>
                       </div>
                     </td>
                   ))}
@@ -427,13 +643,6 @@ const BankTransactions = () => {
                       />
                     ) : (
                       <div className="flex items-center justify-end gap-0.5">
-                        {row.status === "Synced" && (
-                          <Icon
-                            icon="heroicons:clock"
-                            title={row.tally_sync_message || "Queued for Tally"}
-                            className="text-base text-blue-600 dark:text-blue-400"
-                          />
-                        )}
                         <button
                           type="button"
                           title="Delete transaction"

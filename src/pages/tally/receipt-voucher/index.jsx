@@ -15,6 +15,7 @@ import { useMoveTallyReceiptVouchers } from "@/services/tally/tallyReceiptVouche
 const TallyReceiptVoucher = () => {
   return (
     <BillsList
+      partySide="customer"
       variant="expense"
       module="tally"
       useUploadTargets={useTallyUploadTargets}
