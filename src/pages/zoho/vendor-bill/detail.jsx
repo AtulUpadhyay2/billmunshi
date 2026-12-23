@@ -1,8 +1,14 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
+import {
+  evenGstHalves,
+  equalHalvesToleranceForLines,
+  compareBillTotal,
+  derivedAdjustmentAmount,
+} from "@/utils/taxBase";
 import {
   FLAT_FIELD,
   FieldCell,
@@ -18,6 +24,7 @@ import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
 import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
+import CreateZohoAccountDialog from "@/components/zoho/CreateZohoAccountDialog";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
@@ -37,6 +44,12 @@ import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+
+// How large an auto-filled adjustment may be. Anything wider than a
+// rupee is a reading problem, not a rounding residual, and posting it to
+// Zoho Books unprompted would hide it; the operator fills those from the
+// button instead.
+const AUTO_ADJUSTMENT_LIMIT = 1;
 
 const ZohoVendorBillDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -146,6 +159,7 @@ const ZohoVendorBillDetail = () => {
   // Creating the vendor in Zoho from here, rather than sending the
   // operator to Zoho and back to pick it up.
   const [isCreateVendorOpen, setIsCreateVendorOpen] = useState(false);
+  const [accountDialogRow, setAccountDialogRow] = useState(null);
 
   // Fetch vendors list for dropdown
   const { data: vendorsData, isLoading: vendorsLoading } = useGetVendors(
@@ -522,6 +536,114 @@ const ZohoVendorBillDetail = () => {
       }));
     }
   }, [products]);
+
+  // Correction 6b — the two halves of an intra-state tax are equal.
+  //
+  // CGST and SGST are each exactly half the GST on a supply, so a pair
+  // read 766.66 against 766.67 is off by a rounding step rather than
+  // describing two different taxes, and both Zoho Books and the GST
+  // returns reject an unequal pair. Zoho bills hold no per-line tax
+  // columns, so unlike Tally there is a single pair to even: the
+  // bill-level figures the extractor read.
+  //
+  // Heals once, on the figures hydration brings in. After that the
+  // boxes belong to the operator and a figure they typed is never
+  // rewritten — which is why the ref guards this rather than it being
+  // keyed on the values it writes.
+  const halvesEvenedRef = useRef(false);
+  useEffect(() => {
+    if (halvesEvenedRef.current) return;
+    // Nothing to even yet: the form is still empty, or the bill is
+    // inter-state and carries IGST alone. The ref stays unset so the
+    // real figures still get their turn when they arrive.
+    if (!parseFloat(billSummaryForm.cgst) || !parseFloat(billSummaryForm.sgst))
+      return;
+    const evened = evenGstHalves(
+      billSummaryForm.cgst,
+      billSummaryForm.sgst,
+      equalHalvesToleranceForLines(products.length),
+    );
+    halvesEvenedRef.current = true;
+    if (!evened.changed) return;
+    setBillSummaryForm((prev) => {
+      const updated = {
+        ...prev,
+        cgst: evened.cgst.toFixed(2),
+        sgst: evened.sgst.toFixed(2),
+      };
+      return { ...updated, ...calculateTotal(updated) };
+    });
+  }, [billSummaryForm.cgst, billSummaryForm.sgst, products.length]);
+
+  // What the bill itself states, against what the page computes.
+  // Informational only — it never blocks verification. Without it a
+  // mismatch between the lines and the printed total was invisible.
+  const billTotalMatch = useMemo(
+    () => compareBillTotal(analysedData?.total, billSummaryForm.total),
+    [analysedData?.total, billSummaryForm.total],
+  );
+
+  // The adjustment that balances the page against the printed bill.
+  // Zoho Books has no round-off field — `adjustment` is its own
+  // equivalent — so this is computed the way Tally computes round-off:
+  // the printed total less everything the page already accounts for.
+  const derivedAdjustment = useMemo(() => {
+    const subtotal = products.reduce(
+      (sum, product) => sum + (parseFloat(product.amount) || 0),
+      0,
+    );
+    const taxes =
+      (parseFloat(billSummaryForm.cgst) || 0) +
+      (parseFloat(billSummaryForm.sgst) || 0) +
+      (parseFloat(billSummaryForm.igst) || 0);
+    return derivedAdjustmentAmount(analysedData?.total, subtotal + taxes);
+  }, [
+    analysedData?.total,
+    products,
+    billSummaryForm.cgst,
+    billSummaryForm.sgst,
+    billSummaryForm.igst,
+  ]);
+
+  const applyAdjustment = (amount) =>
+    setBillSummaryForm((prev) => {
+      const updated = { ...prev, adjustment_amount: String(amount) };
+      return { ...updated, ...calculateTotal(updated) };
+    });
+
+  const handleAutoFillAdjustment = () => {
+    if (derivedAdjustment === null) {
+      globalToast.error("No bill total to balance against.");
+      return;
+    }
+    applyAdjustment(derivedAdjustment);
+    globalToast.success(
+      derivedAdjustment === 0
+        ? "Already balanced."
+        : `Adjustment set to ${cur}${derivedAdjustment.toFixed(2)}.`,
+    );
+  };
+
+  // Seed a rounding residual once, so the common bill balances without
+  // the operator typing anything. A value already stored or already
+  // typed is never overwritten.
+  const adjustmentSeededRef = useRef(false);
+  useEffect(() => {
+    if (adjustmentSeededRef.current) return;
+    if (derivedAdjustment === null) return;
+    // Before the lines land the subtotal reads zero, which would make
+    // the whole bill total look like the adjustment. Wait for them
+    // rather than burning the one chance to seed.
+    if (products.length === 0) return;
+    adjustmentSeededRef.current = true;
+    if (parseFloat(billSummaryForm.adjustment_amount)) return;
+    if (
+      !derivedAdjustment ||
+      Math.abs(derivedAdjustment) > AUTO_ADJUSTMENT_LIMIT
+    )
+      return;
+    applyAdjustment(derivedAdjustment);
+  }, [derivedAdjustment, products.length, billSummaryForm.adjustment_amount]);
 
   // Handle Discount form changes
   const handleDiscountChange = (name, value) => {
@@ -1511,10 +1633,20 @@ const ZohoVendorBillDetail = () => {
                       </div>
                     )}
 
-                    {/* Organization Mismatch Warning */}
+                    {/* Organization mismatch — only when the vendor
+                        really carries another organisation.
+                        `ZohoVendorSerializer` sends `organization`, never
+                        `organization_id`, so the old comparison was
+                        `undefined !== id`: true for every vendor, and the
+                        warning showed on every Zoho vendor bill there has
+                        ever been. Read both names and say nothing when
+                        neither is there. */}
                     {vendorForm.selectedVendor &&
                       typeof vendorForm.selectedVendor === "object" &&
-                      vendorForm.selectedVendor.organization_id !==
+                      (vendorForm.selectedVendor.organization_id ??
+                        vendorForm.selectedVendor.organization) &&
+                      (vendorForm.selectedVendor.organization_id ??
+                        vendorForm.selectedVendor.organization) !==
                         selectedOrganization?.id && (
                         <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700 flex items-start gap-2">
                           <svg
@@ -1787,6 +1919,25 @@ const ZohoVendorBillDetail = () => {
                                     disabled={isLocked}
                                   />
                                 </div>
+                                {!isLocked && !product.chart_of_accounts && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setAccountDialogRow({
+                                        id: product.id,
+                                        index,
+                                        name: product.item_details || "",
+                                      })
+                                    }
+                                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                                  >
+                                    <Icon
+                                      icon="heroicons:plus-circle"
+                                      className="text-xs"
+                                    />
+                                    New account
+                                  </button>
+                                )}
                               </td>
 
                               {/* Taxes */}
@@ -2381,8 +2532,20 @@ const ZohoVendorBillDetail = () => {
 
                       {/* Adjustment Section in Left Column */}
                       <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800 pt-4">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        <span className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                           Adjustment:
+                          {!isLocked &&
+                            billTotalMatch.hasBillValue &&
+                            !billTotalMatch.isMatch && (
+                              <button
+                                type="button"
+                                onClick={handleAutoFillAdjustment}
+                                title={`Balance against the bill total (${cur}${billTotalMatch.billTotal.toFixed(2)})`}
+                                className="text-[11.5px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              >
+                                Auto-fill
+                              </button>
+                            )}
                         </span>
                         <div className="flex items-center">
                           <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
@@ -2432,6 +2595,31 @@ const ZohoVendorBillDetail = () => {
                           </div>
                         </div>
                       </div>
+
+                      {/* The gap between what the page computes and what
+                          the bill prints. Tally has shown this for a
+                          while; on Zoho a mismatch was invisible. */}
+                      {billTotalMatch.hasBillValue && (
+                        <div className="px-1">
+                          <TotalLine
+                            compare
+                            label="Printed on the bill"
+                            cur={cur}
+                            value={billTotalMatch.billTotal.toFixed(2)}
+                          />
+                          <TotalLine
+                            compare
+                            label="Difference"
+                            cur={billTotalMatch.isMatch ? "" : cur}
+                            tone={billTotalMatch.isMatch ? "ok" : "bad"}
+                            value={
+                              billTotalMatch.isMatch
+                                ? "none \u2014 matches the bill"
+                                : `${billTotalMatch.diff > 0 ? "+" : "\u2212"}${Math.abs(billTotalMatch.diff).toFixed(2)}`
+                            }
+                          />
+                        </div>
+                      )}
 
                       {/* Adjustment Description */}
                       <textarea
@@ -2662,6 +2850,27 @@ const ZohoVendorBillDetail = () => {
             organization_id: selectedOrganization?.id,
           })
         }
+      />
+      {/* Create a chart-of-accounts head from the line that needs it.
+          Resolved by row id at apply time, because a row can be added or
+          removed while the dialog is open and the index would then point
+          at a different line. */}
+      <CreateZohoAccountDialog
+        open={!!accountDialogRow}
+        onClose={() => setAccountDialogRow(null)}
+        organizationId={selectedOrganization?.id}
+        initialName={accountDialogRow?.name || ""}
+        defaultAccountType="expense"
+        billModule="vendor"
+        billId={billId}
+        onCreated={(account) => {
+          const row = accountDialogRow;
+          if (!row) return;
+          const at = products.findIndex((item) => item.id === row.id);
+          const target = at === -1 ? row.index : at;
+          if (target == null || !products[target]) return;
+          handleProductChange(target, "chart_of_accounts", account.id);
+        }}
       />
     </div>
   );

@@ -29,3 +29,40 @@ export const todayInputValue = () => {
     now.getDate(),
   ).padStart(2, "0")}`;
 };
+
+/**
+ * A calendar date, shown as the day it actually is.
+ *
+ * `new Date("2026-12-01")` is parsed as midnight *UTC*, and
+ * `toLocaleDateString` then moves it into the viewer's timezone — so a
+ * bill dated 1 December reads "Nov 30" for anyone west of Greenwich.
+ * Reported by a client whose listing showed Nov 30 against a voucher
+ * date of 2026-12-01 on the bill itself.
+ *
+ * A bill date is a calendar date, not an instant: it is the same day in
+ * every timezone, so it must not be converted into one. The two string
+ * shapes the backend sends are read by hand; anything else is a real
+ * timestamp and is formatted in local time, which for a timestamp is
+ * the right answer.
+ */
+export const formatDayLabel = (raw, options, locale) => {
+  if (!raw) return "";
+  const opts = options || { year: "numeric", month: "short", day: "numeric" };
+  const s = String(raw);
+
+  let ymd = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) ymd = s;
+  else {
+    const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (dmy) ymd = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  }
+
+  if (ymd) {
+    const [year, month, day] = ymd.split("-").map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString(locale, opts);
+  }
+
+  const parsed = new Date(s);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toLocaleDateString(locale, opts);
+};

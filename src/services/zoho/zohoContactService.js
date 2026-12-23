@@ -24,11 +24,22 @@ export const useCreateZohoContact = () => {
         body,
       }),
     onSuccess: (data, variables) => {
-      const key =
-        variables.contact_type === "customer" ? "zohoCustomers" : "zohoVendors";
-      queryClient.invalidateQueries({
-        queryKey: [key, variables.organizationId],
-      });
+      // Both customer caches, not one. The paged `zohoCustomers` feeds
+      // the masters screen and `zohoAllCustomers` feeds the dropdowns on
+      // the sales and receipt pages; they do not prefix-match, so
+      // invalidating only the first left a customer that had just been
+      // created missing from the very box that created it. Vendors have
+      // a single key today - listed anyway so adding an "all" one later
+      // cannot reintroduce the same gap quietly.
+      const keys =
+        variables.contact_type === "customer"
+          ? ["zohoCustomers", "zohoAllCustomers"]
+          : ["zohoVendors", "zohoAllVendors"];
+      for (const key of keys) {
+        queryClient.invalidateQueries({
+          queryKey: [key, variables.organizationId],
+        });
+      }
     },
   });
 };

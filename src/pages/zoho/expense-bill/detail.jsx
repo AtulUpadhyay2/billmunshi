@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
+import SuggestionChip from "@/components/bills/SuggestionChip";
+import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
+import CreateZohoAccountDialog from "@/components/zoho/CreateZohoAccountDialog";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -42,6 +46,7 @@ const ZohoExpenseBillDetail = () => {
   const navigate = useNavigate();
   const { id: billId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
+  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -91,6 +96,13 @@ const ZohoExpenseBillDetail = () => {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [isCreateVendorOpen, setIsCreateVendorOpen] = useState(false);
+  // Which line's account picker opened the create-account dialog: the
+  // LINE'S OWN id, never the array index — a row removed or reordered
+  // while the dialog is open would send the new head to a different
+  // line, and an index-keyed callback has already caused a real bug in
+  // this codebase.
+  const [accountDialogFor, setAccountDialogFor] = useState(null);
   // Which tab of the record is showing, and whether the scan pane is
   // open. Both are view state only.
   const [scanOpen, setScanOpen] = useState(true);
@@ -158,6 +170,9 @@ const ZohoExpenseBillDetail = () => {
   const billInfo = expenseBillData || {};
   const analysedData = expenseBillData?.analysed_data || {};
   const zohoBillData = expenseBillData?.zoho_bill || {};
+  // Correction N3: what this organisation picks for this party, for the
+  // fields this voucher has left empty.
+  const suggestions = expenseBillData?.suggestions || {};
 
   // Check if bill is synced or posted (disable inputs only for synced/posted, not verified)
   const isSynced =
@@ -171,11 +186,19 @@ const ZohoExpenseBillDetail = () => {
 
   // Validation helper functions
   const isVendorRequired = !billForm.selectedVendor;
+  // Zoho posts an expense against one paid-through account, read from
+  // the bill-level ``chart_of_accounts``. The sync refuses without it
+  // ("No chart of account found for the expense"), and until now the
+  // field had no control anywhere on the page: when analysis did not
+  // fill it the operator had no way to, and sync failed telling them to
+  // verify a bill they had already verified.
+  const isAccountRequired = !billForm.chart_of_accounts_id;
   const getItemsWithoutCOA = () =>
     expenseItems.filter((item) => !item.chart_of_accounts_id);
   const getItemsWithoutTaxes = () => expenseItems.filter((item) => !item.taxes);
   const hasValidationErrors = () =>
     isVendorRequired ||
+    isAccountRequired ||
     getItemsWithoutCOA().length > 0 ||
     getItemsWithoutTaxes().length > 0 ||
     expenseItems.length === 0;
@@ -185,6 +208,7 @@ const ZohoExpenseBillDetail = () => {
   const getValidationErrorMessages = () => {
     const errors = [];
     if (isVendorRequired) errors.push("Select a vendor");
+    if (isAccountRequired) errors.push("Select the paid-through account");
     if (expenseItems.length === 0) errors.push("Add at least one expense item");
     if (getItemsWithoutCOA().length > 0) {
       errors.push(
@@ -359,6 +383,57 @@ const ZohoExpenseBillDetail = () => {
       setMenuCollapsed(true);
     }
   }, []); // Empty dependency array to run only on mount
+
+  // A vendor created from this page is not in the list the picker reads
+  // until that query refetches. Seeding the cache fills the box now;
+  // ``useCreateZohoContact`` has already asked ``zohoVendors`` — the key
+  // this page reads — to refetch, so the seeded row is replaced by the
+  // server's within the second.
+  const handleVendorCreated = (contact) => {
+    const vendor = {
+      id: contact.id,
+      companyName: contact.company_name,
+      gstNo: contact.gst_no,
+      organization_id: selectedOrganization?.id,
+    };
+    queryClient.setQueriesData(
+      { queryKey: ["zohoVendors", selectedOrganization?.id] },
+      (old) => (old?.results ? { ...old, results: [vendor, ...old.results] } : old),
+    );
+    setBillForm((prev) => ({
+      ...prev,
+      selectedVendor: vendor,
+      vendorName: vendor.companyName || "",
+      vendorGST: vendor.gstNo || "",
+    }));
+    setVendorManuallyCleared(false);
+  };
+
+  // The created head goes to whichever picker opened the dialog, and to
+  // no other. ``useCreateZohoAccount`` invalidates
+  // ``zohoAllChartOfAccounts``, which is the key this page's dropdowns
+  // read, so the seeded row below only covers the moment before that
+  // refetch lands.
+  const handleAccountCreated = (account) => {
+    const row = {
+      id: account.id,
+      accountId: account.account_id,
+      accountName: account.account_name,
+    };
+    queryClient.setQueriesData(
+      { queryKey: ["zohoAllChartOfAccounts", selectedOrganization?.id] },
+      (old) => (old?.results ? { ...old, results: [row, ...old.results] } : old),
+    );
+    const target = accountDialogFor;
+    if (target != null) {
+      setExpenseItems((prev) =>
+        prev.map((item) =>
+          item.id === target ? { ...item, chart_of_accounts_id: account.id } : item,
+        ),
+      );
+    }
+    setAccountDialogFor(null);
+  };
 
   // Apply the header-picked account to every line, overwriting what is there.
   const handleChartOfAccountsApplyAll = (accountId) => {
@@ -1169,10 +1244,43 @@ const ZohoExpenseBillDetail = () => {
                     />
                   </div>
 
-                  {/* Organization Mismatch Warning */}
-                  {billForm.selectedVendor &&
-                    billForm.selectedVendor.organization_id !==
-                      selectedOrganization?.id && (
+                  {/* The vendor this bill needs may not exist in Zoho
+                      at all. Offered whenever none is picked, not only
+                      when the list is empty: a workspace with 200
+                      vendors and not this one is the common case. */}
+                  {!isLocked && !billForm.selectedVendor && (
+                    <div className="mt-2 flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {vendorsData?.results?.length === 0 && !vendorsLoading
+                          ? "No vendors synced from Zoho yet."
+                          : "Not in the list?"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCreateVendorOpen(true)}
+                        className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                      >
+                        <Icon icon="heroicons:plus-circle" className="text-xs" />
+                        Create vendor in Zoho
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Organization mismatch — only when the vendor
+                      really carries another organisation.
+                      ``ZohoVendorSerializer`` sends ``organization``, never
+                      ``organization_id``, so the old comparison was
+                      ``undefined !== id``: true for every vendor, and the
+                      warning showed on every Zoho expense and journal
+                      voucher there has ever been. Read both names and say
+                      nothing when neither is there. */}
+                  {(({ selectedVendor }) => {
+                    const vendorOrg =
+                      selectedVendor?.organization_id ?? selectedVendor?.organization;
+                    return (
+                      vendorOrg && vendorOrg !== selectedOrganization?.id
+                    );
+                  })(billForm) && (
                       <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700 flex items-start gap-2">
                         <svg
                           className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5"
@@ -1217,6 +1325,54 @@ const ZohoExpenseBillDetail = () => {
                 </div>
 
                 <FieldGrid>
+                  <FieldCell label="Paid through account">
+                    <div
+                      className={
+                        isAccountRequired && !isLocked
+                          ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                          : ""
+                      }
+                    >
+                      <SearchableDropdown
+                        options={chartOfAccountsData?.results || []}
+                        value={billForm.chart_of_accounts_id || null}
+                        onChange={(accountId) =>
+                          setBillForm((prev) => ({
+                            ...prev,
+                            chart_of_accounts_id: accountId,
+                          }))
+                        }
+                        onClear={() =>
+                          setBillForm((prev) => ({
+                            ...prev,
+                            chart_of_accounts_id: null,
+                          }))
+                        }
+                        placeholder="Select bank or cash account..."
+                        searchPlaceholder="Type to search accounts..."
+                        optionLabelKey="accountName"
+                        optionValueKey="id"
+                        loading={chartOfAccountsLoading}
+                        disabled={isLocked}
+                      />
+                    </div>
+                    <SuggestionChip
+                      suggestion={suggestions.chart_of_accounts}
+                      filled={!!billForm.chart_of_accounts_id}
+                      disabled={isLocked}
+                      onApply={(hit) =>
+                        setBillForm((prev) => ({
+                          ...prev,
+                          chart_of_accounts_id: hit.value,
+                        }))
+                      }
+                    />
+                    {/* No "New account" here. This one has to be a
+                        bank or cash head, and CreateZohoAccountDialog
+                        creates only line-usable heads — the server
+                        refuses bank, control and equity on purpose. */}
+                  </FieldCell>
+
                   <FieldCell label="Bill number">
                     <input
                       type="text"
@@ -1418,6 +1574,16 @@ const ZohoExpenseBillDetail = () => {
                                     className="coa-dropdown"
                                   />
                                 </div>
+                                {!isLocked && !item.chart_of_accounts_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAccountDialogFor(item.id)}
+                                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                                  >
+                                    <Icon icon="heroicons:plus-circle" className="text-xs" />
+                                    New account
+                                  </button>
+                                )}
                               </td>
 
                               {/* Taxes */}
@@ -1678,6 +1844,32 @@ const ZohoExpenseBillDetail = () => {
         onClose={() => setIsActivityOpen(false)}
         organizationId={selectedOrganization?.id}
         billId={billId}
+      />
+
+      <CreateZohoContactDialog
+        open={isCreateVendorOpen}
+        onClose={() => setIsCreateVendorOpen(false)}
+        organizationId={selectedOrganization?.id}
+        contactType="vendor"
+        initialName={billForm.vendorName || analysedData?.from?.name || ""}
+        initialGstNo={billForm.vendorGST || analysedData?.from?.gstin || ""}
+        billModule="expense"
+        billId={billId}
+        onCreated={handleVendorCreated}
+      />
+
+      <CreateZohoAccountDialog
+        open={accountDialogFor !== null}
+        onClose={() => setAccountDialogFor(null)}
+        organizationId={selectedOrganization?.id}
+        initialName={
+          expenseItems.find((item) => item.id === accountDialogFor)
+            ?.item_details || ""
+        }
+        defaultAccountType="expense"
+        billModule="expense"
+        billId={billId}
+        onCreated={handleAccountCreated}
       />
 
       {/* Fullscreen Modal */}

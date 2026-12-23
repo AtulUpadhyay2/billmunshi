@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
@@ -19,14 +20,8 @@ const thBase =
   "px-3 py-2 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
 const tdBase = "px-3 py-1.5";
 
-const formatDate = (d) => {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
+const formatDate = (d) =>
+  d ? formatDayLabel(d, undefined, "en-US") : "—";
 
 /**
  * Shared, design-system-consistent table for Zoho config pages

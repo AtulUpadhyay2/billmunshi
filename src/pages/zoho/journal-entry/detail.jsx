@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
+import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
+import CreateZohoAccountDialog from "@/components/zoho/CreateZohoAccountDialog";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -43,6 +46,7 @@ const ZohoJournalEntryDetail = () => {
   const navigate = useNavigate();
   const { id: journalEntryId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
+  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -103,6 +107,13 @@ const ZohoJournalEntryDetail = () => {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [isCreateVendorOpen, setIsCreateVendorOpen] = useState(false);
+  // Which line's account picker opened the create-account dialog: the
+  // LINE'S OWN id, never the array index — a row removed or reordered
+  // while the dialog is open would send the new head to a different
+  // line, and an index-keyed callback has already caused a real bug in
+  // this codebase.
+  const [accountDialogFor, setAccountDialogFor] = useState(null);
   // Which tab of the record is showing, and whether the scan pane is
   // open. Both are view state only.
   const [scanOpen, setScanOpen] = useState(true);
@@ -371,6 +382,57 @@ const ZohoJournalEntryDetail = () => {
   }, []); // Empty dependency array to run only on mount
 
   // Apply the header-picked account to every line, overwriting what is there.
+  // A vendor created from this page is not in the list the picker reads
+  // until that query refetches. Seeding the cache fills the box now;
+  // ``useCreateZohoContact`` has already asked ``zohoVendors`` — the key
+  // this page reads — to refetch.
+  const handleVendorCreated = (contact) => {
+    const vendor = {
+      id: contact.id,
+      companyName: contact.company_name,
+      gstNo: contact.gst_no,
+      organization_id: selectedOrganization?.id,
+    };
+    queryClient.setQueriesData(
+      { queryKey: ["zohoVendors", selectedOrganization?.id] },
+      (old) => (old?.results ? { ...old, results: [vendor, ...old.results] } : old),
+    );
+    setJournalEntryForm((prev) => ({
+      ...prev,
+      selectedVendor: vendor,
+      vendorName: vendor.companyName || "",
+      vendorGST: vendor.gstNo || "",
+    }));
+    setIsVendorManuallyCleared(false);
+  };
+
+  // The created head goes to whichever line opened the dialog, and to no
+  // other. ``useCreateZohoAccount`` invalidates ``zohoAllChartOfAccounts``,
+  // which is the key this page's dropdowns read, so the seeded row below
+  // only covers the moment before that refetch lands.
+  const handleAccountCreated = (account) => {
+    const row = {
+      id: account.id,
+      accountId: account.account_id,
+      accountName: account.account_name,
+    };
+    queryClient.setQueriesData(
+      { queryKey: ["zohoAllChartOfAccounts", selectedOrganization?.id] },
+      (old) => (old?.results ? { ...old, results: [row, ...old.results] } : old),
+    );
+    const target = accountDialogFor;
+    if (target != null) {
+      setJournalLineItems((prev) =>
+        prev.map((item) =>
+          item.id === target
+            ? { ...item, chart_of_accounts_id: account.id }
+            : item,
+        ),
+      );
+    }
+    setAccountDialogFor(null);
+  };
+
   const handleChartOfAccountsApplyAll = (accountId) => {
     if (!accountId) return;
     setJournalLineItems((prev) =>
@@ -1271,10 +1333,43 @@ const ZohoJournalEntryDetail = () => {
                     />
                   </div>
 
-                  {/* Organization Mismatch Warning */}
-                  {journalEntryForm.selectedVendor &&
-                    journalEntryForm.selectedVendor.organization_id !==
-                      selectedOrganization?.id && (
+                  {/* The party this entry needs may not exist in Zoho
+                      at all. Offered whenever none is picked, not only
+                      when the list is empty: a workspace with 200
+                      vendors and not this one is the common case. */}
+                  {!isLocked && !journalEntryForm.selectedVendor && (
+                    <div className="mt-2 flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {vendorsData?.results?.length === 0 && !vendorsLoading
+                          ? "No vendors synced from Zoho yet."
+                          : "Not in the list?"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCreateVendorOpen(true)}
+                        className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                      >
+                        <Icon icon="heroicons:plus-circle" className="text-xs" />
+                        Create vendor in Zoho
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Organization mismatch — only when the vendor
+                      really carries another organisation.
+                      ``ZohoVendorSerializer`` sends ``organization``, never
+                      ``organization_id``, so the old comparison was
+                      ``undefined !== id``: true for every vendor, and the
+                      warning showed on every Zoho expense and journal
+                      voucher there has ever been. Read both names and say
+                      nothing when neither is there. */}
+                  {(({ selectedVendor }) => {
+                    const vendorOrg =
+                      selectedVendor?.organization_id ?? selectedVendor?.organization;
+                    return (
+                      vendorOrg && vendorOrg !== selectedOrganization?.id
+                    );
+                  })(journalEntryForm) && (
                       <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700 flex items-start gap-2">
                         <svg
                           className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5"
@@ -1520,6 +1615,16 @@ const ZohoJournalEntryDetail = () => {
                                     className="coa-dropdown"
                                   />
                                 </div>
+                                {!isLocked && !item.chart_of_accounts_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAccountDialogFor(item.id)}
+                                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                                  >
+                                    <Icon icon="heroicons:plus-circle" className="text-xs" />
+                                    New account
+                                  </button>
+                                )}
                               </td>
 
                               {/* Amount */}
@@ -1975,6 +2080,40 @@ const ZohoJournalEntryDetail = () => {
         onClose={() => setIsActivityOpen(false)}
         organizationId={selectedOrganization?.id}
         billId={journalEntryId}
+      />
+
+      <CreateZohoContactDialog
+        open={isCreateVendorOpen}
+        onClose={() => setIsCreateVendorOpen(false)}
+        organizationId={selectedOrganization?.id}
+        contactType="vendor"
+        initialName={journalEntryForm.vendorName || analysedData?.from?.name || ""}
+        initialGstNo={journalEntryForm.vendorGST || analysedData?.from?.gstin || ""}
+        billModule="journal"
+        billId={journalEntryId}
+        onCreated={handleVendorCreated}
+      />
+
+      <CreateZohoAccountDialog
+        open={accountDialogFor !== null}
+        onClose={() => setAccountDialogFor(null)}
+        organizationId={selectedOrganization?.id}
+        initialName={
+          journalLineItems.find((item) => item.id === accountDialogFor)
+            ?.item_details || ""
+        }
+        /* A debit line on a journal is normally an expense and a credit
+           line normally income. Only the dialog's default, which the
+           operator can change. */
+        defaultAccountType={
+          journalLineItems.find((item) => item.id === accountDialogFor)
+            ?.debit_or_credit === "credit"
+            ? "income"
+            : "expense"
+        }
+        billModule="journal"
+        billId={journalEntryId}
+        onCreated={handleAccountCreated}
       />
 
       {/* Fullscreen Modal */}

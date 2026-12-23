@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -209,11 +210,11 @@ const profile = () => {
   }
 
   const formatDate = (dateString) =>
-    new Date(dateString).toLocaleDateString("en-IN", {
+    formatDayLabel(dateString, {
       year: "numeric",
       month: "long",
       day: "numeric",
-    });
+    }, "en-IN");
 
   const formatLastActive = (dateString) => {
     const now = new Date();

@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -264,14 +265,8 @@ const ActionCell = ({
 };
 
 
-const formatDate = (d) => {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
+const formatDate = (d) =>
+  d ? formatDayLabel(d, undefined, "en-US") : "—";
 
 // `syncPending` — Tally only: the bill was sent to Tally (status "Synced")
 // but the connector hasn't confirmed the voucher yet (tally_synced false).

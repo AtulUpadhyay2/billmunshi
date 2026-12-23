@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
+import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
 import {
@@ -50,6 +52,7 @@ const ZohoPaymentVoucherDetail = () => {
   const navigate = useNavigate();
   const { id: billId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
+  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -81,6 +84,7 @@ const ZohoPaymentVoucherDetail = () => {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [isCreateVendorOpen, setIsCreateVendorOpen] = useState(false);
   // Which tab of the record is showing, and whether the scan pane is
   // open. Both are view state only.
   const [scanOpen, setScanOpen] = useState(true);
@@ -150,6 +154,52 @@ const ZohoPaymentVoucherDetail = () => {
     if (isAmountInvalid) errors.push("Enter an amount greater than zero");
     return errors;
   };
+
+  // What will be posted, against what the document says it should be.
+  //
+  // Tally states this difference on every voucher; these two pages
+  // stated nothing, so an amount that disagreed with the paper was
+  // invisible and went to Zoho unquestioned. There is no round-off to
+  // absorb it here — Zoho's vendorpayment object has no adjustment
+  // field — so the gap is reported for the operator to close by hand
+  // rather than silently closed for them.
+  const documentMatch = useMemo(() => {
+    const stated = parseFloat(analysedData?.total);
+    const entered = parseFloat(paymentForm.amount);
+    if (!stated || Number.isNaN(stated) || Number.isNaN(entered)) {
+      return { hasDocumentValue: false };
+    }
+    const diff = Number((entered - stated).toFixed(2));
+    return {
+      hasDocumentValue: true,
+      stated,
+      diff,
+      isMatch: Math.abs(diff) <= 0.01, // paise-accurate, as on Tally
+    };
+  }, [analysedData?.total, paymentForm.amount]);
+
+  // Zoho refuses a payment whose applied rows come to more than the
+  // amount, and books the remainder as an unapplied credit when they
+  // come to less. Both outcomes were decided here with nothing on
+  // screen to say so.
+  const appliedMatch = useMemo(() => {
+    const rows = appliedDocs.filter((row) => row.document_id);
+    if (rows.length === 0) return { hasRows: false };
+    const applied = rows.reduce(
+      (sum, row) => sum + (parseFloat(row.amount_applied) || 0),
+      0,
+    );
+    const unapplied = Number(
+      ((parseFloat(paymentForm.amount) || 0) - applied).toFixed(2),
+    );
+    return {
+      hasRows: true,
+      applied,
+      unapplied,
+      isOver: unapplied < -0.01,
+      isExact: Math.abs(unapplied) <= 0.01,
+    };
+  }, [appliedDocs, paymentForm.amount]);
 
   const validateDateInput = (dateString) => {
     if (!dateString) return true; // Allow empty dates
@@ -269,6 +319,29 @@ const ZohoPaymentVoucherDetail = () => {
         partyGST: party.gstNo || "",
       }));
     }
+  };
+
+  // A vendor created from this page is not in the list the picker reads
+  // until that query refetches. Seeding the cache fills the box now;
+  // ``useCreateZohoContact`` has already asked the same key to refetch,
+  // so the seeded row is replaced by the server's within the second.
+  // Without this the vendor is selected and the box still reads
+  // "Select a vendor…", which is the trap that already bit elsewhere.
+  const handleVendorCreated = (contact) => {
+    const vendor = {
+      id: contact.id,
+      companyName: contact.company_name,
+      gstNo: contact.gst_no,
+      organization_id: selectedOrganization?.id,
+    };
+    queryClient.setQueriesData(
+      { queryKey: ["zohoVendors", selectedOrganization?.id] },
+      (old) =>
+        old?.results
+          ? { ...old, results: [vendor, ...old.results] }
+          : old,
+    );
+    handlePartySelect(vendor);
   };
 
   const addAppliedDoc = () => {
@@ -832,52 +905,29 @@ const ZohoPaymentVoucherDetail = () => {
                       />
                     </div>
 
-                    {partiesData?.results?.length === 0 &&
-                      !partiesLoading && (
-                        <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-700">
-                          Sync vendors from Zoho first.
-                        </div>
-                      )}
-
+                    {/* The vendor this payment is for may not exist in
+                        Zoho at all. Offered whenever none is picked,
+                        not only when the list is empty: a workspace
+                        with 200 vendors and not this one is the common
+                        case. */}
+                    {!isLocked && !paymentForm.selectedParty && (
+                      <div className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
+                        <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                          {partiesData?.results?.length === 0 && !partiesLoading
+                            ? "No vendors synced from Zoho yet."
+                            : "Not in the list?"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsCreateVendorOpen(true)}
+                          className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          <Icon icon="heroicons:plus-circle" className="text-xs" />
+                          Create vendor in Zoho
+                        </button>
+                      </div>
+                    )}
                   </div>
-                    </div>
-
-                    {/* Bank / cash account */}
-                    <div className="relative">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Paid Through Account <span className="text-rose-500">*</span>
-                  </label>
-                  <div
-                    className={`${
-                      isAccountRequired && !isLocked
-                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                        : ""
-                    }`}
-                  >
-                    <SearchableDropdown
-                      options={
-                        chartOfAccountsData?.results?.map((account) => ({
-                          value: account.id,
-                          label: account.accountName,
-                        })) || []
-                      }
-                      value={paymentForm.selectedAccount || ""}
-                      onChange={(value) =>
-                        handleFormChange("selectedAccount", value || null)
-                      }
-                      onClear={() =>
-                        handleFormChange("selectedAccount", null)
-                      }
-                      placeholder="Select bank or cash account..."
-                      searchPlaceholder="Search accounts..."
-                      loading={chartOfAccountsLoading}
-                      loadingMessage="Loading accounts..."
-                      noOptionsMessage="No accounts found"
-                      disabled={isLocked}
-                    />
-                  </div>
-                    </div>
-
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
@@ -902,25 +952,33 @@ const ZohoPaymentVoucherDetail = () => {
 
                 <FieldGrid>
                   <FieldCell label="Paid through account">
-                    <SearchableDropdown
-                      options={
-                        chartOfAccountsData?.results?.map((account) => ({
-                          value: account.id,
-                          label: account.accountName,
-                        })) || []
+                    <div
+                      className={
+                        isAccountRequired && !isLocked
+                          ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
+                          : ""
                       }
-                      value={paymentForm.selectedAccount || ""}
-                      onChange={(value) =>
-                        handleFormChange("selectedAccount", value || null)
-                      }
-                      onClear={() => handleFormChange("selectedAccount", null)}
-                      placeholder="Select bank or cash account..."
-                      searchPlaceholder="Search accounts..."
-                      loading={chartOfAccountsLoading}
-                      loadingMessage="Loading accounts..."
-                      noOptionsMessage="No accounts found"
-                      disabled={isLocked}
-                    />
+                    >
+                      <SearchableDropdown
+                        options={
+                          chartOfAccountsData?.results?.map((account) => ({
+                            value: account.id,
+                            label: account.accountName,
+                          })) || []
+                        }
+                        value={paymentForm.selectedAccount || ""}
+                        onChange={(value) =>
+                          handleFormChange("selectedAccount", value || null)
+                        }
+                        onClear={() => handleFormChange("selectedAccount", null)}
+                        placeholder="Select bank or cash account..."
+                        searchPlaceholder="Search accounts..."
+                        loading={chartOfAccountsLoading}
+                        loadingMessage="Loading accounts..."
+                        noOptionsMessage="No accounts found"
+                        disabled={isLocked}
+                      />
+                    </div>
                     <SuggestionChip
                       suggestion={suggestions.paid_through_account}
                       filled={!!paymentForm.selectedAccount}
@@ -970,6 +1028,10 @@ const ZohoPaymentVoucherDetail = () => {
                       searchPlaceholder="Search modes..."
                       disabled={isLocked}
                     />
+                    {/* No suggestion chip here: ``payment_mode`` carries
+                        a model default of "Cash", so it is never empty,
+                        and a suggestion is only ever offered into an
+                        empty field. The chip would never render. */}
                   </FieldCell>
 
                   <FieldCell label="GST number">
@@ -1071,6 +1133,30 @@ const ZohoPaymentVoucherDetail = () => {
                       </div>
                     </div>
                   </div>
+
+                  {documentMatch.hasDocumentValue && (
+                    <div className="mt-3">
+                      <TotalLine
+                        compare
+                        label="Printed on the document"
+                        cur={cur}
+                        value={documentMatch.stated.toFixed(2)}
+                      />
+                      <TotalLine
+                        compare
+                        label="Difference"
+                        cur={documentMatch.isMatch ? "" : cur}
+                        tone={documentMatch.isMatch ? "ok" : "bad"}
+                        value={
+                          documentMatch.isMatch
+                            ? "none — matches the document"
+                            : `${documentMatch.diff > 0 ? "+" : "−"}${Math.abs(
+                                documentMatch.diff,
+                              ).toFixed(2)}`
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1144,6 +1230,36 @@ const ZohoPaymentVoucherDetail = () => {
                       </div>
                     ))
                   )}
+
+                  {appliedMatch.hasRows && (
+                    <div className="pt-1">
+                      <TotalLine
+                        compare
+                        label="Applied"
+                        cur={cur}
+                        value={appliedMatch.applied.toFixed(2)}
+                      />
+                      <TotalLine
+                        compare
+                        label={
+                          appliedMatch.isOver ? "Over the amount" : "Unapplied"
+                        }
+                        cur={appliedMatch.isExact ? "" : cur}
+                        tone={
+                          appliedMatch.isOver
+                            ? "bad"
+                            : appliedMatch.isExact
+                              ? "ok"
+                              : undefined
+                        }
+                        value={
+                          appliedMatch.isExact
+                            ? "none — fully applied"
+                            : Math.abs(appliedMatch.unapplied).toFixed(2)
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1172,6 +1288,7 @@ const ZohoPaymentVoucherDetail = () => {
                   />
                 </div>
               </div>
+            </div>
       </BillRecordLayout>
 
       <ActivityPanel
@@ -1179,6 +1296,18 @@ const ZohoPaymentVoucherDetail = () => {
         onClose={() => setIsActivityOpen(false)}
         organizationId={selectedOrganization?.id}
         billId={billId}
+      />
+
+      <CreateZohoContactDialog
+        open={isCreateVendorOpen}
+        onClose={() => setIsCreateVendorOpen(false)}
+        organizationId={selectedOrganization?.id}
+        contactType="vendor"
+        initialName={paymentForm.partyName || analysedData?.from?.name || ""}
+        initialGstNo={paymentForm.partyGST || analysedData?.from?.gst_number || ""}
+        billModule="payment"
+        billId={billId}
+        onCreated={handleVendorCreated}
       />
 
       {/* Fullscreen Modal */}

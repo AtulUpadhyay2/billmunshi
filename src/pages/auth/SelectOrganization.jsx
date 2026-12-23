@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
@@ -148,11 +149,11 @@ const SelectOrganization = () => {
 
   const formatDate = (dateString) => {
     if (!dateString) return "-";
-    return new Date(dateString).toLocaleDateString("en-US", {
+    return formatDayLabel(dateString, {
       year: "numeric",
       month: "short",
       day: "numeric",
-    });
+    }, "en-US");
   };
 
   const StatusBadge = ({ status }) => {

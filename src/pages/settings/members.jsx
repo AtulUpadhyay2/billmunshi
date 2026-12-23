@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useMemo, useState, useEffect } from "react";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
@@ -345,11 +346,11 @@ const Members = () => {
 
   const formatDate = (d) => {
     if (!d) return "—";
-    return new Date(d).toLocaleDateString("en-US", {
+    return formatDayLabel(d, {
       year: "numeric",
       month: "short",
       day: "numeric",
-    });
+    }, "en-US");
   };
 
   const StatusBadge = ({ active }) => (

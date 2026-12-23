@@ -7,6 +7,7 @@
  * this export shape has never been mapped before — the second statement
  * from the same bank goes straight to Analyze.
  */
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -47,7 +48,9 @@ const STATUS_STYLES = {
 };
 
 const fmtDate = (value) =>
-  value ? new Date(value).toLocaleDateString("en-GB") : "—";
+  value
+    ? formatDayLabel(value, { day: "2-digit", month: "2-digit", year: "numeric" }, "en-GB")
+    : "—";
 
 const BankStatements = () => {
   const navigate = useNavigate();

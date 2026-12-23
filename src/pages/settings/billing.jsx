@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { useSearchParams } from "react-router-dom";
@@ -27,7 +28,7 @@ const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 
 const fmtDate = (value) =>
   value
-    ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    ? formatDayLabel(value, { day: "numeric", month: "short", year: "numeric" }, "en-IN")
     : "—";
 
 const STATUS_TONE = {

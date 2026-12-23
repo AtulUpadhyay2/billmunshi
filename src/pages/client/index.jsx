@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
@@ -88,11 +89,11 @@ const ClientList = () => {
 
   const formatDate = (d) => {
     if (!d) return "—";
-    return new Date(d).toLocaleDateString("en-US", {
+    return formatDayLabel(d, {
       year: "numeric",
       month: "short",
       day: "numeric",
-    });
+    }, "en-US");
   };
 
   const gstError = gstinFormatError(formData.gst_number);

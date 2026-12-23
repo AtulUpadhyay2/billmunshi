@@ -1,3 +1,4 @@
+import { formatDayLabel } from "@/utils/dateInput";
 import React from 'react';
 import Modal from "@/components/ui/Modal";
 import Icon from "@/components/ui/Icon";
@@ -226,7 +227,11 @@ const DuplicateDetectionModal = ({ isOpen, onClose, duplicateData }) => {
                                             label="Date"
                                             value={
                                                 duplicate.date
-                                                    ? new Date(duplicate.date).toLocaleDateString()
+                                                    ? formatDayLabel(duplicate.date, {
+                                                          year: "numeric",
+                                                          month: "numeric",
+                                                          day: "numeric",
+                                                      })
                                                     : 'N/A'
                                             }
                                             same={same.has('date')}

@@ -6,7 +6,7 @@
  * "we need to make sure cgst n sgst are exactly same amount all time,
  * even decimal too".
  *
- * Run: node --test frontend/tests/
+ * Run from the frontend directory: node --test
  * (no test runner is installed in this project; these are pure
  * functions and Node's built-in runner needs none.)
  */
@@ -18,6 +18,8 @@ import {
   EQUAL_HALVES_TOLERANCE,
   equalHalvesToleranceForLines,
   evenGstHalves,
+  compareBillTotal,
+  derivedAdjustmentAmount,
 } from "../src/utils/taxBase.js";
 
 test("a pair a paisa apart is evened", () => {
@@ -103,4 +105,80 @@ test("the bill-level tolerance grows with the number of lines", () => {
     equalHalvesToleranceForLines(2),
   );
   assert.equal(twoLines.changed, false);
+});
+
+/**
+ * The Zoho vendor/sales parity work, Dec 2026.
+ *
+ * "zoho meh bahut jagah UI unchanged hai and voh tally ki tarah match
+ * nahi kartha hai" — Zoho's detail pages showed no difference indicator
+ * and had no computed adjustment, so a bill whose lines disagreed with
+ * its printed total looked fine. These two helpers are the maths behind
+ * both, shared by the Zoho vendor-bill and sales-bill pages.
+ */
+
+test("no printed total means there is nothing to compare", () => {
+  assert.equal(compareBillTotal(undefined, "100").hasBillValue, false);
+  assert.equal(compareBillTotal("", "100").hasBillValue, false);
+  assert.equal(compareBillTotal("0", "100").hasBillValue, false);
+  assert.equal(compareBillTotal("abc", "100").hasBillValue, false);
+  // A computed side that is not a number is just as unusable.
+  assert.equal(compareBillTotal("100", "abc").hasBillValue, false);
+});
+
+test("a total that agrees with the bill reports no difference", () => {
+  const r = compareBillTotal("13125.00", "13125.00");
+  assert.equal(r.hasBillValue, true);
+  assert.equal(r.isMatch, true);
+  assert.equal(r.diff, 0);
+});
+
+test("float noise is not a difference, but a rupee is", () => {
+  assert.equal(compareBillTotal("13125.00", "13125.00499").isMatch, true);
+  // 52 paise apart: real drift, and the indicator has to say so.
+  const off = compareBillTotal("13125.00", "13125.52");
+  assert.equal(off.isMatch, false);
+  assert.equal(off.diff, 0.52);
+});
+
+test("the sign of the difference says which way the page is out", () => {
+  // Computed above the bill reads +, below reads −.
+  assert.equal(compareBillTotal("1000", "1002.50").diff, 2.5);
+  assert.equal(compareBillTotal("1000", "997.50").diff, -2.5);
+});
+
+test("no printed total means no adjustment can be derived", () => {
+  // null, not 0: there is nothing to balance against, and a zero here
+  // would claim the bill is balanced.
+  assert.equal(derivedAdjustmentAmount(undefined, 100), null);
+  assert.equal(derivedAdjustmentAmount("", 100), null);
+  assert.equal(derivedAdjustmentAmount("0", 100), null);
+});
+
+test("the adjustment is the printed total less what is accounted for", () => {
+  assert.equal(derivedAdjustmentAmount("1180.00", 1179.66), 0.34);
+  // A bill that rounds down wants a negative adjustment.
+  assert.equal(derivedAdjustmentAmount("1180.00", 1180.4), -0.4);
+});
+
+test("an already-balanced bill derives exactly zero", () => {
+  assert.equal(derivedAdjustmentAmount("1180.00", 1180), 0);
+  // Float noise under half a paisa is balanced, not a tiny adjustment.
+  assert.equal(derivedAdjustmentAmount("1180.00", 1180.004), 0);
+});
+
+test("the derived adjustment carries no float tail", () => {
+  // 0.1 + 0.2 arithmetic must not reach the operator's box as
+  // 0.30000000000000004 — or Zoho Books as an adjustment of that.
+  const a = derivedAdjustmentAmount("100.30", 100);
+  assert.equal(a, 0.3);
+  assert.equal(String(a), "0.3");
+  const b = derivedAdjustmentAmount("2293.33", 2293.32);
+  assert.equal(b, 0.01);
+});
+
+test("a wide gap is still reported, for the page to refuse to seed", () => {
+  // The pages only auto-fill a rounding-sized residual, but the helper
+  // itself reports the real figure so the button can fill any amount.
+  assert.equal(derivedAdjustmentAmount("5000.00", 1000), 4000);
 });

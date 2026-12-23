@@ -15,6 +15,7 @@
  * column sits off the right edge of this grid, which is why the client
  * saw a successful sync change nothing at all.
  */
+import { formatDayLabel } from "@/utils/dateInput";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -467,7 +468,7 @@ const BankTransactions = () => {
                   </td>
                   <td className={`${tdBase} whitespace-nowrap font-mono`}>
                     {row.txn_date
-                      ? new Date(row.txn_date).toLocaleDateString("en-GB")
+                      ? formatDayLabel(row.txn_date, { day: "2-digit", month: "2-digit", year: "numeric" }, "en-GB")
                       : "—"}
                   </td>
                   <td className={`${tdBase} max-w-[18rem]`}>

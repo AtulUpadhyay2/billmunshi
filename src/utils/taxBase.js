@@ -146,3 +146,62 @@ export const evenGstHalves = (
  */
 export const equalHalvesToleranceForLines = (lineCount) =>
   Math.max(EQUAL_HALVES_TOLERANCE, 0.01 * (parseInt(lineCount, 10) || 0));
+
+/** Half a paisa: the widest gap that is float noise rather than money. */
+export const TOTAL_MATCH_TOLERANCE = 0.005;
+
+/**
+ * The gap between what a page computes and what the bill prints.
+ *
+ * Both sides are put through the same 2-dp rounding before they are
+ * compared, so a trailing-float artifact cannot decide the answer either
+ * way: genuine rupee-level drift is never read as agreement, while
+ * 13125.00 against 13125.00499 still is.
+ *
+ * ``hasBillValue`` is false when the bill states no total at all, which
+ * is the one case where there is nothing to say and the indicator
+ * should render nothing rather than compare against zero.
+ */
+export const compareBillTotal = (
+  printedTotal,
+  computedTotal,
+  tolerance = TOTAL_MATCH_TOLERANCE,
+) => {
+  const printedRaw = parseFloat(printedTotal);
+  const computedRaw = parseFloat(computedTotal);
+  if (!printedRaw || Number.isNaN(printedRaw)) return { hasBillValue: false };
+  if (Number.isNaN(computedRaw)) return { hasBillValue: false };
+  const billTotal = parseFloat(printedRaw.toFixed(2));
+  const computed = parseFloat(computedRaw.toFixed(2));
+  const diff = Number((computed - billTotal).toFixed(2));
+  return {
+    hasBillValue: true,
+    billTotal,
+    computedTotal: computed,
+    diff,
+    isMatch: Math.abs(diff) < tolerance,
+  };
+};
+
+/**
+ * The adjustment that balances a bill — Zoho's answer to Round Off.
+ *
+ * Zoho Books has no round-off field; its own concept is the adjustment,
+ * so the figure is worked out the same way Tally works out round-off:
+ * what the bill says it comes to, less everything the page already
+ * accounts for. Returns null when the bill states no total, because
+ * then there is nothing to balance against and a zero would be a claim
+ * rather than an absence.
+ */
+export const derivedAdjustmentAmount = (printedTotal, accountedFor) => {
+  const printedRaw = parseFloat(printedTotal);
+  if (!printedRaw || Number.isNaN(printedRaw)) return null;
+  // Both sides are brought to whole paise before the subtraction, so a
+  // bill that balances yields exactly 0 and never a float residue. A
+  // tolerance test on the result would be unreachable: two 2-dp figures
+  // are either identical or at least a paisa apart.
+  const derived =
+    parseFloat(printedRaw.toFixed(2)) -
+    parseFloat((parseFloat(accountedFor) || 0).toFixed(2));
+  return Number(derived.toFixed(2));
+};
