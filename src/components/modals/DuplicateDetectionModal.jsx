@@ -198,6 +198,16 @@ const DuplicateDetectionModal = ({ isOpen, onClose, duplicateData }) => {
                                         <span className={`${BADGE} ${getStatusColor(duplicate.status)}`}>
                                             {duplicate.status}
                                         </span>
+                                        {duplicate.file_url && (
+                                            <a
+                                                href={duplicate.file_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="shrink-0 text-[11px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                                            >
+                                                Open
+                                            </a>
+                                        )}
                                     </div>
 
                                     {/* Field by field */}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useBillWarnings } from "@/components/bills/BillWarnings";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
@@ -738,6 +739,10 @@ const TallySalesBillDetail = () => {
     () => customerBillData?.bill || customerBillData || {},
     [customerBillData],
   );
+  // Duplicate / not-this-organisation warnings: the gate dialog, the
+  // header chips, and the flag that holds Verify and Sync.
+  const { blocked: warningBlocked, warningGate, warningChips } =
+    useBillWarnings(billInfo);
   const analysedData = useMemo(
     () => customerBillData?.analysed_data || billInfo?.analysed_data || {},
     [customerBillData, billInfo],
@@ -3976,6 +3981,7 @@ const TallySalesBillDetail = () => {
 
   return (
     <div className="space-y-3">
+      {warningGate}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -4007,12 +4013,22 @@ const TallySalesBillDetail = () => {
                   Synced to Tally
                 </span>
               )}
-              {billInfo?.status === "Synced" && billInfo?.tally_synced === false && (
+              {billInfo?.status === "Synced" && billInfo?.tally_synced === false && !billInfo?.tally_sync_message && (
                 <span className={`${BADGE} bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300`}>
                   <Icon icon="heroicons:clock" className="text-xs" />
                   Waiting for Tally
                 </span>
               )}
+              {!billInfo?.tally_synced && billInfo?.tally_sync_message && (
+                <span
+                  className={`${BADGE} bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300`}
+                  title={billInfo.tally_sync_message}
+                >
+                  <Icon icon="heroicons:x-circle" className="text-xs" />
+                  Tally sync failed
+                </span>
+              )}
+              {warningChips}
             </p>
           </div>
         </div>
@@ -4108,10 +4124,12 @@ const TallySalesBillDetail = () => {
           <button
             type="button"
             onClick={handleSave}
-            disabled={isVerifying || isLocked || hasValidationErrors()}
+            disabled={isVerifying || isLocked || warningBlocked || hasValidationErrors()}
             className={BTN_SOFT}
             title={
-              isVerifying
+              warningBlocked
+                ? "Proceed with the warning first"
+                : isVerifying
                 ? "Verifying…"
                 : isLocked
                   ? "Bill already synced"
@@ -4126,10 +4144,12 @@ const TallySalesBillDetail = () => {
           <button
             type="button"
             onClick={handleSync}
-            disabled={isSyncing || isLocked || billInfo?.status !== "Verified"}
+            disabled={isSyncing || isLocked || warningBlocked || billInfo?.status !== "Verified"}
             className={`group ${BTN_PRIMARY}`}
             title={
-              isSyncing
+              warningBlocked
+                ? "Proceed with the warning first"
+                : isSyncing
                 ? "Syncing…"
                 : isLocked
                   ? "Bill already synced"
@@ -4143,28 +4163,6 @@ const TallySalesBillDetail = () => {
           </button>
         </div>
       </div>
-
-      {/* Only when the sync FAILED. The green "Successfully synced to
-          Tally" panel said what the status chip beside the bill number
-          already says, and it said it in a full-width box above the
-          document. A failure still gets one: that is the case where
-          there is something to read and somewhere to go. */}
-      {billInfo?.tally_sync_message && !billInfo?.tally_synced && (
-        <div className="flex items-start gap-2.5 p-3 rounded-xl border bg-rose-50/60 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/60">
-          <Icon
-            icon="heroicons:x-circle"
-            className="text-base shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
-          />
-          <div className="text-sm">
-            <p className="font-semibold text-rose-800 dark:text-rose-300">
-              Tally sync failed
-            </p>
-            <p className="mt-1 text-xs whitespace-pre-wrap text-rose-700/80 dark:text-rose-400/80">
-              {billInfo.tally_sync_message}
-            </p>
-          </div>
-        </div>
-      )}
 
       <BillRecordLayout
         organizationId={selectedOrganization?.id}
