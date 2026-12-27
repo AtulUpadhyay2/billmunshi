@@ -478,6 +478,19 @@ export const useGetTallyPurchaseLedgers = (organizationId, options = {}) => {
   });
 };
 
+/** Bank and cash ledgers a payment can be made from. */
+export const useGetTallyPaymentModeLedgers = (organizationId, options = {}) =>
+  useQuery({
+    queryKey: ['tallyPaymentModeLedgers', organizationId],
+    queryFn: () =>
+      apiFetch(
+        `tally/org/${organizationId}/configs/ledgers/?parent_type=payment_parents`,
+        { method: 'GET', headers: { 'Content-Type': 'application/json' } },
+      ),
+    enabled: !!organizationId,
+    ...options,
+  });
+
 /**
  * Get Tally TDS ledgers for an organization.
  *

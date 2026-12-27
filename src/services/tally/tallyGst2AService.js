@@ -91,6 +91,16 @@ export const useUpdateGst2ARow = () => {
   });
 };
 
+/** Refresh everything a bulk action on 2A rows can change. */
+const refreshAfterPosting = (queryClient, organizationId) =>
+  // A 2A invoice posts as a Journal, Purchase or Payment voucher.
+  [
+    'gst2aRows', 'gst2aImports',
+    'tallyExpenseBills', 'tallyVendorBills', 'tallyPaymentVouchers',
+  ].forEach((list) =>
+    queryClient.invalidateQueries({ queryKey: [list, organizationId] }),
+  );
+
 export const useCreateGst2AVouchers = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -100,13 +110,26 @@ export const useCreateGst2AVouchers = () => {
         body: JSON.stringify({ import_id: importId, row_ids: rowIds }),
         headers: { 'Content-Type': 'application/json' },
       }),
-    onSuccess: (data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['gst2aRows', variables.organizationId] });
-      queryClient.invalidateQueries({ queryKey: ['gst2aImports', variables.organizationId] });
-      // A 2A invoice posts as a Journal, Purchase or Payment voucher.
-      ['tallyExpenseBills', 'tallyVendorBills', 'tallyPaymentVouchers'].forEach((list) =>
-        queryClient.invalidateQueries({ queryKey: [list, variables.organizationId] }),
-      );
-    },
+    onSuccess: (data, variables) =>
+      refreshAfterPosting(queryClient, variables.organizationId),
   });
 };
+
+/** POST the selected row ids to one of the bulk endpoints. */
+const useGst2ARowsAction = (action) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, rowIds }) =>
+      apiFetch(`${base(organizationId)}/rows/${action}/`, {
+        method: 'POST',
+        body: JSON.stringify({ row_ids: rowIds }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    onSuccess: (data, variables) =>
+      refreshAfterPosting(queryClient, variables.organizationId),
+  });
+};
+
+export const useCheckGst2ARows = () => useGst2ARowsAction('save');
+export const useSyncGst2ARows = () => useGst2ARowsAction('sync');
+export const useUnqueueGst2ARows = () => useGst2ARowsAction('unqueue');
