@@ -3,7 +3,7 @@
  * order: what the statement said, then what we add.
  *
  *   Select | Status | Date | Description | Deposit | Withdrawal
- *   | Ledger | Enable GST | GST Rate | Taxable Value
+ *   | Ledger | Voucher | Voucher Date | Enable GST | GST Rate | Taxable Value
  *   | IGST amt+ledger | CGST amt+ledger | SGST amt+ledger | actions
  *
  * Deposit posts as a Receipt, withdrawal as a Payment, and a transfer to
@@ -22,6 +22,7 @@ import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
+import VoucherDateInput from "@/components/tally/VoucherDateInput";
 import { CONTROL_NUM } from "@/constants/ui";
 import { GST_RATE_PERCENTS } from "@/constants/gstRates";
 import { globalToast } from "@/utils/toast";
@@ -392,6 +393,7 @@ const BankTransactions = () => {
               <th className={thBase}>Withdrawal</th>
               <th className={thBase}>Ledger *</th>
               <th className={thBase}>Voucher</th>
+              <th className={thBase}>Voucher date</th>
               <th className={thBase}>GST</th>
               <th className={thBase}>Rate</th>
               <th className={thBase}>Taxable</th>
@@ -404,14 +406,14 @@ const BankTransactions = () => {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {isLoading && (
               <tr>
-                <td className={`${tdBase} py-6 text-center`} colSpan={15}>
+                <td className={`${tdBase} py-6 text-center`} colSpan={16}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={15}>
+                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={16}>
                   No transactions. Analyze a statement first.
                 </td>
               </tr>
@@ -530,6 +532,16 @@ const BankTransactions = () => {
                       triggerSkin={`w-full h-8 pl-2 flex items-center text-left text-xs rounded-md border border-slate-200 dark:border-slate-700 ${
                         VOUCHER_STYLES[row.voucher_type] || ""
                       }`}
+                    />
+                  </td>
+                  <td className={tdBase}>
+                    {/* A row queued without a date posts under the
+                        statement's own. */}
+                    <VoucherDateInput
+                      value={row.voucher_date}
+                      fallback={state === "Draft" ? null : row.txn_date}
+                      disabled={locked}
+                      onCommit={(date) => patchRow(row.id, { voucher_date: date })}
                     />
                   </td>
                   <td className={tdBase}>

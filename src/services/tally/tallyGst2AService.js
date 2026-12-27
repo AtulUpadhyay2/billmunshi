@@ -91,7 +91,7 @@ export const useUpdateGst2ARow = () => {
   });
 };
 
-export const useCreateGst2AJournalEntries = () => {
+export const useCreateGst2AVouchers = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ organizationId, importId, rowIds }) =>
@@ -103,7 +103,10 @@ export const useCreateGst2AJournalEntries = () => {
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['gst2aRows', variables.organizationId] });
       queryClient.invalidateQueries({ queryKey: ['gst2aImports', variables.organizationId] });
-      queryClient.invalidateQueries({ queryKey: ['tallyExpenseBills', variables.organizationId] });
+      // A 2A invoice posts as a Journal, Purchase or Payment voucher.
+      ['tallyExpenseBills', 'tallyVendorBills', 'tallyPaymentVouchers'].forEach((list) =>
+        queryClient.invalidateQueries({ queryKey: [list, variables.organizationId] }),
+      );
     },
   });
 };

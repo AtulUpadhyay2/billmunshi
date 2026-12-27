@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import { useGetGst2ARows } from "@/services/tally/tallyGst2AService";
+import VoucherLink from "../VoucherLink";
 
 const thBase =
   "px-3 py-2 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
@@ -110,20 +110,22 @@ const GstTransactions = () => {
               <th className={thBase}>IGST</th>
               <th className={thBase}>CGST</th>
               <th className={thBase}>SGST</th>
+              <th className={thBase}>Voucher type</th>
+              <th className={thBase}>Voucher date</th>
               <th className={thBase}>Vendor ledger</th>
               <th className={thBase}>Expense ledger</th>
-              <th className={thBase}>Journal entry</th>
+              <th className={thBase}>Voucher</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {isLoading && (
               <tr>
-                <td className={tdBase} colSpan={12}>Loading...</td>
+                <td className={tdBase} colSpan={14}>Loading...</td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td className={tdBase} colSpan={12}>
+                <td className={tdBase} colSpan={14}>
                   Nothing here yet — import a GSTR-2A workbook first.
                 </td>
               </tr>
@@ -139,19 +141,12 @@ const GstTransactions = () => {
                 <td className={`${tdBase} text-right`}>{money(row.igst)}</td>
                 <td className={`${tdBase} text-right`}>{money(row.cgst)}</td>
                 <td className={`${tdBase} text-right`}>{money(row.sgst)}</td>
+                <td className={tdBase}>{row.voucher_type}</td>
+                <td className={tdBase}>{row.voucher_date || (row.imported ? "—" : "Today")}</td>
                 <td className={tdBase}>{row.vendor_ledger_name || "—"}</td>
                 <td className={tdBase}>{row.expense_ledger_name || "—"}</td>
                 <td className={tdBase}>
-                  {row.expense_bill ? (
-                    <Link
-                      className="text-blue-600 dark:text-blue-400 font-semibold"
-                      to={`/tally/journal-entry/${row.expense_bill}`}
-                    >
-                      {row.bill_name}
-                    </Link>
-                  ) : (
-                    <span className="text-slate-400">Not posted</span>
-                  )}
+                  <VoucherLink row={row} empty="Not posted" />
                 </td>
               </tr>
             ))}
