@@ -262,6 +262,7 @@ const TallyExpenseBillDetail = () => {
   // input GST line into a liability line against the RCM payable
   // ledger — so this is only the switch and what it shows.
   const [isReverseCharge, setIsReverseCharge] = useState(false);
+  const [inputNotEligible, setInputNotEligible] = useState(false);
 
   // MRP-priced documents, where the line amounts already hold their GST.
   const [linesIncludeGst, setLinesIncludeGst] = useState(false);
@@ -1224,6 +1225,7 @@ const TallyExpenseBillDetail = () => {
           : Boolean(tally.consolidate);
       setIsConsolidated(consolidateStatus);
       setIsReverseCharge(Boolean(tally?.is_reverse_charge));
+      setInputNotEligible(Boolean(tally?.input_not_eligible));
       setLinesIncludeGst(Boolean(tally?.lines_include_gst));
 
       // Initialize expense items from consolidate_prod or expense_items based on consolidate status
@@ -2651,6 +2653,7 @@ const TallyExpenseBillDetail = () => {
         }),
         consolidate: isConsolidated,
         is_reverse_charge: isReverseCharge,
+        input_not_eligible: inputNotEligible,
         lines_include_gst: linesIncludeGst,
         // Add consolidate_prod array when consolidation is enabled
         ...(isConsolidated
@@ -4054,8 +4057,18 @@ const TallyExpenseBillDetail = () => {
 
                   return (
                     <div className="mb-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2" />
+                      <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
+                        <SwitchPill
+                          label="Input not eligible"
+                          title="The GST on this bill cannot be claimed as input credit."
+                        >
+                          <Switch
+                            value={inputNotEligible}
+                            onChange={() => setInputNotEligible((on) => !on)}
+                            disabled={isLocked}
+                            activeClass="bg-blue-600"
+                          />
+                        </SwitchPill>
                         <button
                           type="button"
                           onClick={handleGstLineAdd}

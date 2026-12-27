@@ -374,6 +374,7 @@ const TallyVendorBillDetail = () => {
     irn: "",
     ackNo: "",
     reverseCharge: false,
+    inputNotEligible: false,
     is_tax: "TDS", // Default to TDS
   });
 
@@ -1738,6 +1739,7 @@ const TallyVendorBillDetail = () => {
         irn: tally?.irn || "",
         ackNo: tally?.ack_no || "",
         reverseCharge: Boolean(tally?.is_reverse_charge),
+        inputNotEligible: Boolean(tally?.input_not_eligible),
         is_tax: "TDS", // Default to TDS
       });
 
@@ -3578,6 +3580,7 @@ const TallyVendorBillDetail = () => {
         irn: vendorForm.irn || "",
         ack_no: vendorForm.ackNo || "",
         is_reverse_charge: Boolean(vendorForm.reverseCharge),
+        input_not_eligible: Boolean(vendorForm.inputNotEligible),
         // The heads the operator settled on, so a correction made
         // here survives the save instead of being recomputed from
         // the same figures that got it wrong.
@@ -5720,7 +5723,23 @@ const TallyVendorBillDetail = () => {
                           guesses from the figures and gets it wrong on
                           a bill that prints CGST and SGST; this is how
                           the operator says so. */}
-                      <div className="mb-2 flex items-center justify-end gap-1.5 text-[11px]">
+                      <div className="mb-2 flex flex-wrap items-center justify-end gap-1.5 text-[11px]">
+                        <SwitchPill
+                          label="Input not eligible"
+                          title="The GST on this bill cannot be claimed as input credit."
+                        >
+                          <Switch
+                            value={vendorForm.inputNotEligible}
+                            onChange={() =>
+                              handleFormChange(
+                                "inputNotEligible",
+                                !vendorForm.inputNotEligible,
+                              )
+                            }
+                            disabled={isLocked}
+                            activeClass="bg-blue-600"
+                          />
+                        </SwitchPill>
                         <span className="text-slate-500 dark:text-slate-400">
                           GST heads
                         </span>
