@@ -3874,7 +3874,7 @@ const TallySalesBillDetail = () => {
       {warningGate}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
             onClick={handleBackClick}
@@ -3892,11 +3892,13 @@ const TallySalesBillDetail = () => {
             <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
               {billInfo?.bill_munshi_name || "Customer bill"}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-2 flex-wrap">
-              <span>
-                {billInfo?.status ? `Status: ${billInfo.status === "Synced" && billInfo?.tally_synced === false ? (billInfo?.tally_sync_message ? "Tally sync failed" : "Sync pending in Tally") : billInfo.status}` : "Customer bill detail"}
-                {billInfo?.created_at && ` · Uploaded ${new Date(billInfo.created_at).toLocaleDateString()}`}
-              </span>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {billInfo?.status ? `Status: ${billInfo.status === "Synced" && billInfo?.tally_synced === false ? (billInfo?.tally_sync_message ? "Tally sync failed" : "Sync pending in Tally") : billInfo.status}` : "Customer bill detail"}
+              {billInfo?.created_at && ` · Uploaded ${new Date(billInfo.created_at).toLocaleDateString()}`}
+            </p>
+            {/* Badges get their own row, so the status line and the buttons
+                stay put whether or not there are any. */}
+            <div className="mt-1 flex items-center gap-1.5 flex-wrap text-xs empty:hidden">
               {billInfo?.status === "Synced" && billInfo?.tally_synced === true && (
                 <span className={`${BADGE} bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300`}>
                   <Icon icon="heroicons:check-circle" className="text-xs" />
@@ -3919,10 +3921,10 @@ const TallySalesBillDetail = () => {
                 </span>
               )}
               {warningChips}
-            </p>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap md:justify-end">
           {/* Quick-add masters moved out of this toolbar — each "+" now
               sits on the label / column header of the dropdown it feeds
               (Customer, Sales Ledger, Item Name). */}
