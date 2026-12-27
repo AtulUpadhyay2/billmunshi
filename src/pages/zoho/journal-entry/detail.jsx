@@ -24,6 +24,7 @@ import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
 import {
   useGetZohoJournalBillDetails,
   useVerifyZohoJournalBill,
@@ -40,6 +41,10 @@ import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form.
+const EMPTY_DATA = {};
 
 const ZohoJournalEntryDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -130,6 +135,13 @@ const ZohoJournalEntryDetail = () => {
 
   // State for sync operation
   const [isSyncing, setIsSyncing] = useState(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
+  // Sync posts the SAVED bill, so it has to know about edits made since.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    buildVerificationPayload(journalLineItems, ""),
+  );
 
   // Fetch journal entry data using the exact endpoint: zoho/org/{org_id}/journal-bills/{bill_id}/details/
   const {
@@ -180,8 +192,8 @@ const ZohoJournalEntryDetail = () => {
 
   // Extract data from the API response
   const journalInfo = journalEntryData || {};
-  const analysedData = journalEntryData?.analysed_data || {};
-  const zohoJournalData = journalEntryData?.zoho_bill || {};
+  const analysedData = journalEntryData?.analysed_data || EMPTY_DATA;
+  const zohoJournalData = journalEntryData?.zoho_bill || EMPTY_DATA;
   // Correction N3: what this organisation picks for this party, for the
   // fields this voucher has left empty.
   const suggestions = journalEntryData?.suggestions || {};
@@ -564,8 +576,10 @@ const ZohoJournalEntryDetail = () => {
   };
 
   // Update form data when journal entry data is loaded
+  const hasJournalEntryData = Boolean(journalEntryData);
   useEffect(() => {
-    if (journalEntryData) {
+    if (hasJournalEntryData) {
+      resetEdits();
       const data = analysedData;
       const zoho = zohoJournalData;
 
@@ -695,7 +709,11 @@ const ZohoJournalEntryDetail = () => {
         ]);
       }
     }
-  }, [journalEntryData, analysedData, zohoJournalData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasJournalEntryData, journalEntryId, savedCount, analysedData, zohoJournalData]);
 
   // Match vendor from API response with vendor options when both are available
   // Only auto-match if user hasn't manually cleared the vendor
@@ -739,14 +757,73 @@ const ZohoJournalEntryDetail = () => {
     isVendorManuallyCleared,
   ]);
 
-  // Handle verify journal entry (save function)
+  // What Verify sends. ``now`` stands in for a creation time the server has
+  // not given us yet.
+  const buildVerificationPayload = (items, now) => ({
+    bill_id: journalEntryId,
+    zoho_bill: {
+      id: zohoJournalData?.id || null,
+      selectBill: journalEntryId,
+      vendor: journalEntryForm.selectedVendor?.id || null,
+      bill_no: journalEntryForm.referenceNumber,
+      bill_date: journalEntryForm.entryDate,
+      due_date: journalEntryForm.dueDate,
+      vendor_coa: taxAndOtherItems.vendorAccountId || null,
+      vendor_debit_or_credit:
+        taxAndOtherItems.vendorDebitCredit || "credit",
+      vendor_amount: journalEntryForm.totalAmount || "0.00",
+      total: journalEntryForm.totalAmount || "0",
+      igst: taxSummary.igst || "0",
+      igst_coa: taxAndOtherItems.igstAccountId || null,
+      igst_debit_or_credit: taxAndOtherItems.igstDebitCredit || "debit",
+      cgst: taxSummary.cgst || "0",
+      cgst_coa: taxAndOtherItems.cgstAccountId || null,
+      cgst_debit_or_credit: taxAndOtherItems.cgstDebitCredit || "debit",
+      sgst: taxSummary.sgst || "0",
+      sgst_coa: taxAndOtherItems.sgstAccountId || null,
+      sgst_debit_or_credit: taxAndOtherItems.sgstDebitCredit || "debit",
+      note:
+        notes ||
+        `Bill from analysis for ${
+          journalEntryForm.selectedVendor?.companyName || "vendor"
+        } entered via Billmunshi`,
+      consolidate: isConsolidated,
+      created_at: zohoJournalData?.created_at || now,
+      // Send items to the appropriate key based on consolidate status
+      ...(isConsolidated
+        ? {
+            consolidate_prod: items.map((item) => ({
+              id: item.id || item.item_id || null,
+              zohoBill: zohoJournalData?.id || null,
+              item_details: item.item_details || "",
+              chart_of_accounts: item.chart_of_accounts_id || null,
+              amount: item.amount,
+              debit_or_credit: item.debit_or_credit || "debit",
+              created_at: item.created_at || now,
+            })),
+          }
+        : {
+            products: items.map((item) => ({
+              id: item.id || item.item_id || null,
+              zohoBill: zohoJournalData?.id || null,
+              item_details: item.item_details || "",
+              chart_of_accounts: item.chart_of_accounts_id || null,
+              amount: item.amount,
+              debit_or_credit: item.debit_or_credit || "debit",
+              created_at: item.created_at || now,
+            })),
+          }),
+    },
+  });
+
+  // Resolves to whether it saved.
   const handleSave = async () => {
     if (!selectedOrganization?.id || !journalEntryId) {
       setErrorAlert({
         show: true,
         message: "Missing organization or journal entry information",
       });
-      return;
+      return false;
     }
 
     // Prepare items for verification
@@ -761,74 +838,22 @@ const ZohoJournalEntryDetail = () => {
         message:
           "Every line needs a ledger and an amount",
       });
-      return;
+      return false;
     }
 
     if (!journalEntryForm.selectedVendor) {
       setErrorAlert({ show: true, message: "Please select a vendor" });
-      return;
+      return false;
     }
 
     setIsVerifying(true);
     setErrorAlert({ show: false, message: "" });
 
     try {
-      const verificationPayload = {
-        bill_id: journalEntryId,
-        zoho_bill: {
-          id: zohoJournalData?.id || null,
-          selectBill: journalEntryId,
-          vendor: journalEntryForm.selectedVendor?.id || null,
-          bill_no: journalEntryForm.referenceNumber,
-          bill_date: journalEntryForm.entryDate,
-          due_date: journalEntryForm.dueDate,
-          vendor_coa: taxAndOtherItems.vendorAccountId || null,
-          vendor_debit_or_credit:
-            taxAndOtherItems.vendorDebitCredit || "credit",
-          vendor_amount: journalEntryForm.totalAmount || "0.00",
-          total: journalEntryForm.totalAmount || "0",
-          igst: taxSummary.igst || "0",
-          igst_coa: taxAndOtherItems.igstAccountId || null,
-          igst_debit_or_credit: taxAndOtherItems.igstDebitCredit || "debit",
-          cgst: taxSummary.cgst || "0",
-          cgst_coa: taxAndOtherItems.cgstAccountId || null,
-          cgst_debit_or_credit: taxAndOtherItems.cgstDebitCredit || "debit",
-          sgst: taxSummary.sgst || "0",
-          sgst_coa: taxAndOtherItems.sgstAccountId || null,
-          sgst_debit_or_credit: taxAndOtherItems.sgstDebitCredit || "debit",
-          note:
-            notes ||
-            `Bill from analysis for ${
-              journalEntryForm.selectedVendor?.companyName || "vendor"
-            } entered via Billmunshi`,
-          consolidate: isConsolidated,
-          created_at: zohoJournalData?.created_at || new Date().toISOString(),
-          // Send items to the appropriate key based on consolidate status
-          ...(isConsolidated
-            ? {
-                consolidate_prod: validLineItems.map((item, index) => ({
-                  id: item.id || item.item_id || null,
-                  zohoBill: zohoJournalData?.id || null,
-                  item_details: item.item_details || "",
-                  chart_of_accounts: item.chart_of_accounts_id || null,
-                  amount: item.amount,
-                  debit_or_credit: item.debit_or_credit || "debit",
-                  created_at: item.created_at || new Date().toISOString(),
-                })),
-              }
-            : {
-                products: validLineItems.map((item, index) => ({
-                  id: item.id || item.item_id || null,
-                  zohoBill: zohoJournalData?.id || null,
-                  item_details: item.item_details || "",
-                  chart_of_accounts: item.chart_of_accounts_id || null,
-                  amount: item.amount,
-                  debit_or_credit: item.debit_or_credit || "debit",
-                  created_at: item.created_at || new Date().toISOString(),
-                })),
-              }),
-        },
-      };
+      const verificationPayload = buildVerificationPayload(
+        validLineItems,
+        new Date().toISOString(),
+      );
 
       await verifyJournalEntry({
         organizationId: selectedOrganization?.id,
@@ -837,6 +862,11 @@ const ZohoJournalEntryDetail = () => {
       });
 
       globalToast.success("Journal entry verified successfully!");
+
+      // Refill the form from the saved bill.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
+      return true;
 
       // Redirect to journal entries list after successful verification
       // setTimeout(() => {
@@ -874,6 +904,7 @@ const ZohoJournalEntryDetail = () => {
         show: true,
         message: errorMessage,
       });
+      return false;
     } finally {
       setIsVerifying(false);
     }
@@ -883,6 +914,17 @@ const ZohoJournalEntryDetail = () => {
   const handleSync = async () => {
     try {
       setIsSyncing(true);
+
+      // Sync posts what is saved, not what is on screen. Save edits made
+      // since the last Verify first, or Zoho gets the old values and the
+      // reload after it wipes the new ones.
+      if (hasEdits()) {
+        if (hasValidationErrors()) {
+          globalToast.error(getValidationErrorMessages().join(" · "));
+          return;
+        }
+        if (!(await handleSave())) return;
+      }
 
       await syncJournalEntry({
         organizationId: selectedOrganization?.id,

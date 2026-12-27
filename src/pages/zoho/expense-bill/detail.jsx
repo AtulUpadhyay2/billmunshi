@@ -24,6 +24,7 @@ import ApplyLedgerToAll from "@/components/ui/ApplyLedgerToAll";
 import Switch from "@/components/ui/Switch";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
 import {
   useGetZohoExpenseBillDetails,
   useVerifyZohoExpenseBill,
@@ -40,6 +41,10 @@ import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form.
+const EMPTY_DATA = {};
 
 const ZohoExpenseBillDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -119,6 +124,13 @@ const ZohoExpenseBillDetail = () => {
 
   // State for sync operation
   const [isSyncing, setIsSyncing] = useState(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
+  // Sync posts the SAVED bill, so it has to know about edits made since.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    buildVerificationPayload(expenseItems, ""),
+  );
 
   // Fetch expense bill data using the exact endpoint: zoho/org/{org_id}/expense-bills/{bill_id}/details/
   const {
@@ -169,8 +181,8 @@ const ZohoExpenseBillDetail = () => {
 
   // Extract data from the API response
   const billInfo = expenseBillData || {};
-  const analysedData = expenseBillData?.analysed_data || {};
-  const zohoBillData = expenseBillData?.zoho_bill || {};
+  const analysedData = expenseBillData?.analysed_data || EMPTY_DATA;
+  const zohoBillData = expenseBillData?.zoho_bill || EMPTY_DATA;
   // Correction N3: what this organisation picks for this party, for the
   // fields this voucher has left empty.
   const suggestions = expenseBillData?.suggestions || {};
@@ -511,8 +523,10 @@ const ZohoExpenseBillDetail = () => {
   };
 
   // Update form data when expense bill data is loaded
+  const hasExpenseBillData = Boolean(expenseBillData);
   useEffect(() => {
-    if (expenseBillData) {
+    if (hasExpenseBillData) {
+      resetEdits();
       const data = analysedData;
       const zoho = zohoBillData;
 
@@ -617,7 +631,11 @@ const ZohoExpenseBillDetail = () => {
         ]);
       }
     }
-  }, [expenseBillData, analysedData, zohoBillData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasExpenseBillData, billId, savedCount, analysedData, zohoBillData]);
 
   // Match vendor from API response with vendor options when both are available
   // Only auto-match if user hasn't manually cleared the vendor
@@ -661,14 +679,62 @@ const ZohoExpenseBillDetail = () => {
     vendorManuallyCleared,
   ]);
 
-  // Handle verify expense bill (save function)
+  // What Verify sends. ``now`` stands in for a creation time the server has
+  // not given us yet.
+  const buildVerificationPayload = (items, now) => ({
+    bill_id: billId,
+    zoho_bill: {
+      id: zohoBillData?.id || null,
+      selectBill: billId,
+      vendor: billForm.selectedVendor?.id || null,
+      bill_no: billForm.billNumber,
+      bill_date: billForm.billDate,
+      due_date: billForm.dueDate,
+      total: billForm.totalAmount || "0",
+      chart_of_accounts: billForm.chart_of_accounts_id || null,
+      igst: taxSummaryForm.igst || "0",
+      cgst: taxSummaryForm.cgst || "0",
+      sgst: taxSummaryForm.sgst || "0",
+      note:
+        notes ||
+        `Auto-created from analysis for ${
+          billForm.selectedVendor?.companyName || "vendor"
+        }.`,
+      consolidate: isConsolidated,
+      created_at: zohoBillData?.created_at || now,
+      // Send items to the appropriate key based on consolidate status
+      ...(isConsolidated
+        ? {
+            consolidate_prod: items.map((item) => ({
+              id: item.id || null,
+              zohoBill: zohoBillData?.id || null,
+              item_details: item.item_details || "",
+              chart_of_accounts: item.chart_of_accounts_id || null,
+              taxes: item.taxes || null,
+              amount: item.amount,
+            })),
+          }
+        : {
+            products: items.map((item) => ({
+              id: item.id || null,
+              zohoBill: zohoBillData?.id || null,
+              item_details: item.item_details || "",
+              chart_of_accounts: item.chart_of_accounts_id || null,
+              taxes: item.taxes || null,
+              amount: item.amount,
+            })),
+          }),
+    },
+  });
+
+  // Resolves to whether it saved.
   const handleSave = async () => {
     if (!selectedOrganization?.id || !billId) {
       setErrorAlert({
         show: true,
         message: "Missing organization or bill information",
       });
-      return;
+      return false;
     }
 
     // Prepare items for verification
@@ -683,63 +749,22 @@ const ZohoExpenseBillDetail = () => {
         message:
           "Please ensure all expense items have chart of accounts and amounts",
       });
-      return;
+      return false;
     }
 
     if (!billForm.selectedVendor) {
       setErrorAlert({ show: true, message: "Please select a vendor" });
-      return;
+      return false;
     }
 
     setIsVerifying(true);
     setErrorAlert({ show: false, message: "" });
 
     try {
-      const verifyData = {
-        bill_id: billId,
-        zoho_bill: {
-          id: zohoBillData?.id || null,
-          selectBill: billId,
-          vendor: billForm.selectedVendor?.id || null,
-          bill_no: billForm.billNumber,
-          bill_date: billForm.billDate,
-          due_date: billForm.dueDate,
-          total: billForm.totalAmount || "0",
-          chart_of_accounts: billForm.chart_of_accounts_id || null,
-          igst: taxSummaryForm.igst || "0",
-          cgst: taxSummaryForm.cgst || "0",
-          sgst: taxSummaryForm.sgst || "0",
-          note:
-            notes ||
-            `Auto-created from analysis for ${
-              billForm.selectedVendor?.companyName || "vendor"
-            }.`,
-          consolidate: isConsolidated,
-          created_at: zohoBillData?.created_at || new Date().toISOString(),
-          // Send items to the appropriate key based on consolidate status
-          ...(isConsolidated
-            ? {
-                consolidate_prod: validItems.map((item, index) => ({
-                  id: item.id || null,
-                  zohoBill: zohoBillData?.id || null,
-                  item_details: item.item_details || "",
-                  chart_of_accounts: item.chart_of_accounts_id || null,
-                  taxes: item.taxes || null,
-                  amount: item.amount,
-                })),
-              }
-            : {
-                products: validItems.map((item, index) => ({
-                  id: item.id || null,
-                  zohoBill: zohoBillData?.id || null,
-                  item_details: item.item_details || "",
-                  chart_of_accounts: item.chart_of_accounts_id || null,
-                  taxes: item.taxes || null,
-                  amount: item.amount,
-                })),
-              }),
-        },
-      };
+      const verifyData = buildVerificationPayload(
+        validItems,
+        new Date().toISOString(),
+      );
 
       await verifyExpenseBill({
         organizationId: selectedOrganization?.id,
@@ -748,6 +773,11 @@ const ZohoExpenseBillDetail = () => {
       });
 
       globalToast.success("Expense bill verified successfully!");
+
+      // Refill the form from the saved bill.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
+      return true;
 
       // Redirect to expense bills list after successful verification
       // setTimeout(() => {
@@ -785,6 +815,7 @@ const ZohoExpenseBillDetail = () => {
         show: true,
         message: errorMessage,
       });
+      return false;
     } finally {
       setIsVerifying(false);
     }
@@ -794,6 +825,17 @@ const ZohoExpenseBillDetail = () => {
   const handleSync = async () => {
     try {
       setIsSyncing(true);
+
+      // Sync posts what is saved, not what is on screen. Save edits made
+      // since the last Verify first, or Zoho gets the old values and the
+      // reload after it wipes the new ones.
+      if (hasEdits()) {
+        if (hasValidationErrors()) {
+          globalToast.error(getValidationErrorMessages().join(" · "));
+          return;
+        }
+        if (!(await handleSave())) return;
+      }
 
       await syncExpenseBill({
         organizationId: selectedOrganization?.id,

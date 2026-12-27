@@ -52,6 +52,10 @@ import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAR
 // button instead.
 const AUTO_ADJUSTMENT_LIMIT = 1;
 
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form.
+const EMPTY_DATA = {};
+
 const ZohoVendorBillDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
   const [collapsed, setMenuCollapsed] = useSidebar();
@@ -132,6 +136,9 @@ const ZohoVendorBillDetail = () => {
 
   // State for sync operation
   const [isSyncing, setIsSyncing] = useState(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
 
   // Fetch vendor bill data
   const {
@@ -188,8 +195,8 @@ const ZohoVendorBillDetail = () => {
   );
 
   // Extract analysed_data from the API response
-  const analysedData = vendorBillData?.analysed_data || {};
-  const zohoData = vendorBillData?.zoho_bill || {};
+  const analysedData = vendorBillData?.analysed_data || EMPTY_DATA;
+  const zohoData = vendorBillData?.zoho_bill || EMPTY_DATA;
   // Correction N3: what this organisation picks for this party, for the
   // fields this voucher has left empty.
   const suggestions = vendorBillData?.suggestions || {};
@@ -351,10 +358,12 @@ const ZohoVendorBillDetail = () => {
   };
 
   // Update form when data is loaded
+  const hasBill = Boolean(vendorBillData?.analysed_data);
+  const hasVendors = Boolean(vendorsData?.results);
   useEffect(() => {
-    if (vendorBillData?.analysed_data) {
-      const data = vendorBillData.analysed_data;
-      const zoho = vendorBillData.zoho_bill;
+    if (hasBill) {
+      const data = analysedData;
+      const zoho = zohoData;
 
       // Find the full vendor object if vendor ID exists in zoho data
       let selectedVendorObj = null;
@@ -392,7 +401,7 @@ const ZohoVendorBillDetail = () => {
 
       setVendorForm({
         vendorName: selectedVendorObj?.companyName || data.from?.name || "",
-        invoiceNumber: data.invoiceNumber || zoho?.bill_no || "",
+        invoiceNumber: zoho?.bill_no || data.invoiceNumber || "",
         vendorGST: selectedVendorObj?.gstNo || "",
         dateIssued: parseDate(zoho?.bill_date),
         dueDate:
@@ -474,18 +483,12 @@ const ZohoVendorBillDetail = () => {
       if (data.items && data.items.length > 0) {
         setItemQuantities(data.items.map((item) => item.quantity || 0));
       }
-
-      // Calculate totals after data is loaded (use setTimeout to ensure state updates are complete)
-      setTimeout(() => {
-        const calculated = calculateTotal();
-        setBillSummaryForm((prev) => ({
-          ...prev,
-          subtotal: calculated.subtotal,
-          total: calculated.total,
-        }));
-      }, 0);
     }
-  }, [vendorBillData, vendorsData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBill, billId, savedCount, analysedData, zohoData, hasVendors]);
 
   // Handle form input changes
   const handleFormChange = (name, value) => {
@@ -995,7 +998,10 @@ const ZohoVendorBillDetail = () => {
         zoho_bill: {
           id: zohoData?.id || undefined,
           selectBill: billId,
-          vendor: vendorForm.selectedVendor?.id || null,
+          vendor:
+            typeof vendorForm.selectedVendor === "object"
+              ? vendorForm.selectedVendor?.id || null
+              : vendorForm.selectedVendor || null,
           bill_no: vendorForm.invoiceNumber,
           bill_date: vendorForm.dateIssued,
           due_date: vendorForm.dueDate || null,
@@ -1055,6 +1061,10 @@ const ZohoVendorBillDetail = () => {
       if (!silent) {
         globalToast.success("Vendor bill verified successfully!");
       }
+
+      // Refill the form from the saved bill.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
       return true;
 
       // setVerificationStatus('success');

@@ -48,6 +48,7 @@ import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
 import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 import {
   GST_RATE_PERCENTS,
@@ -56,6 +57,11 @@ import {
 } from "@/constants/gstRates";
 import { useDeleteTallyExpenseBill } from "@/services/tally/tallyExpenseBillService";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
+
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form, and it refills over
+// whatever the user has picked.
+const EMPTY_DATA = {};
 
 // A GST row the reverse-charge mirror created. The server marks these
 // the same way (``RCM <source rate>``) so both sides agree on which
@@ -316,6 +322,13 @@ const TallyExpenseBillDetail = () => {
   // set on the same tick blocks the second call before either state flushes.
   const verifyInFlightRef = useRef(false);
   const syncInFlightRef = useRef(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
+  // Sync posts the SAVED bill, so it has to know about edits made since.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    transformToVerifyFormat(),
+  );
   const [isVerifying, setIsVerifying] = useState(false);
 
   // State for error alert
@@ -409,8 +422,8 @@ const TallyExpenseBillDetail = () => {
   // header chips, and the flag that holds Verify and Sync.
   const { blocked: warningBlocked, warningGate, warningChips } =
     useBillWarnings(billInfo);
-  const analysedData = billInfo?.analysed_data || {};
-  const tallyAnalysedData = billInfo?.analyzed_bill || {};
+  const analysedData = billInfo?.analysed_data || EMPTY_DATA;
+  const tallyAnalysedData = billInfo?.analyzed_bill || EMPTY_DATA;
   // Correction N3: what this organisation picks for this party, for the
   // fields this voucher has left empty.
   const suggestions = billInfo?.suggestions || {};
@@ -1053,8 +1066,12 @@ const TallyExpenseBillDetail = () => {
   }, [rcmLedgersData]);
 
   // Update form when data is loaded
+  const hasExpenseBillData = Boolean(
+    expenseBillData && Object.keys(expenseBillData).length > 0,
+  );
   useEffect(() => {
-    if (expenseBillData && Object.keys(expenseBillData).length > 0) {
+    if (hasExpenseBillData) {
+      resetEdits();
       const data = analysedData;
       const tally = tallyAnalysedData;
 
@@ -1217,7 +1234,7 @@ const TallyExpenseBillDetail = () => {
         sourceItems = tally.consolidate_prod.map((item, index) => {
           // Check if chart_of_accounts looks like a UUID (for ID) or is a name
           let chartOfAccountsName = "No COA Ledger";
-          let chartOfAccountsId = null;
+          let chartOfAccountsId = item.chart_of_accounts_id || null;
 
           if (
             item.chart_of_accounts &&
@@ -1327,7 +1344,11 @@ const TallyExpenseBillDetail = () => {
       }
       setTaxSummaryForm((prev) => ({ ...prev, tdsRate: derivedTdsRate }));
     }
-  }, [expenseBillData, analysedData, tallyAnalysedData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasExpenseBillData, billId, savedCount, analysedData, tallyAnalysedData]);
 
   // Match vendor from API response with vendor options when both are available
   // Only auto-match if user hasn't manually cleared the vendor
@@ -1512,7 +1533,10 @@ const TallyExpenseBillDetail = () => {
     taxSummaryForm.round_off_taxes,
   ]);
 
-  // Match chart of accounts ledgers from API response
+  // Match chart of accounts ledgers from API response. ``hasRows`` covers a
+  // voucher opened when the ledger list was already loaded: the first run
+  // then happens before there are any rows to match.
+  const hasRows = expenseItems.length > 0;
   useEffect(() => {
     if (
       ledgerOptions.length > 0 &&
@@ -1541,7 +1565,15 @@ const TallyExpenseBillDetail = () => {
           if (matchedLedger && item.chart_of_accounts !== matchedLedger.name) {
             return { ...item, chart_of_accounts: matchedLedger.name };
           }
-          return item;
+          if (matchedLedger) return item;
+          // Older saves went by name alone and could store a ledger of the
+          // same name from another group, which this list does not offer.
+          const namesake = ledgerOptions.find(
+            (ledger) => ledger.name === item.chart_of_accounts,
+          );
+          return namesake
+            ? { ...item, chart_of_accounts_id: namesake.id }
+            : item;
         }
 
         // Find corresponding item in analyzed_bill
@@ -1556,7 +1588,10 @@ const TallyExpenseBillDetail = () => {
           if (analyzedItem.chart_of_accounts !== "No COA Ledger") {
             // Check if it's a UUID by trying to match it as an ID first
             matchedLedger = ledgerOptions.find(
-              (ledger) => ledger.id === analyzedItem.chart_of_accounts,
+              (ledger) =>
+                ledger.id ===
+                (analyzedItem.chart_of_accounts_id ||
+                  analyzedItem.chart_of_accounts),
             );
 
             // If not found by ID, try to match by name directly
@@ -1597,7 +1632,7 @@ const TallyExpenseBillDetail = () => {
     // to it, and the hasChanges guard already prevents redundant sets.
     // Adding it would loop on any state mutation elsewhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ledgerOptions, tallyAnalysedData, isConsolidated]);
+  }, [ledgerOptions, tallyAnalysedData, isConsolidated, hasRows]);
 
   // Calculate vendor amount using double-entry accounting principle (Total Debit = Total Credit)
   useEffect(() => {
@@ -2519,6 +2554,8 @@ const TallyExpenseBillDetail = () => {
       analyzed_bill: expenseBillData?.analyzed_bill?.id || null,
       analyzed_data: {
         name: billForm.vendorName || "Unknown",
+        // The picked ledger itself — a name can belong to more than one.
+        vendor_id: selectedVendor?.id || null,
         voucher: billForm.billNumber || "",
         bill_no: billForm.billNumber || "",
         bill_date: billForm.billDate || "",
@@ -2549,6 +2586,7 @@ const TallyExpenseBillDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: igstLedger?.name || "",
+            ledger_id: igstLedger?.id || null,
             debit_or_credit: taxSummaryForm.igstDebitCredit || "debit",
           },
           cgst: {
@@ -2558,6 +2596,7 @@ const TallyExpenseBillDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: cgstLedger?.name || "",
+            ledger_id: cgstLedger?.id || null,
             debit_or_credit: taxSummaryForm.cgstDebitCredit || "debit",
           },
           sgst: {
@@ -2567,11 +2606,13 @@ const TallyExpenseBillDetail = () => {
                 .reduce((s, l) => s + (parseFloat(l.amount) || 0), 0),
             ),
             ledger: sgstLedger?.name || "",
+            ledger_id: sgstLedger?.id || null,
             debit_or_credit: taxSummaryForm.sgstDebitCredit || "debit",
           },
           tds: {
             amount: formatDecimal(taxSummaryForm.tds),
             ledger: tdsLedger?.name || "",
+            ledger_id: tdsLedger?.id || null,
             debit_or_credit: taxSummaryForm.tdsDebitCredit || "debit",
             // Sent for reload restore only — the backend's tax-field loop
             // (expense_bills.py) reads amount/ledger/debit_or_credit and
@@ -2582,12 +2623,14 @@ const TallyExpenseBillDetail = () => {
           other_adjustment: {
             amount: formatDecimal(taxSummaryForm.other_adjustment),
             ledger: otherAdjustmentLedger?.name || "",
+            ledger_id: otherAdjustmentLedger?.id || null,
             debit_or_credit:
               taxSummaryForm.other_adjustment_debit_or_credit || "debit",
           },
           round_off: {
             amount: formatDecimal(taxSummaryForm.round_off),
             ledger: roundOffLedger?.name || "",
+            ledger_id: roundOffLedger?.id || null,
             debit_or_credit:
               taxSummaryForm.round_off_debit_or_credit || "debit",
           },
@@ -2632,9 +2675,9 @@ const TallyExpenseBillDetail = () => {
     return transformedData;
   };
 
-  // Save function
+  // Save function. Resolves to whether it saved.
   const handleSave = async () => {
-    if (verifyInFlightRef.current) return;
+    if (verifyInFlightRef.current) return false;
     try {
       // Validation before verification
       if (hasValidationErrors()) {
@@ -2644,7 +2687,7 @@ const TallyExpenseBillDetail = () => {
             ? `Please fix the following issues:\n${errorMessages.map((msg, idx) => `${idx + 1}. ${msg}`).join("\n")}`
             : errorMessages[0];
         globalToast.error(errorText);
-        return;
+        return false;
       }
 
       verifyInFlightRef.current = true;
@@ -2663,6 +2706,11 @@ const TallyExpenseBillDetail = () => {
 
       // Navigate to expense bill list after successful verification
       // navigate('/tally/journal-entry');
+
+      // Refill the form from the saved bill.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
+      return true;
     } catch (error) {
       console.error("Failed to verify journal entry:", error);
 
@@ -2674,6 +2722,7 @@ const TallyExpenseBillDetail = () => {
         message: errorMessage,
         details: errorDetails,
       });
+      return false;
     } finally {
       setIsVerifying(false);
       verifyInFlightRef.current = false;
@@ -2686,6 +2735,12 @@ const TallyExpenseBillDetail = () => {
     syncInFlightRef.current = true;
     try {
       setIsSyncing(true);
+
+      // Sync posts what is saved, not what is on screen. Save edits made
+      // since the last Verify first, or Tally gets the old values and the
+      // reload after it wipes the new ones.
+      if (hasEdits() && !(await handleSave())) return;
+
       const guarded = await tallySyncWithMastersGuard(() =>
         syncExpenseBill({ organizationId: selectedOrganization?.id, billId }),
       );

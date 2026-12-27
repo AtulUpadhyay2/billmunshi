@@ -53,6 +53,7 @@ import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
 import {
   resolveTaxableBase,
   lineTaxableValue,
@@ -70,6 +71,11 @@ import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, 
 import { GST_RATE_PERCENTS, gstRateLabel, gstRateOptionsFor, LEGACY_GST_RATE_PERCENTS } from "@/constants/gstRates";
 import { useDeleteTallySalesBill } from "@/services/tally/tallySalesBillService";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
+
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form, and it refills over
+// whatever the user has picked.
+const EMPTY_DATA = {};
 
 // A discount reads as a negative figure wherever it appears.
 //
@@ -427,6 +433,13 @@ const TallySalesBillDetail = () => {
   // same tick blocks the second call before either state update flushes.
   const verifyInFlightRef = useRef(false);
   const syncInFlightRef = useRef(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
+  // Sync posts the SAVED bill, so it has to know about edits made since.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    buildVerificationPayload(),
+  );
   const [isVerifying, setIsVerifying] = useState(false);
 
   // State for verification
@@ -744,11 +757,11 @@ const TallySalesBillDetail = () => {
   const { blocked: warningBlocked, warningGate, warningChips } =
     useBillWarnings(billInfo);
   const analysedData = useMemo(
-    () => customerBillData?.analysed_data || billInfo?.analysed_data || {},
+    () => customerBillData?.analysed_data || billInfo?.analysed_data || EMPTY_DATA,
     [customerBillData, billInfo],
   );
   const tallyAnalysedData = useMemo(
-    () => customerBillData?.analyzed_bill || {},
+    () => customerBillData?.analyzed_bill || EMPTY_DATA,
     [customerBillData],
   );
   // Correction N3: what this organisation picks for this party, for the
@@ -1629,8 +1642,10 @@ const TallySalesBillDetail = () => {
   }, [stockItemOptions]);
 
   // Update form when data is loaded
+  const hasCustomerBillData = Boolean(customerBillData);
   useEffect(() => {
-    if (customerBillData) {
+    if (hasCustomerBillData) {
+      resetEdits();
       // Reset all matching refs when new data is loaded
       customerMatchedRef.current = false;
       stockItemsMatchedRef.current = false;
@@ -1828,7 +1843,11 @@ const TallySalesBillDetail = () => {
         setItemQuantities(data.items.map((item) => item.quantity || 0));
       }
     }
-  }, [customerBillData, analysedData, tallyAnalysedData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasCustomerBillData, billId, savedCount, analysedData, tallyAnalysedData]);
 
   // Match customer from API response with customer options when both are available
   // Only auto-match if user hasn't manually cleared the customer
@@ -2372,10 +2391,15 @@ const TallySalesBillDetail = () => {
         let taxLedgerIdToMatch = null;
 
         // Also check analyzed_data if available
-        if (tallyAnalysedData?.products) {
+        const savedRows =
+          isConsolidated && tallyAnalysedData?.consolidate_prod?.length
+            ? tallyAnalysedData.consolidate_prod
+            : tallyAnalysedData?.products;
+        let savedLedgerName = "";
+        if (savedRows) {
           const analyzedProduct =
-            tallyAnalysedData.products[index] ||
-            tallyAnalysedData.products.find(
+            savedRows[index] ||
+            savedRows.find(
               (p) =>
                 p.item_details === product.item_details ||
                 p.item_name === product.item_name,
@@ -2392,15 +2416,27 @@ const TallySalesBillDetail = () => {
             // Check for tax ledger ID (when backend returns IDs instead of names)
             if (analyzedProduct.taxes) {
               taxLedgerIdToMatch = analyzedProduct.taxes;
+              savedLedgerName =
+                analyzedProduct.taxes_name || analyzedProduct.tax_ledger || "";
             }
           }
         }
 
         // First try: Match by ID if available
         if (taxLedgerIdToMatch && taxLedgerOptions.length > 0) {
-          const matchedTaxLedgerById = taxLedgerOptions.find(
-            (taxLedger) => taxLedger.id === taxLedgerIdToMatch,
-          );
+          // Older saves went by name alone and could store a ledger of the
+          // same name from another group, which this list does not offer.
+          // Show the one it does offer instead of an empty box.
+          const wantedName = savedLedgerName.toLowerCase().trim();
+          const matchedTaxLedgerById =
+            taxLedgerOptions.find(
+              (taxLedger) => taxLedger.id === taxLedgerIdToMatch,
+            ) ||
+            (wantedName &&
+              taxLedgerOptions.find(
+                (taxLedger) =>
+                  taxLedger.name?.toLowerCase().trim() === wantedName,
+              ));
           if (
             matchedTaxLedgerById &&
             product.tax_ledger_id !== matchedTaxLedgerById.id
@@ -3375,9 +3411,189 @@ const TallySalesBillDetail = () => {
     }
   };
 
-  // Handle verification similar to Zoho
+  // What Verify sends: the whole form, as it stands.
+  const buildVerificationPayload = () => {
+    // Get tax ledger information for summary.
+    //
+    // The bill-level CGST/SGST/IGST ledger is no longer picked directly —
+    // the user picks per rate in the Tax-by-rate table. Derive it from the
+    // lines (ledger carrying the largest tax amount wins when rates
+    // disagree) and only fall back to the auto-matched bill-level value.
+    // This matters for consolidated bills: consolidated products carry no
+    // per-line GST ledger, so the sync XML uses the bill-level ledger.
+    const dominantLineTaxLedgerId = (taxType) => {
+      const byLedger = {};
+      (products || []).forEach((p) => {
+        const amount = parseFloat(p[taxType]) || 0;
+        if (amount <= 0) return;
+        const ledgerId = effectiveLineTaxLedger(p, taxType);
+        if (!ledgerId) return;
+        byLedger[ledgerId] = (byLedger[ledgerId] || 0) + amount;
+      });
+      const ranked = Object.entries(byLedger).sort((a, b) => b[1] - a[1]);
+      return ranked.length > 0 ? ranked[0][0] : null;
+    };
+    const findLedger = (options, taxType, fallbackId) =>
+      options.find((ledger) => ledger.id === dominantLineTaxLedgerId(taxType)) ||
+      options.find((ledger) => ledger.id === fallbackId);
+
+    const cgstLedger = findLedger(
+      cgstLedgerOptions,
+      "cgst",
+      billSummaryForm.cgstLedgerId,
+    );
+    const sgstLedger = findLedger(
+      sgstLedgerOptions,
+      "sgst",
+      billSummaryForm.sgstLedgerId,
+    );
+    const igstLedger = findLedger(
+      igstLedgerOptions,
+      "igst",
+      billSummaryForm.igstLedgerId,
+    );
+    const discountLedger = discountLedgerOptions.find(
+      (ledger) => ledger.id === billSummaryForm.discountLedgerId,
+    );
+    const cessLedger = discountLedgerOptions.find(
+      (ledger) => ledger.id === billSummaryForm.cessLedgerId,
+    );
+    const freightLedger = discountLedgerOptions.find(
+      (ledger) => ledger.id === billSummaryForm.freightLedgerId,
+    );
+    const roundOffLedger = discountLedgerOptions.find(
+      (ledger) => ledger.id === billSummaryForm.roundOffLedgerId,
+    );
+
+    // Backend prefers ledger_id UUID over name (issue #4 audit) —
+    // send both so a name collision across parent groups doesn't
+    // pick the wrong ledger. Sending ledger_id: null for zero-
+    // amount rows lets the backend drop the FK cleanly.
+    const _ledgerBlock = (amount, ledger) => ({
+      amount: parseFloat(amount) || 0.0,
+      ledger: ledger?.name || "",
+      ledger_id: ledger?.id || null,
+    });
+
+    return {
+      bill_id: billId,
+      analyzed_data: {
+        customer: {
+          customer_name: customerForm.customerName || "Unknown Customer",
+          // Explicit UUID — backend fuzzy-match on name silently
+          // picked wrong customer when multiple ledgers shared name.
+          customer_id: customerForm.selectedCustomer?.id || null,
+        },
+        bill_no: customerForm.invoiceNumber || "",
+        // Date fields are stored as `YYYY-MM-DD` strings by <input type="date">.
+        // A `new Date(str).toLocaleDateString("en-GB")` round-trip goes
+        // through UTC → local, so a value like `2024-03-31` reads as
+        // `2024-04-01` in IST after midnight — the payload silently
+        // shifted by a day. Ship the string verbatim.
+        bill_date: (customerForm.dateIssued || "").slice(0, 10),
+        voucher_date: (customerForm.voucherDate || "").slice(0, 10),
+        due_date: (customerForm.dueDate || "").slice(0, 10),
+        total_amount: parseFloat(billSummaryForm.total) || 0,
+        consolidate: isConsolidated,
+        // Notes were silently dropped before — backend reads
+        // ``analyzed_data.note`` but frontend never included it.
+        note: notes || "",
+        taxes: {
+          igst:      _ledgerBlock(billSummaryForm.igst, igstLedger),
+          cgst:      _ledgerBlock(billSummaryForm.cgst, cgstLedger),
+          sgst:      _ledgerBlock(billSummaryForm.sgst, sgstLedger),
+          discount:  _ledgerBlock(billSummaryForm.discount, discountLedger),
+          cess:      _ledgerBlock(billSummaryForm.cess, cessLedger),
+          freight:   _ledgerBlock(billSummaryForm.freight, freightLedger),
+          round_off: _ledgerBlock(billSummaryForm.round_off, roundOffLedger),
+        },
+        // Sent at the top of analyzed_data, not inside `taxes`: these
+        // are not amounts with a ledger, they decide what GST is
+        // charged on. The backend reads them from here.
+        discount_before_tax: Boolean(billSummaryForm.discountBeforeTax),
+        freight_taxable: Boolean(billSummaryForm.freightTaxable),
+        lines_include_gst: Boolean(billSummaryForm.linesIncludeGst),
+        // Decides IGST vs CGST+SGST, so it is the operator's to
+        // correct rather than something extraction decides alone.
+        place_of_supply: customerForm.placeOfSupply || "",
+        irn: customerForm.irn || "",
+        ack_no: customerForm.ackNo || "",
+        is_reverse_charge: Boolean(customerForm.reverseCharge),
+        // The heads the operator settled on, so a correction made
+        // here survives the save instead of being recomputed from
+        // the same figures that got it wrong.
+        gst_type: isInterStateSupply ? "IGST" : "CGST_SGST",
+
+        // Send products to the appropriate key based on consolidate status
+        ...(isConsolidated
+          ? {
+              consolidate_prod: products.map((product) => {
+                const taxLedger = taxLedgerOptions.find(
+                  (ledger) => ledger.id === product.tax_ledger_id,
+                );
+                return {
+                  item_id: product.id || null,
+                  item_name: product.item_name || null,
+                  item_details: product.item_details || "",
+                  // By id: two ledgers can share a name across groups.
+                  tax_ledger_id: taxLedger?.id || null,
+                  tax_ledger: taxLedger?.name || "",
+                  price: parseFloat(product.price) || 0,
+                  quantity: parseFloat(product.quantity) || 0,
+                  amount: parseFloat(product.amount) || 0,
+                  product_gst: product.gst || null,
+                  hsn: product.hsn || "",
+                  discount: parseFloat(product.discount) || 0,
+                  unit: product.unit || "",
+                  igst: parseFloat(product.igst) || 0.0,
+                  cgst: parseFloat(product.cgst) || 0.0,
+                  sgst: parseFloat(product.sgst) || 0.0,
+                  // Send the *effective* ledger (explicit pick → rate-map
+                  // default → bill-level), not just the explicit pick — a
+                  // rate-map default was previously shown as selected in the
+                  // UI but sent as null.
+                  cgst_ledger: effectiveLineTaxLedger(product, "cgst"),
+                  sgst_ledger: effectiveLineTaxLedger(product, "sgst"),
+                  igst_ledger: effectiveLineTaxLedger(product, "igst"),
+                  original_items_count: products.length,
+                };
+              }),
+            }
+          : {
+              products: products.map((product) => {
+                const taxLedger = taxLedgerOptions.find(
+                  (ledger) => ledger.id === product.tax_ledger_id,
+                );
+                return {
+                  item_id: product.id || null,
+                  item_name: product.item_name || null,
+                  item_details: product.item_details || "",
+                  // By id: two ledgers can share a name across groups.
+                  tax_ledger_id: taxLedger?.id || null,
+                  tax_ledger: taxLedger?.name || "",
+                  price: parseFloat(product.price) || 0,
+                  quantity: parseFloat(product.quantity) || 0,
+                  amount: parseFloat(product.amount) || 0,
+                  product_gst: product.gst || null,
+                  hsn: product.hsn || "",
+                  discount: parseFloat(product.discount) || 0,
+                  unit: product.unit || "",
+                  igst: parseFloat(product.igst) || 0.0,
+                  cgst: parseFloat(product.cgst) || 0.0,
+                  sgst: parseFloat(product.sgst) || 0.0,
+                  cgst_ledger: effectiveLineTaxLedger(product, "cgst"),
+                  sgst_ledger: effectiveLineTaxLedger(product, "sgst"),
+                  igst_ledger: effectiveLineTaxLedger(product, "igst"),
+                };
+              }),
+            }),
+      },
+    };
+  };
+
+  // Handle verification similar to Zoho. Resolves to whether it saved.
   const handleVerification = async () => {
-    if (verifyInFlightRef.current) return;
+    if (verifyInFlightRef.current) return false;
     if (hasValidationErrors()) {
       const errorMessages = getValidationErrorMessages();
       const errorText =
@@ -3385,7 +3601,7 @@ const TallySalesBillDetail = () => {
           ? `Please fix the following issues:\n${errorMessages.map((msg, idx) => `${idx + 1}. ${msg}`).join("\n")}`
           : errorMessages[0];
       toast.error(errorText);
-      return;
+      return false;
     }
 
     verifyInFlightRef.current = true;
@@ -3394,358 +3610,27 @@ const TallySalesBillDetail = () => {
       setVerificationStatus(null);
       setVerificationMessage("");
 
-      // Get tax ledger information for summary.
-      //
-      // The bill-level CGST/SGST/IGST ledger is no longer picked directly —
-      // the user picks per rate in the Tax-by-rate table. Derive it from the
-      // lines (ledger carrying the largest tax amount wins when rates
-      // disagree) and only fall back to the auto-matched bill-level value.
-      // This matters for consolidated bills: consolidated products carry no
-      // per-line GST ledger, so the sync XML uses the bill-level ledger.
-      const dominantLineTaxLedgerId = (taxType) => {
-        const byLedger = {};
-        (products || []).forEach((p) => {
-          const amount = parseFloat(p[taxType]) || 0;
-          if (amount <= 0) return;
-          const ledgerId = effectiveLineTaxLedger(p, taxType);
-          if (!ledgerId) return;
-          byLedger[ledgerId] = (byLedger[ledgerId] || 0) + amount;
-        });
-        const ranked = Object.entries(byLedger).sort((a, b) => b[1] - a[1]);
-        return ranked.length > 0 ? ranked[0][0] : null;
-      };
-      const findLedger = (options, taxType, fallbackId) =>
-        options.find((ledger) => ledger.id === dominantLineTaxLedgerId(taxType)) ||
-        options.find((ledger) => ledger.id === fallbackId);
-
-      const cgstLedger = findLedger(
-        cgstLedgerOptions,
-        "cgst",
-        billSummaryForm.cgstLedgerId,
-      );
-      const sgstLedger = findLedger(
-        sgstLedgerOptions,
-        "sgst",
-        billSummaryForm.sgstLedgerId,
-      );
-      const igstLedger = findLedger(
-        igstLedgerOptions,
-        "igst",
-        billSummaryForm.igstLedgerId,
-      );
-      const discountLedger = discountLedgerOptions.find(
-        (ledger) => ledger.id === billSummaryForm.discountLedgerId,
-      );
-      const cessLedger = discountLedgerOptions.find(
-        (ledger) => ledger.id === billSummaryForm.cessLedgerId,
-      );
-      const freightLedger = discountLedgerOptions.find(
-        (ledger) => ledger.id === billSummaryForm.freightLedgerId,
-      );
-      const roundOffLedger = discountLedgerOptions.find(
-        (ledger) => ledger.id === billSummaryForm.roundOffLedgerId,
-      );
-
-      // Backend prefers ledger_id UUID over name (issue #4 audit) —
-      // send both so a name collision across parent groups doesn't
-      // pick the wrong ledger. Sending ledger_id: null for zero-
-      // amount rows lets the backend drop the FK cleanly.
-      const _ledgerBlock = (amount, ledger) => ({
-        amount: parseFloat(amount) || 0.0,
-        ledger: ledger?.name || "",
-        ledger_id: ledger?.id || null,
-      });
-
-      const verificationPayload = {
-        bill_id: billId,
-        analyzed_data: {
-          customer: {
-            customer_name: customerForm.customerName || "Unknown Customer",
-            // Explicit UUID — backend fuzzy-match on name silently
-            // picked wrong customer when multiple ledgers shared name.
-            customer_id: customerForm.selectedCustomer?.id || null,
-          },
-          bill_no: customerForm.invoiceNumber || "",
-          // Date fields are stored as `YYYY-MM-DD` strings by <input type="date">.
-          // A `new Date(str).toLocaleDateString("en-GB")` round-trip goes
-          // through UTC → local, so a value like `2024-03-31` reads as
-          // `2024-04-01` in IST after midnight — the payload silently
-          // shifted by a day. Ship the string verbatim.
-          bill_date: (customerForm.dateIssued || "").slice(0, 10),
-          voucher_date: (customerForm.voucherDate || "").slice(0, 10),
-          due_date: (customerForm.dueDate || "").slice(0, 10),
-          total_amount: parseFloat(billSummaryForm.total) || 0,
-          consolidate: isConsolidated,
-          // Notes were silently dropped before — backend reads
-          // ``analyzed_data.note`` but frontend never included it.
-          note: notes || "",
-          taxes: {
-            igst:      _ledgerBlock(billSummaryForm.igst, igstLedger),
-            cgst:      _ledgerBlock(billSummaryForm.cgst, cgstLedger),
-            sgst:      _ledgerBlock(billSummaryForm.sgst, sgstLedger),
-            discount:  _ledgerBlock(billSummaryForm.discount, discountLedger),
-            cess:      _ledgerBlock(billSummaryForm.cess, cessLedger),
-            freight:   _ledgerBlock(billSummaryForm.freight, freightLedger),
-            round_off: _ledgerBlock(billSummaryForm.round_off, roundOffLedger),
-          },
-          // Sent at the top of analyzed_data, not inside `taxes`: these
-          // are not amounts with a ledger, they decide what GST is
-          // charged on. The backend reads them from here.
-          discount_before_tax: Boolean(billSummaryForm.discountBeforeTax),
-          freight_taxable: Boolean(billSummaryForm.freightTaxable),
-          lines_include_gst: Boolean(billSummaryForm.linesIncludeGst),
-          // Decides IGST vs CGST+SGST, so it is the operator's to
-          // correct rather than something extraction decides alone.
-          place_of_supply: customerForm.placeOfSupply || "",
-          irn: customerForm.irn || "",
-          ack_no: customerForm.ackNo || "",
-          is_reverse_charge: Boolean(customerForm.reverseCharge),
-          // The heads the operator settled on, so a correction made
-          // here survives the save instead of being recomputed from
-          // the same figures that got it wrong.
-          gst_type: isInterStateSupply ? "IGST" : "CGST_SGST",
-
-          // Send products to the appropriate key based on consolidate status
-          ...(isConsolidated
-            ? {
-                consolidate_prod: products.map((product) => {
-                  const taxLedger = taxLedgerOptions.find(
-                    (ledger) => ledger.id === product.tax_ledger_id,
-                  );
-                  return {
-                    item_id: product.id || null,
-                    item_name: product.item_name || null,
-                    item_details: product.item_details || "",
-                    tax_ledger: taxLedger?.name || "",
-                    price: parseFloat(product.price) || 0,
-                    quantity: parseFloat(product.quantity) || 0,
-                    amount: parseFloat(product.amount) || 0,
-                    product_gst: product.gst || null,
-                    hsn: product.hsn || "",
-                    discount: parseFloat(product.discount) || 0,
-                    unit: product.unit || "",
-                    igst: parseFloat(product.igst) || 0.0,
-                    cgst: parseFloat(product.cgst) || 0.0,
-                    sgst: parseFloat(product.sgst) || 0.0,
-                    // Send the *effective* ledger (explicit pick → rate-map
-                    // default → bill-level), not just the explicit pick — a
-                    // rate-map default was previously shown as selected in the
-                    // UI but sent as null.
-                    cgst_ledger: effectiveLineTaxLedger(product, "cgst"),
-                    sgst_ledger: effectiveLineTaxLedger(product, "sgst"),
-                    igst_ledger: effectiveLineTaxLedger(product, "igst"),
-                    original_items_count: products.length,
-                  };
-                }),
-              }
-            : {
-                products: products.map((product) => {
-                  const taxLedger = taxLedgerOptions.find(
-                    (ledger) => ledger.id === product.tax_ledger_id,
-                  );
-                  return {
-                    item_id: product.id || null,
-                    item_name: product.item_name || null,
-                    item_details: product.item_details || "",
-                    tax_ledger: taxLedger?.name || "",
-                    price: parseFloat(product.price) || 0,
-                    quantity: parseFloat(product.quantity) || 0,
-                    amount: parseFloat(product.amount) || 0,
-                    product_gst: product.gst || null,
-                    hsn: product.hsn || "",
-                    discount: parseFloat(product.discount) || 0,
-                    unit: product.unit || "",
-                    igst: parseFloat(product.igst) || 0.0,
-                    cgst: parseFloat(product.cgst) || 0.0,
-                    sgst: parseFloat(product.sgst) || 0.0,
-                    cgst_ledger: effectiveLineTaxLedger(product, "cgst"),
-                    sgst_ledger: effectiveLineTaxLedger(product, "sgst"),
-                    igst_ledger: effectiveLineTaxLedger(product, "igst"),
-                  };
-                }),
-              }),
-        },
-      };
-
-      const response = await verifyCustomerBill({
+      await verifyCustomerBill({
         organizationId: selectedOrganization.id,
-        ...verificationPayload,
+        ...buildVerificationPayload(),
       });
 
       setVerificationStatus("success");
       setVerificationMessage("Bill verified successfully!");
       toast.success("Bill verified successfully!");
 
-      // Process the response data if available
-      if (response?.analyzed_data) {
-        const responseData = response.analyzed_data;
-
-        // Update form fields with verified data
-        if (responseData.customer?.customer_name) {
-          setCustomerForm((prev) => ({
-            ...prev,
-            customerName: responseData.customer.customer_name,
-          }));
-        }
-
-        if (responseData.bill_no) {
-          setCustomerForm((prev) => ({
-            ...prev,
-            invoiceNumber: responseData.bill_no,
-          }));
-        }
-
-        if (responseData.bill_date) {
-          setCustomerForm((prev) => ({
-            ...prev,
-            dateIssued: responseData.bill_date,
-          }));
-        }
-
-        if (responseData.due_date) {
-          setCustomerForm((prev) => ({
-            ...prev,
-            dueDate: responseData.due_date,
-          }));
-        }
-
-        // Update bill summary with tax amounts and ledger IDs
-        if (responseData.taxes) {
-          // Find tax ledger IDs from names (case-insensitive and trimmed)
-          const cgstLedger = cgstLedgerOptions.find(
-            (ledger) =>
-              ledger.name?.toLowerCase().trim() ===
-              responseData.taxes.cgst?.ledger?.toLowerCase().trim(),
-          );
-          const sgstLedger = sgstLedgerOptions.find(
-            (ledger) =>
-              ledger.name?.toLowerCase().trim() ===
-              responseData.taxes.sgst?.ledger?.toLowerCase().trim(),
-          );
-          const igstLedger = igstLedgerOptions.find(
-            (ledger) =>
-              ledger.name?.toLowerCase().trim() ===
-              responseData.taxes.igst?.ledger?.toLowerCase().trim(),
-          );
-
-          setBillSummaryForm((prev) => ({
-            ...prev,
-            cgst: responseData.taxes.cgst?.amount?.toString() || prev.cgst,
-            sgst: responseData.taxes.sgst?.amount?.toString() || prev.sgst,
-            igst: responseData.taxes.igst?.amount?.toString() || prev.igst,
-            total: responseData.total_amount?.toString() || prev.total,
-            cgstLedgerId: cgstLedger?.id || prev.cgstLedgerId,
-            sgstLedgerId: sgstLedger?.id || prev.sgstLedgerId,
-            igstLedgerId: igstLedger?.id || prev.igstLedgerId,
-          }));
-
-          // If ledgers weren't found, try again after a short delay when options are loaded
-          if (!cgstLedger || !sgstLedger || !igstLedger) {
-            setTimeout(() => {
-              const retryFindLedgers = () => {
-                const retryCgstLedger = cgstLedgerOptions.find(
-                  (ledger) =>
-                    ledger.name?.toLowerCase().trim() ===
-                    responseData.taxes.cgst?.ledger?.toLowerCase().trim(),
-                );
-                const retrySgstLedger = sgstLedgerOptions.find(
-                  (ledger) =>
-                    ledger.name?.toLowerCase().trim() ===
-                    responseData.taxes.sgst?.ledger?.toLowerCase().trim(),
-                );
-                const retryIgstLedger = igstLedgerOptions.find(
-                  (ledger) =>
-                    ledger.name?.toLowerCase().trim() ===
-                    responseData.taxes.igst?.ledger?.toLowerCase().trim(),
-                );
-
-                setBillSummaryForm((prev) => ({
-                  ...prev,
-                  cgstLedgerId: retryCgstLedger?.id || prev.cgstLedgerId,
-                  sgstLedgerId: retrySgstLedger?.id || prev.sgstLedgerId,
-                  igstLedgerId: retryIgstLedger?.id || prev.igstLedgerId,
-                }));
-              };
-              retryFindLedgers();
-            }, 1000);
-          }
-        }
-
-        // Update products based on consolidate status
-        if (
-          responseData.consolidate &&
-          responseData.consolidate_prod &&
-          Array.isArray(responseData.consolidate_prod)
-        ) {
-          // Handle consolidated products
-          const updatedConsolidatedProducts = responseData.consolidate_prod.map(
-            (product) => {
-              // Prefer explicit UUID from backend (``tax_ledger_id``),
-              // fall back to name-only match for older responses.
-              // Was silently losing tax ledger on reload because the
-              // backend returns ``tax_ledger`` name — not ``taxes`` UUID.
-              const productTaxLedger = taxLedgerOptions.find(
-                (ledger) =>
-                  (product.tax_ledger_id && ledger.id === product.tax_ledger_id) ||
-                  ledger.name === product.tax_ledger ||
-                  ledger.id === product.taxes,
-              );
-
-              return {
-                id: product.id,
-                item_id: product.id,
-                item_name: product.item_name,
-                item_details: product.item_details,
-                tax_ledger_id: productTaxLedger?.id || null,
-                price:
-                  product.price?.toString() || product.rate?.toString() || "0",
-                quantity: product.quantity?.toString() || "1",
-                amount: toMoneyString(product.amount, "0"),
-                gst: product.product_gst,
-                igst: product.igst?.toString() || "0",
-                cgst: product.cgst?.toString() || "0",
-                sgst: product.sgst?.toString() || "0",
-              };
-            },
-          );
-          setProducts(updatedConsolidatedProducts);
-        } else if (
-          responseData.products &&
-          Array.isArray(responseData.products)
-        ) {
-          // Handle individual products
-          const updatedProducts = responseData.products.map((product) => {
-            // Find tax ledger ID from name
-            const productTaxLedger = taxLedgerOptions.find(
-              (ledger) => ledger.name === product.tax_ledger,
-            );
-
-            return {
-              id: product.item_id,
-              item_id: product.item_id,
-              item_name: product.item_name,
-              item_details: product.item_details,
-              tax_ledger_id: productTaxLedger?.id || null,
-              price: product.price?.toString() || "0",
-              quantity: product.quantity?.toString() || "1",
-              amount: toMoneyString(product.amount, "0"),
-              gst: product.product_gst,
-              igst: product.igst?.toString() || "0",
-              cgst: product.cgst?.toString() || "0",
-              sgst: product.sgst?.toString() || "0",
-            };
-          });
-          setProducts(updatedProducts);
-        }
-      }
-
-      // Refetch the bill data to get updated status
-      await refetch();
+      // Refill the form from the saved bill. The verify response is not used
+      // for that: it leaves out HSN, unit, discount and the GST ledgers, so
+      // copying it in blanked those on every line.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
+      return true;
     } catch (error) {
       console.error("Verification failed:", error);
       setVerificationStatus("error");
       setVerificationMessage(error.message || "Verification failed");
       toast.error(error.message || "Failed to verify bill. Please try again.");
+      return false;
     } finally {
       setIsVerifying(false);
       verifyInFlightRef.current = false;
@@ -3763,6 +3648,11 @@ const TallySalesBillDetail = () => {
     syncInFlightRef.current = true;
     try {
       setIsSyncing(true);
+
+      // Sync posts what is saved, not what is on screen. Save edits made
+      // since the last Verify first, or Tally gets the old values and the
+      // reload after it wipes the new ones.
+      if (hasEdits() && !(await handleVerification())) return;
 
       // Backend accepts the sync into Billmunshi's queue and returns
       // 200 with `tally_sync_status` = "pending_tally" or "confirmed".

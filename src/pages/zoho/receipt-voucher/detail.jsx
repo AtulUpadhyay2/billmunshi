@@ -21,6 +21,7 @@ import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import useSidebar from "@/hooks/useSidebar";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
 import {
   useGetZohoReceiptBill,
   useVerifyZohoReceiptBill,
@@ -46,6 +47,10 @@ const PAYMENT_MODES = [
   { value: "Bank Remittance", label: "Bank Remittance" },
   { value: "Others", label: "Others" },
 ];
+
+// One shared "nothing here yet" object. A fresh `{}` on every render looks
+// like new data to the effect that fills the form.
+const EMPTY_DATA = {};
 
 const ZohoReceiptVoucherDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -94,6 +99,13 @@ const ZohoReceiptVoucherDetail = () => {
   const [verificationMessage, setVerificationMessage] = useState("");
 
   const [isSyncing, setIsSyncing] = useState(false);
+  // Goes up by one after each successful save, to refill the form with what
+  // the server stored even when the saved bill came back unchanged.
+  const [savedCount, setSavedCount] = useState(0);
+  // Sync posts the SAVED bill, so it has to know about edits made since.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    buildVerificationPayload(),
+  );
 
   const {
     data: receiptData,
@@ -122,8 +134,8 @@ const ZohoReceiptVoucherDetail = () => {
   const { data: chartOfAccountsData, isLoading: chartOfAccountsLoading } =
     useGetAllChartOfAccounts(selectedOrganization?.id);
 
-  const analysedData = receiptData?.analysed_data || {};
-  const zohoData = receiptData?.zoho_bill || {};
+  const analysedData = receiptData?.analysed_data || EMPTY_DATA;
+  const zohoData = receiptData?.zoho_bill || EMPTY_DATA;
   // Correction N3: what this organisation picks for this party, for the
   // fields this voucher has left empty.
   const suggestions = receiptData?.suggestions || {};
@@ -241,10 +253,13 @@ const ZohoReceiptVoucherDetail = () => {
   };
 
   // Update form when data is loaded
+  const hasBill = Boolean(receiptData?.analysed_data);
+  const hasParties = Boolean(partiesData?.results);
   useEffect(() => {
-    if (receiptData?.analysed_data) {
-      const data = receiptData.analysed_data;
-      const zoho = receiptData.zoho_bill;
+    if (hasBill) {
+      resetEdits();
+      const data = analysedData;
+      const zoho = zohoData;
 
       let selectedPartyObj = null;
       if (zoho?.customer && partiesData?.results) {
@@ -302,7 +317,11 @@ const ZohoReceiptVoucherDetail = () => {
 
       setNotes(zoho?.note || "");
     }
-  }, [receiptData, partiesData]);
+    // Only the bill's own content refills the form. The bill object itself
+    // is new on every refetch (its file link is re-signed each time), and
+    // depending on it threw away unsaved picks whenever the page refetched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasBill, billId, savedCount, analysedData, zohoData, hasParties]);
 
   const handlePartySelect = (party) => {
     if (party === null) {
@@ -457,6 +476,38 @@ const ZohoReceiptVoucherDetail = () => {
     navigate("/zoho/receipt-voucher");
   };
 
+  // What Verify sends.
+  const buildVerificationPayload = () => {
+    const appliedPayload = appliedDocs
+      .filter((row) => row.document_id && row.amount_applied)
+      .map((row) => ({
+        invoice_id: row.document_id,
+        amount_applied: row.amount_applied,
+      }));
+
+    return {
+      bill_id: billId,
+      zoho_bill: {
+        id: zohoData?.id || undefined,
+        selectBill: billId,
+        customer:
+          typeof receiptForm.selectedParty === "object"
+            ? receiptForm.selectedParty.id
+            : receiptForm.selectedParty,
+        deposit_to_account: receiptForm.selectedAccount,
+        bill_no: receiptForm.referenceNumber,
+        bill_date: receiptForm.billDate,
+        payment_mode: receiptForm.paymentMode,
+        amount: receiptForm.amount,
+        bank_charges: receiptForm.bankCharges || "0",
+        tds: receiptForm.tds || "0",
+        note: notes,
+        applied_invoices: appliedPayload,
+      },
+    };
+  };
+
+  // Resolves to whether it saved.
   const handleVerification = async () => {
     try {
       setVerificationStatus(null);
@@ -466,6 +517,7 @@ const ZohoReceiptVoucherDetail = () => {
         globalToast.error(message);
         setVerificationStatus("error");
         setVerificationMessage(message);
+        return false;
       };
 
       if (!receiptForm.selectedParty) {
@@ -484,33 +536,7 @@ const ZohoReceiptVoucherDetail = () => {
         return fail("Amount must be greater than zero");
       }
 
-      const appliedPayload = appliedDocs
-        .filter((row) => row.document_id && row.amount_applied)
-        .map((row) => ({
-          invoice_id: row.document_id,
-          amount_applied: row.amount_applied,
-        }));
-
-      const verificationData = {
-        bill_id: billId,
-        zoho_bill: {
-          id: zohoData?.id || undefined,
-          selectBill: billId,
-          customer:
-            typeof receiptForm.selectedParty === "object"
-              ? receiptForm.selectedParty.id
-              : receiptForm.selectedParty,
-          deposit_to_account: receiptForm.selectedAccount,
-          bill_no: receiptForm.referenceNumber,
-          bill_date: receiptForm.billDate,
-          payment_mode: receiptForm.paymentMode,
-          amount: receiptForm.amount,
-          bank_charges: receiptForm.bankCharges || "0",
-          tds: receiptForm.tds || "0",
-          note: notes,
-          applied_invoices: appliedPayload,
-        },
-      };
+      const verificationData = buildVerificationPayload();
 
       await verifyReceipt({
         organizationId: selectedOrganization?.id,
@@ -519,6 +545,11 @@ const ZohoReceiptVoucherDetail = () => {
       });
 
       globalToast.success("Receipt verified successfully!");
+
+      // Refill the form from the saved bill.
+      const { isError } = await refetch();
+      if (!isError) setSavedCount((n) => n + 1);
+      return true;
     } catch (error) {
       console.error("Verification failed:", error);
       const errorMessage = extractErrorMessage(
@@ -530,12 +561,24 @@ const ZohoReceiptVoucherDetail = () => {
 
       setVerificationStatus("error");
       setVerificationMessage(errorMessage);
+      return false;
     }
   };
 
   const handleSync = async () => {
     try {
       setIsSyncing(true);
+
+      // Sync posts what is saved, not what is on screen. Save edits made
+      // since the last Verify first, or Zoho gets the old values and the
+      // reload after it wipes the new ones.
+      if (hasEdits()) {
+        if (hasValidationErrors()) {
+          globalToast.error(getValidationErrorMessages().join(" · "));
+          return;
+        }
+        if (!(await handleVerification())) return;
+      }
 
       await syncReceipt({
         organizationId: selectedOrganization?.id,
