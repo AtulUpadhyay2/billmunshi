@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import TablePagination from "@/components/ui/TablePagination";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import PartyDetailsModal from "@/components/modals/PartyDetailsModal";
 import {
   useGetTallyConfig,
   useGetTallyExpenseChartOfAccountsLedgers,
@@ -12,15 +13,29 @@ import {
   useGetTallySalesLedgers,
   useSetTallyLedgerDefault,
 } from "@/services/tally/tallyApiService";
-import { CONTROL_SEARCH } from "@/constants/ui";
+import { useGetPartyDetails } from "@/services/tally/tallyPartyDetailService";
+import { useOrgPermissions } from "@/services/approvalService";
+import { BTN_SECONDARY_SM, CONTROL_SEARCH } from "@/constants/ui";
+import { isImpersonating } from "@/utils/impersonation";
 import { globalToast } from "@/utils/toast";
 
-// Party groups the defaults apply to. The configured vendor/customer
-// parent groups are the real answer; these names are the fallback for an
-// organization that has not configured them yet.
-const PARTY_NAME_RE = /sundry\s*(creditor|debtor)/i;
+const TABS = [
+  { id: "vendors", label: "Vendors", icon: "heroicons:building-storefront" },
+  { id: "customers", label: "Customers", icon: "heroicons:users" },
+  { id: "other", label: "Other ledgers", icon: "heroicons:book-open" },
+];
 
-const PARTY_FILTER = "PARTY";
+/**
+ * Which tab a parent group's ledgers sit under. The group's own name
+ * decides; the vendor/customer groups picked in Tally setup cover a
+ * workspace that files its parties under a name of its own.
+ */
+const tabFor = (parentName, isVendorGroup, isCustomerGroup) => {
+  if (/creditor/i.test(parentName)) return "vendors";
+  if (/debtor/i.test(parentName)) return "customers";
+  if (isVendorGroup) return "vendors";
+  return isCustomerGroup ? "customers" : "other";
+};
 
 const flattenLedgerOptions = (data) => {
   const out = [];
@@ -81,6 +96,36 @@ const DefaultPicker = ({
   );
 };
 
+/** The masked bank and contact details of one party, or the way to add them. */
+const PartyDetailCell = ({ detail, onOpen }) => {
+  if (detail?.unreadable) {
+    return (
+      <span className="text-[11px] text-rose-600 dark:text-rose-400">
+        Can&apos;t be read. Contact support.
+      </span>
+    );
+  }
+  if (!detail) {
+    return (
+      <button type="button" onClick={onOpen} className={BTN_SECONDARY_SM}>
+        <Icon icon="heroicons:plus" className="text-xs" />
+        Add details
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title="Open bank and contact details"
+      className={`${BTN_SECONDARY_SM} font-mono`}
+    >
+      <Icon icon="heroicons:lock-closed" className="text-xs" />
+      {detail.account_number || detail.phone || "Saved"}
+    </button>
+  );
+};
+
 const Ledgers = () => {
   const { selectedOrganization } = useSelector((state) => state.auth);
   const {
@@ -102,6 +147,19 @@ const Ledgers = () => {
     orgEnabled,
   );
   const config = configResponse?.data;
+
+  // Bank and contact details are the account admin's alone. The server
+  // refuses everybody else; this only keeps the column off their screen.
+  const { role } = useOrgPermissions();
+  const canSeePartyDetails = role === "ADMIN" && !isImpersonating();
+  const {
+    data: partyDetails,
+    isLoading: partyDetailsLoading,
+    isError: partyDetailsError,
+  } = useGetPartyDetails(selectedOrganization?.id, {
+    enabled: !!selectedOrganization?.id && canSeePartyDetails,
+  });
+  const [detailLedger, setDetailLedger] = useState(null);
 
   // Line-ledger options, per side. A customer offered a purchase account
   // posts revenue to the wrong side of the books, so the creditor rows
@@ -152,6 +210,7 @@ const Ledgers = () => {
   const [optimistic, setOptimistic] = useState({});
   const [savingIds, setSavingIds] = useState([]);
 
+  const [activeTab, setActiveTab] = useState("vendors");
   const [searchQuery, setSearchQuery] = useState("");
   const [parentFilter, setParentFilter] = useState("ALL");
   const [page, setPage] = useState(1);
@@ -159,13 +218,15 @@ const Ledgers = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, parentFilter, pageSize]);
+  }, [activeTab, searchQuery, parentFilter, pageSize]);
 
   // Ledger ids are not shared across organizations; a leftover optimistic
   // value would otherwise sit on whatever row happens to collide.
   useEffect(() => {
     setOptimistic({});
     setSavingIds([]);
+    setDetailLedger(null);
+    setParentFilter("ALL");
   }, [selectedOrganization?.id]);
 
   const asArray = (v) => (Array.isArray(v) ? v : v ? [v] : []);
@@ -188,15 +249,14 @@ const Ledgers = () => {
         customerParents.has(group.parent_id) || /debtor/i.test(name);
       const isVendor =
         vendorParents.has(group.parent_id) || /creditor/i.test(name);
-      const isParty =
-        isCustomer || isVendor || PARTY_NAME_RE.test(name);
+      const tab = tabFor(name, isVendor, isCustomer);
       (group.ledgers || []).forEach((l) => {
         rows.push({
           ...l,
           ...(optimistic[l.id] || {}),
           parent_name: group.parent_name,
           parent_id: group.parent_id,
-          is_party: isParty,
+          tab,
           // Creditors win a tie: a group configured on both sides is a
           // purchase group as far as a bill is concerned.
           side: isVendor || !isCustomer ? "purchase" : "sales",
@@ -207,11 +267,17 @@ const Ledgers = () => {
   }, [ledgersData, optimistic, vendorParents, customerParents]);
 
   const parentList = useMemo(() => {
-    const grouped = ledgersData?.grouped_ledgers || {};
-    return Object.values(grouped)
-      .map((g) => ({ id: g.parent_id, name: g.parent_name, count: g.ledger_count }))
-      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  }, [ledgersData]);
+    const parents = new Map();
+    flatLedgers.forEach((l) => {
+      if (l.tab !== activeTab) return;
+      const parent = parents.get(l.parent_id);
+      if (parent) parent.count += 1;
+      else parents.set(l.parent_id, { id: l.parent_id, name: l.parent_name, count: 1 });
+    });
+    return [...parents.values()].sort((a, b) =>
+      (a.name || "").localeCompare(b.name || ""),
+    );
+  }, [flatLedgers, activeTab]);
 
   const stats = useMemo(() => {
     const grouped = ledgersData?.grouped_ledgers || {};
@@ -221,31 +287,37 @@ const Ledgers = () => {
     return { totalLedgers, totalParents, withGst };
   }, [ledgersData, flatLedgers]);
 
-  const partyCount = useMemo(
-    () => flatLedgers.filter((l) => l.is_party).length,
-    [flatLedgers],
-  );
-
-  const filtered = useMemo(() => {
-    return flatLedgers.filter((l) => {
-      if (parentFilter === PARTY_FILTER && !l.is_party) return false;
-      if (
-        parentFilter !== "ALL" &&
-        parentFilter !== PARTY_FILTER &&
-        l.parent_id !== parentFilter
-      )
-        return false;
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase();
-      return (
+  // Searched across every tab, so the tab counts show where a name is.
+  const matches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return flatLedgers;
+    return flatLedgers.filter(
+      (l) =>
         l.name?.toLowerCase().includes(q) ||
         l.alias?.toLowerCase().includes(q) ||
         l.parent_name?.toLowerCase().includes(q) ||
         l.gst_in?.toLowerCase().includes(q) ||
-        l.company?.toLowerCase().includes(q)
-      );
+        l.company?.toLowerCase().includes(q),
+    );
+  }, [flatLedgers, searchQuery]);
+
+  const tabCounts = useMemo(() => {
+    const counts = { vendors: 0, customers: 0, other: 0 };
+    matches.forEach((l) => {
+      counts[l.tab] += 1;
     });
-  }, [flatLedgers, searchQuery, parentFilter]);
+    return counts;
+  }, [matches]);
+
+  const filtered = useMemo(
+    () =>
+      matches.filter(
+        (l) =>
+          l.tab === activeTab &&
+          (parentFilter === "ALL" || l.parent_id === parentFilter),
+      ),
+    [matches, activeTab, parentFilter],
+  );
 
   const paged = useMemo(() => {
     const startIdx = (page - 1) * pageSize;
@@ -297,6 +369,11 @@ const Ledgers = () => {
       setSavingIds((prev) => prev.filter((id) => id !== ledger.id));
     }
   };
+
+  const isPartyTab = activeTab !== "other";
+  const showDetailColumn = isPartyTab && canSeePartyDetails;
+  const isFiltered = Boolean(searchQuery.trim()) || parentFilter !== "ALL";
+  const activeTabLabel = TABS.find((t) => t.id === activeTab).label.toLowerCase();
 
   if (!selectedOrganization?.id) {
     return (
@@ -371,6 +448,43 @@ const Ledgers = () => {
 
       {/* Table card — the only thing on the page that scrolls */}
       <div className="flex-1 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col">
+        {/* Tabs */}
+        <div className="px-3 md:px-4 pt-2.5 shrink-0 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Ledger type"
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-lg"
+          >
+            {TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    // A parent group belongs to one tab only.
+                    setParentFilter("ALL");
+                  }}
+                  className={`inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold rounded-md transition-all cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? "bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 shadow-sm"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800/40"
+                  }`}
+                >
+                  <Icon icon={tab.icon} className="text-xs" />
+                  {tab.label}
+                  <span className="font-mono tabular-nums opacity-70">
+                    {isLoading ? "" : tabCounts[tab.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Toolbar */}
         <div className="px-3 md:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2 shrink-0">
           <div className="relative w-full md:max-w-xs">
@@ -384,7 +498,7 @@ const Ledgers = () => {
             />
           </div>
 
-          {parentList.length > 0 && (
+          {parentList.length > 1 && (
             <div className="relative">
               <Icon icon="heroicons:funnel" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none" />
               <select
@@ -392,8 +506,7 @@ const Ledgers = () => {
                 onChange={(e) => setParentFilter(e.target.value)}
                 className={`${CONTROL_SEARCH} pr-8 cursor-pointer appearance-none md:max-w-xs`}
               >
-                <option value="ALL">All parent groups ({stats.totalParents})</option>
-                <option value={PARTY_FILTER}>Party ledgers ({partyCount})</option>
+                <option value="ALL">All parent groups ({parentList.length})</option>
                 {parentList.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name} ({p.count})
@@ -436,8 +549,13 @@ const Ledgers = () => {
                   {/* The two editable columns sit next to the party they
                       belong to; the descriptive columns were pushed one
                       breakpoint right to make room. */}
-                  <th className={`${thBase} w-[13rem]`}>Default ledger</th>
-                  <th className={`${thBase} hidden md:table-cell w-[13rem]`}>Default item</th>
+                  {isPartyTab && (
+                    <>
+                      <th className={`${thBase} w-[13rem]`}>Default ledger</th>
+                      <th className={`${thBase} hidden md:table-cell w-[13rem]`}>Default item</th>
+                    </>
+                  )}
+                  {showDetailColumn && <th className={thBase}>Bank &amp; contact</th>}
                   {/* Correction 28 */}
                   <th className={`${thBase} hidden lg:table-cell ltr:text-right rtl:text-left`}>
                     Vouchers
@@ -449,19 +567,19 @@ const Ledgers = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paged.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-3 py-10 text-center">
+                    <td colSpan={8} className="px-3 py-10 text-center">
                       <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-900/60 ring-1 ring-slate-200 dark:ring-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center mx-auto mb-2.5">
                         <Icon
-                          icon={searchQuery || parentFilter !== "ALL" ? "heroicons:magnifying-glass" : "heroicons:book-open"}
+                          icon={isFiltered ? "heroicons:magnifying-glass" : "heroicons:book-open"}
                           className="text-lg"
                         />
                       </div>
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        {searchQuery || parentFilter !== "ALL" ? "No ledgers match your filters" : "No ledgers yet"}
+                        {isFiltered ? `No ${activeTabLabel} match your filters` : `No ${activeTabLabel} yet`}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        {searchQuery || parentFilter !== "ALL"
-                          ? "Try a different keyword or parent group."
+                        {isFiltered
+                          ? "Try a different keyword, or check the other tabs."
                           : "Sync from Tally to populate the chart of accounts."}
                       </p>
                     </td>
@@ -502,62 +620,72 @@ const Ledgers = () => {
                             {ledger.parent_name}
                           </span>
                         </td>
-                        <td className={`${tdBase} align-middle`}>
-                          {ledger.is_party ? (
-                            <div className="flex items-center gap-1.5">
-                              <div className="min-w-0 flex-1">
-                                <DefaultPicker
-                                  options={ledgerOptions}
-                                  value={ledger.default_ledger_id}
-                                  valueName={ledger.default_ledger_name}
-                                  loading={ledgerOptionsLoading}
-                                  saving={saving}
-                                  placeholder="Set ledger"
-                                  onPick={(next) =>
-                                    handleSetDefault(
-                                      ledger,
-                                      "ledger",
-                                      next,
-                                      ledgerOptions.find((o) => o.value === next)
-                                        ?.label || null,
-                                    )
-                                  }
-                                />
+                        {isPartyTab && (
+                          <>
+                            <td className={`${tdBase} align-middle`}>
+                              <div className="flex items-center gap-1.5">
+                                <div className="min-w-0 flex-1">
+                                  <DefaultPicker
+                                    options={ledgerOptions}
+                                    value={ledger.default_ledger_id}
+                                    valueName={ledger.default_ledger_name}
+                                    loading={ledgerOptionsLoading}
+                                    saving={saving}
+                                    placeholder="Set ledger"
+                                    onPick={(next) =>
+                                      handleSetDefault(
+                                        ledger,
+                                        "ledger",
+                                        next,
+                                        ledgerOptions.find((o) => o.value === next)
+                                          ?.label || null,
+                                      )
+                                    }
+                                  />
+                                </div>
+                                {ledger.default_source === "learned" && (
+                                  <span className="shrink-0 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700">
+                                    <Icon icon="heroicons:sparkles" className="text-[10px]" />
+                                    Auto
+                                  </span>
+                                )}
                               </div>
-                              {ledger.default_source === "learned" && (
-                                <span className="shrink-0 inline-flex items-center gap-0.5 px-1 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700">
-                                  <Icon icon="heroicons:sparkles" className="text-[10px]" />
-                                  Auto
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
-                          )}
-                        </td>
-                        <td className={`${tdBase} hidden md:table-cell align-middle`}>
-                          {ledger.is_party ? (
-                            <DefaultPicker
-                              options={itemOptions}
-                              value={ledger.default_item_id}
-                              valueName={ledger.default_item_name}
-                              loading={mastersLoading}
-                              saving={saving}
-                              placeholder="Set item"
-                              onPick={(next) =>
-                                handleSetDefault(
-                                  ledger,
-                                  "item",
-                                  next,
-                                  itemOptions.find((o) => o.value === next)
-                                    ?.label || null,
-                                )
-                              }
-                            />
-                          ) : (
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500">—</span>
-                          )}
-                        </td>
+                            </td>
+                            <td className={`${tdBase} hidden md:table-cell align-middle`}>
+                              <DefaultPicker
+                                options={itemOptions}
+                                value={ledger.default_item_id}
+                                valueName={ledger.default_item_name}
+                                loading={mastersLoading}
+                                saving={saving}
+                                placeholder="Set item"
+                                onPick={(next) =>
+                                  handleSetDefault(
+                                    ledger,
+                                    "item",
+                                    next,
+                                    itemOptions.find((o) => o.value === next)
+                                      ?.label || null,
+                                  )
+                                }
+                              />
+                            </td>
+                          </>
+                        )}
+                        {showDetailColumn && (
+                          <td className={`${tdBase} whitespace-nowrap`}>
+                            {partyDetailsLoading || partyDetailsError ? (
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                                {partyDetailsError ? "Could not load" : "Loading…"}
+                              </span>
+                            ) : (
+                              <PartyDetailCell
+                                detail={partyDetails?.details?.[ledger.id]}
+                                onOpen={() => setDetailLedger(ledger)}
+                              />
+                            )}
+                          </td>
+                        )}
                         {/* Correction 28: how many vouchers have gone
                             through this ledger, counted once per
                             voucher however many lines touched it. */}
@@ -613,6 +741,16 @@ const Ledgers = () => {
           />
         )}
       </div>
+
+      {detailLedger && (
+        <PartyDetailsModal
+          key={detailLedger.id}
+          organizationId={selectedOrganization.id}
+          ledger={detailLedger}
+          masked={partyDetails?.details?.[detailLedger.id]}
+          onClose={() => setDetailLedger(null)}
+        />
+      )}
     </div>
   );
 };
