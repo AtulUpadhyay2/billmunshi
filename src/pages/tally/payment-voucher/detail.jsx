@@ -4766,14 +4766,14 @@ const TallyPaymentVoucherDetail = () => {
                           (parseFloat(taxSummaryForm.igst) || 0);
                         const agrees = billTotalMatch.isMatch;
                         return (
-                          <div className="flex flex-col gap-4 px-3 pt-4 pb-3 lg:flex-row lg:items-start lg:justify-end">
+                          <div className="flex flex-wrap items-start justify-end gap-4 px-3 pt-4 pb-3">
                             {/* The column that was blank on every voucher. */}
                             {/* Corrections 6 and 8: the voucher's
                                 warnings live here, in the column that
                                 was blank on every voucher, rather than
                                 under the party. Renders nothing when
                                 there is nothing to say. */}
-                            <div className="min-w-0 lg:flex-1">
+                            <div className="min-w-0 flex-1 basis-72 empty:hidden">
                               <VoucherNotices
                                 billGst={analysedData?.from?.gst_number}
                                 tallyGst={billForm.selectedVendor?.gst_in}
@@ -4781,7 +4781,7 @@ const TallyPaymentVoucherDetail = () => {
                                 source="voucher"
                               />
                             </div>
-                            <div className="w-full sm:max-w-[340px] lg:shrink-0">
+                            <div className="min-w-0 basis-full sm:basis-[340px]">
                               <TotalLine
                                 label="Line items"
                                 note={`${expenseItems.length} item${expenseItems.length === 1 ? "" : "s"}`}

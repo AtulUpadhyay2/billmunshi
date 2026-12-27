@@ -13,6 +13,10 @@ import Icon from "@/components/ui/Icon";
  * Renders nothing at all when there is nothing to say, so the column
  * stays empty rather than holding a box with a dash in it.
  *
+ * The pages wrap it above the totals when the two do not fit side by
+ * side. That is judged on the form's own width, not the screen's: the
+ * bill preview takes half of it.
+ *
  * The GSTIN check is the one Correction 10 added: it is what surfaced
  * bills billed to a different company entirely. It used to split into
  * two messages, the second of which told the operator the number
@@ -37,12 +41,13 @@ const VoucherNotices = ({ billGst, tallyGst, partyLabel = "party", source = "inv
         <div className="font-semibold">
           {`GSTIN from the ${source} doesn't match Tally`}
         </div>
-        <div className="mt-0.5">
-          Read from {source}: <span className="font-mono">{read}</span>
-        </div>
-        <div className="mt-0.5">
-          Tally {partyLabel} GST: <span className="font-mono">{onFile}</span>
-        </div>
+        {/* One above the other, so the differing characters line up. */}
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          <dt>Read from {source}</dt>
+          <dd className="font-mono whitespace-nowrap">{read}</dd>
+          <dt>Tally {partyLabel} GST</dt>
+          <dd className="font-mono whitespace-nowrap">{onFile}</dd>
+        </dl>
       </div>
     </div>
   );

@@ -5758,7 +5758,7 @@ const TallyVendorBillDetail = () => {
                   const agrees = billTotalMatch.isMatch;
 
                   return (
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-end">
+                    <div className="flex flex-wrap items-start justify-end gap-4">
                       {/* The column that was blank on every voucher. */}
                       {/* Corrections 6 and 8: the voucher's warnings
                           live here, in the column that was blank on
@@ -5766,7 +5766,7 @@ const TallyVendorBillDetail = () => {
                           where they pushed the bill down the page.
                           Renders nothing when there is nothing to
                           say. */}
-                      <div className="min-w-0 lg:flex-1">
+                      <div className="min-w-0 flex-1 basis-72 empty:hidden">
                         <VoucherNotices
                           billGst={analysedData?.from?.gst_number}
                           tallyGst={vendorForm.selectedVendor?.gst_in}
@@ -5774,7 +5774,7 @@ const TallyVendorBillDetail = () => {
                           source="invoice"
                         />
                       </div>
-                      <div className="w-full lg:max-w-[640px] lg:shrink-0">
+                      <div className="min-w-0 grow basis-[640px] lg:grow-0">
                         <TotalLine
                           label="Sub Total"
                           note={`${products.length} item${products.length === 1 ? "" : "s"}`}
