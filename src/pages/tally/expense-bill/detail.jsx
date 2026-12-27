@@ -4362,9 +4362,6 @@ const TallyExpenseBillDetail = () => {
                             ledgerDefaultParent="Duties & Taxes"
                             ledgerTitle="Add New TDS Ledger"
                             title="Ledger not in the list? Create one"
-                            onCreated={(ledger) =>
-                              ledger?.id && handleTdsLedgerSelect(ledger.id)
-                            }
                             className={`relative ${
                               isTdsLedgerRequired() && !isLocked
                                 ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
@@ -4477,9 +4474,6 @@ const TallyExpenseBillDetail = () => {
                               ledgerDefaultParent={r.quickAddParent || "Indirect Expenses"}
                               ledgerTitle={`Add New ${r.label} Ledger`}
                               title="Ledger not in the list? Create one"
-                              onCreated={(ledger) =>
-                                ledger?.id && r.onSelect(ledger.id)
-                              }
                               className={`relative ${
                                 r.missing && !isLocked
                                   ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"

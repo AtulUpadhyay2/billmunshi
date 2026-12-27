@@ -35,7 +35,7 @@ import {
   useSyncVendorBill,
 } from "@/services/zoho/zohoVendorBillService";
 import {
-  useGetVendors,
+  useGetAllVendors,
   useGetAllChartOfAccounts,
   useGetAllTaxes,
   useGetAllTdsTcs,
@@ -170,7 +170,7 @@ const ZohoVendorBillDetail = () => {
   const [accountDialogRow, setAccountDialogRow] = useState(null);
 
   // Fetch vendors list for dropdown
-  const { data: vendorsData, isLoading: vendorsLoading } = useGetVendors(
+  const { data: vendorsData, isLoading: vendorsLoading } = useGetAllVendors(
     selectedOrganization?.id,
   );
 
@@ -505,7 +505,7 @@ const ZohoVendorBillDetail = () => {
       setVendorForm((prev) => ({
         ...prev,
         selectedVendor: null,
-        vendorName: analysedData?.to?.name || "",
+        vendorName: analysedData?.from?.name || "",
         vendorGST: "",
       }));
     } else {

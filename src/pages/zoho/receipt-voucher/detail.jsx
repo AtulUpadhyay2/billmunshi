@@ -1,6 +1,5 @@
 import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
 import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
@@ -58,7 +57,6 @@ const ZohoReceiptVoucherDetail = () => {
   const navigate = useNavigate();
   const { id: billId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
-  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -341,13 +339,7 @@ const ZohoReceiptVoucherDetail = () => {
     }
   };
 
-  // A customer created from this page is not in the list the picker
-  // reads until that query refetches — and ``useCreateZohoContact``
-  // invalidates ``zohoCustomers``, which is NOT the key this page reads.
-  // This page uses ``useGetAllCustomers`` (``zohoAllCustomers``), so the
-  // service's invalidation misses it entirely: without the explicit
-  // invalidation below the customer is selected and the box still reads
-  // "Select a customer…". Seeding the cache first fills it immediately.
+  // ``useCreateZohoContact`` has already put the row in the picker's list.
   const handleCustomerCreated = (contact) => {
     const customer = {
       id: contact.id,
@@ -355,14 +347,6 @@ const ZohoReceiptVoucherDetail = () => {
       gstNo: contact.gst_no,
       organization_id: selectedOrganization?.id,
     };
-    queryClient.setQueriesData(
-      { queryKey: ["zohoAllCustomers", selectedOrganization?.id] },
-      (old) =>
-        old?.results ? { ...old, results: [customer, ...old.results] } : old,
-    );
-    queryClient.invalidateQueries({
-      queryKey: ["zohoAllCustomers", selectedOrganization?.id],
-    });
     handlePartySelect(customer);
   };
 

@@ -322,6 +322,32 @@ export const useGetVendors = (organizationId, options = {}) => {
   });
 };
 
+// Fetch ALL vendors (for the pickers on the bill pages). The paged list is
+// 25 rows, so a picker reading it hid every vendor after the first page.
+export const useGetAllVendors = (organizationId, options = {}) => {
+  return useQuery({
+    queryKey: ["zohoAllVendors", organizationId],
+    queryFn: async () => {
+      const results = [];
+      let page = 1;
+      let hasMore = true;
+
+      while (hasMore) {
+        const response = await apiFetch(
+          `zoho/org/${organizationId}/vendors/?page=${page}&page_size=100`
+        );
+        results.push(...(response.results || []));
+        hasMore = !!response.next;
+        page++;
+      }
+
+      return { results, count: results.length };
+    },
+    enabled: !!organizationId,
+    ...options,
+  });
+};
+
 // Sync Vendors
 export const useSyncVendors = () => {
   const queryClient = useQueryClient();
@@ -334,6 +360,9 @@ export const useSyncVendors = () => {
     onSuccess: (data, organizationId) => {
       queryClient.invalidateQueries({
         queryKey: ["zohoVendors", organizationId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["zohoAllVendors", organizationId],
       });
     },
   });

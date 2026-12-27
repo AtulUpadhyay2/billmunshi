@@ -1,6 +1,5 @@
 import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
 import React, { useState, useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
 import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
@@ -31,7 +30,7 @@ import {
   useSyncZohoExpenseBill,
 } from "@/services/zoho/zohoExpenseBillService";
 import {
-  useGetVendors,
+  useGetAllVendors,
   useGetAllChartOfAccounts,
   useGetAllTaxes,
   useGetAllTdsTcs,
@@ -52,7 +51,6 @@ const ZohoExpenseBillDetail = () => {
   const navigate = useNavigate();
   const { id: billId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
-  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -155,7 +153,7 @@ const ZohoExpenseBillDetail = () => {
   const { mutateAsync: syncExpenseBill } = useSyncZohoExpenseBill();
 
   // Fetch vendors list for dropdown
-  const { data: vendorsData, isLoading: vendorsLoading } = useGetVendors(
+  const { data: vendorsData, isLoading: vendorsLoading } = useGetAllVendors(
     selectedOrganization?.id,
   );
 
@@ -397,11 +395,7 @@ const ZohoExpenseBillDetail = () => {
     }
   }, []); // Empty dependency array to run only on mount
 
-  // A vendor created from this page is not in the list the picker reads
-  // until that query refetches. Seeding the cache fills the box now;
-  // ``useCreateZohoContact`` has already asked ``zohoVendors`` — the key
-  // this page reads — to refetch, so the seeded row is replaced by the
-  // server's within the second.
+  // ``useCreateZohoContact`` has already put the row in the picker's list.
   const handleVendorCreated = (contact) => {
     const vendor = {
       id: contact.id,
@@ -409,10 +403,6 @@ const ZohoExpenseBillDetail = () => {
       gstNo: contact.gst_no,
       organization_id: selectedOrganization?.id,
     };
-    queryClient.setQueriesData(
-      { queryKey: ["zohoVendors", selectedOrganization?.id] },
-      (old) => (old?.results ? { ...old, results: [vendor, ...old.results] } : old),
-    );
     setBillForm((prev) => ({
       ...prev,
       selectedVendor: vendor,
@@ -422,22 +412,9 @@ const ZohoExpenseBillDetail = () => {
     setVendorManuallyCleared(false);
   };
 
-  // The created head goes to whichever picker opened the dialog, and to
-  // no other. ``useCreateZohoAccount`` invalidates
-  // ``zohoAllChartOfAccounts``, which is the key this page's dropdowns
-  // read, so the seeded row below only covers the moment before that
-  // refetch lands.
+  // The created head goes to whichever line opened the dialog, and to no
+  // other. ``useCreateZohoAccount`` has already put it in the lists.
   const handleAccountCreated = (account) => {
-    const row = {
-      id: account.id,
-      accountId: account.account_id,
-      accountName: account.account_name,
-      accountType: account.account_type,
-    };
-    queryClient.setQueriesData(
-      { queryKey: ["zohoAllChartOfAccounts", selectedOrganization?.id] },
-      (old) => (old?.results ? { ...old, results: [row, ...old.results] } : old),
-    );
     const target = accountDialogFor;
     if (target != null) {
       setExpenseItems((prev) =>

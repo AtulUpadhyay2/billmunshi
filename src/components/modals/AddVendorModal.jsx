@@ -3,10 +3,11 @@ import { Icon } from "@iconify/react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import {
+  refreshLedgerPickers,
   useQuickCreateCustomer,
   useQuickCreateVendor,
 } from "@/services/tally/tallyQuickCreateService";
-import { useGetParentLedgers } from "@/services/tally/tallyApiService";
+import ParentLedgerField from "@/components/tally/ParentLedgerField";
 import { useSelector } from "react-redux";
 import { useQueryClient } from "@tanstack/react-query";
 import { BTN_PRIMARY, BTN_SECONDARY, CONTROL, CONTROL_VALIDATED } from "@/constants/ui";
@@ -18,15 +19,14 @@ import { gstinNameInitial, nameMatchesGstin } from "@/utils/gstin";
  * Serves both sides. ``party`` picks which: a vendor files under Sundry
  * Creditors, a customer under Sundry Debtors, and each hits its own
  * quick-create endpoint. Everything else — the GSTIN check, the parent
- * datalist, the sync notice — is the same question asked of the same
+ * picker, the sync notice — is the same question asked of the same
  * kind of record, so it is one modal rather than two that drift.
  *
  * Fields:
  *   - Name (required)
  *   - GSTIN (optional; validated as 15-char alphanumeric if provided)
- *   - Parent Ledger (dropdown from existing parents, defaulting to the
- *     party's usual group; freetext fallback so a new parent can be
- *     created)
+ *   - Parent Ledger (picked from the existing parents, defaulting to the
+ *     party's usual group)
  *
  * On success invokes ``onCreated(ledger)`` with the fresh row so the
  * caller can push it into a dropdown as the selected value.
@@ -77,22 +77,13 @@ const AddVendorModal = ({
 
   const [name, setName] = useState(defaultName || "");
   const [gstIn, setGstIn] = useState((defaultGstIn || "").toUpperCase());
-  const [parentName, setParentName] = useState("Sundry Creditors");
+  const [parentName, setParentName] = useState(partyConfig.defaultParent);
   const [submitting, setSubmitting] = useState(false);
 
   // The submit button lives in the dialog footer, outside the <form>, so it
   // reaches the form by id. Generated rather than hard-coded because the
   // vendor and customer copies of this modal can be mounted at once.
   const formId = useId();
-
-  const { data: parentsData } = useGetParentLedgers(orgId, { enabled: isOpen });
-  const parents = parentsData?.results || parentsData || [];
-  const parentOptions = Array.from(
-    new Set([
-      "Sundry Creditors",
-      ...(Array.isArray(parents) ? parents.map((p) => p.parent).filter(Boolean) : []),
-    ]),
-  );
 
   // Both hooks run every render so the hook order never changes with
   // the ``party`` prop; only the chosen one is called.
@@ -131,7 +122,7 @@ const AddVendorModal = ({
         organizationId: orgId,
         name: name.trim(),
         gst_in: gstIn.trim(),
-        parent_ledger_name: parentName.trim(),
+        parent_ledger_name: parentName || partyConfig.defaultParent,
       });
       toast.success(`${partyConfig.noun} created — awaiting Tally sync`);
       onCreated?.(ledger);
@@ -142,7 +133,7 @@ const AddVendorModal = ({
       const existing = err?.data?.existing_ledger;
       if (err?.data?.error === "DUPLICATE_LEDGER" && existing?.id) {
         toast.info(`"${existing.name}" already exists — using the existing ledger`);
-        queryClient.invalidateQueries({ queryKey: [partyConfig.cacheKey, orgId] });
+        await refreshLedgerPickers(queryClient, orgId, [partyConfig.cacheKey]);
         onCreated?.(existing);
         onClose?.();
         return;
@@ -248,25 +239,14 @@ const AddVendorModal = ({
             )}
           </div>
 
-          <div>
-            <label className={LABEL} htmlFor={`${formId}-parent`}>
-              Parent Ledger
-            </label>
-            <input
-              id={`${formId}-parent`}
-              type="text"
-              list="vendor-parent-options"
-              value={parentName}
-              onChange={(e) => setParentName(e.target.value)}
-              placeholder={partyConfig.defaultParent}
-              className={CONTROL}
-            />
-            <datalist id="vendor-parent-options">
-              {parentOptions.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          </div>
+          <ParentLedgerField
+            organizationId={orgId}
+            enabled={isOpen}
+            defaultParent={partyConfig.defaultParent}
+            value={parentName}
+            onChange={setParentName}
+            labelClassName={LABEL}
+          />
         </div>
 
         {/* The sync notice reads as a footnote rather than a tinted panel:

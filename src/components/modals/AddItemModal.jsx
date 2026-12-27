@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
 import { useQuickCreateItem } from "@/services/tally/tallyQuickCreateService";
 import { useSelector } from "react-redux";
+import { useQueryClient } from "@tanstack/react-query";
 import { BTN_PRIMARY, BTN_SECONDARY, CONTROL, CONTROL_SELECT, CONTROL_SELECT_ARROW } from "@/constants/ui";
 import { GST_RATE_PERCENTS } from "@/constants/gstRates";
 
@@ -59,6 +60,7 @@ const AddItemModal = ({
   const formId = useId();
 
   const create = useQuickCreateItem();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (isOpen) {
@@ -94,6 +96,15 @@ const AddItemModal = ({
       onCreated?.(item);
       onClose?.();
     } catch (err) {
+      // Already there: select that one rather than stop at "already exists".
+      const existing = err?.data?.existing_item;
+      if (err?.data?.error === "DUPLICATE_ITEM" && existing?.id) {
+        toast.info(`"${existing.name}" already exists — using the existing item`);
+        queryClient.invalidateQueries({ queryKey: ["tallyMasters", orgId] });
+        onCreated?.(existing);
+        onClose?.();
+        return;
+      }
       toast.error(err?.data?.message || err?.message || "Failed to create item");
     } finally {
       setSubmitting(false);

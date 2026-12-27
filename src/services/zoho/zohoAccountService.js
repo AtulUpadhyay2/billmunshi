@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/utils/apiClient";
+import { addToZohoList } from "./addToZohoList";
 
 /**
  * Create a chart-of-accounts head in the client's Zoho Books.
@@ -28,6 +29,16 @@ export const useCreateZohoAccount = () => {
         body,
       }),
     onSuccess: (data, variables) => {
+      addToZohoList(
+        queryClient,
+        ["zohoAllChartOfAccounts", variables.organizationId],
+        {
+          id: data.id,
+          accountId: data.account_id,
+          accountName: data.account_name,
+          accountType: data.account_type,
+        },
+      );
       for (const key of ["zohoChartOfAccounts", "zohoAllChartOfAccounts"]) {
         queryClient.invalidateQueries({
           queryKey: [key, variables.organizationId],

@@ -1,6 +1,5 @@
 import { accountOptionLabel } from "@/utils/zohoAccounts";
 import React, { useState, useEffect, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
 import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
@@ -28,7 +27,7 @@ import {
   useSyncZohoPaymentBill,
 } from "@/services/zoho/zohoPaymentVoucherService";
 import {
-  useGetVendors,
+  useGetAllVendors,
   useGetAllChartOfAccounts,
 } from "@/services/zoho/zohoApiService";
 import { useSelector } from "react-redux";
@@ -58,7 +57,6 @@ const ZohoPaymentVoucherDetail = () => {
   const navigate = useNavigate();
   const { id: billId } = useParams();
   const { selectedOrganization } = useSelector((state) => state.auth);
-  const queryClient = useQueryClient();
   // Zoho bills carry no currency of their own, so they are rupees.
   const cur = currencySymbol();
 
@@ -127,7 +125,7 @@ const ZohoPaymentVoucherDetail = () => {
 
   const { mutateAsync: syncPayment } = useSyncZohoPaymentBill();
 
-  const { data: partiesData, isLoading: partiesLoading } = useGetVendors(
+  const { data: partiesData, isLoading: partiesLoading } = useGetAllVendors(
     selectedOrganization?.id,
   );
 
@@ -341,12 +339,7 @@ const ZohoPaymentVoucherDetail = () => {
     }
   };
 
-  // A vendor created from this page is not in the list the picker reads
-  // until that query refetches. Seeding the cache fills the box now;
-  // ``useCreateZohoContact`` has already asked the same key to refetch,
-  // so the seeded row is replaced by the server's within the second.
-  // Without this the vendor is selected and the box still reads
-  // "Select a vendor…", which is the trap that already bit elsewhere.
+  // ``useCreateZohoContact`` has already put the row in the picker's list.
   const handleVendorCreated = (contact) => {
     const vendor = {
       id: contact.id,
@@ -354,13 +347,6 @@ const ZohoPaymentVoucherDetail = () => {
       gstNo: contact.gst_no,
       organization_id: selectedOrganization?.id,
     };
-    queryClient.setQueriesData(
-      { queryKey: ["zohoVendors", selectedOrganization?.id] },
-      (old) =>
-        old?.results
-          ? { ...old, results: [vendor, ...old.results] }
-          : old,
-    );
     handlePartySelect(vendor);
   };
 

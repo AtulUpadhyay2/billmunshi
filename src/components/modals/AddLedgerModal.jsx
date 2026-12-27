@@ -2,10 +2,13 @@ import React, { useState, useEffect, useId } from "react";
 import { Icon } from "@iconify/react";
 import { toast } from "sonner";
 import Modal from "@/components/ui/Modal";
-import { useQuickCreateLedger } from "@/services/tally/tallyQuickCreateService";
-import { useGetParentLedgers } from "@/services/tally/tallyApiService";
-import SearchableDropdown from "@/components/ui/SearchableDropdown";
+import {
+  refreshLedgerPickers,
+  useQuickCreateLedger,
+} from "@/services/tally/tallyQuickCreateService";
+import ParentLedgerField from "@/components/tally/ParentLedgerField";
 import { useSelector } from "react-redux";
+import { useQueryClient } from "@tanstack/react-query";
 import { BTN_PRIMARY, BTN_SECONDARY, CONTROL } from "@/constants/ui";
 
 /**
@@ -40,36 +43,13 @@ const AddLedgerModal = ({
   // reaches it by id. Generated so two mounted copies can't collide.
   const formId = useId();
 
-  const { data: parentsData, isLoading: parentsLoading } = useGetParentLedgers(
-    orgId,
-    { enabled: isOpen },
-  );
-  const parents = parentsData?.results || parentsData || [];
-  // Correction 25: every parent group the workspace has, not just the
-  // one this kind of ledger defaults to. The default is still what the
-  // field opens on — the list is what it can be changed to.
-  const parentOptions = Array.from(
-    new Set([
-      defaultParent,
-      ...(Array.isArray(parents) ? parents.map((p) => p.parent).filter(Boolean) : []),
-    ]),
-  )
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => ({ id: name, name }));
-
-  // A parent group that does not exist yet is a real case — Tally will
-  // create it — so typing one stays possible. It is the exception now
-  // rather than the only way in, which is what the datalist made it.
-  const [typingNewParent, setTypingNewParent] = useState(false);
-
   const create = useQuickCreateLedger();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!isOpen) {
       setName("");
       setParentName(defaultParent);
-      setTypingNewParent(false);
       setSubmitting(false);
     }
   }, [isOpen, defaultParent]);
@@ -82,12 +62,21 @@ const AddLedgerModal = ({
       const ledger = await create.mutateAsync({
         organizationId: orgId,
         name: name.trim(),
-        parent_ledger_name: parentName.trim(),
+        parent_ledger_name: parentName || defaultParent,
       });
       toast.success("Ledger created — awaiting Tally sync");
       onCreated?.(ledger);
       onClose?.();
     } catch (err) {
+      // Already there: select that one rather than stop at "already exists".
+      const existing = err?.data?.existing_ledger;
+      if (err?.data?.error === "DUPLICATE_LEDGER" && existing?.id) {
+        toast.info(`"${existing.name}" already exists — using the existing ledger`);
+        await refreshLedgerPickers(queryClient, orgId);
+        onCreated?.(existing);
+        onClose?.();
+        return;
+      }
       toast.error(err?.data?.message || err?.message || "Failed to create ledger");
     } finally {
       setSubmitting(false);
@@ -152,46 +141,14 @@ const AddLedgerModal = ({
             />
           </div>
 
-          <div>
-            <label className={LABEL} htmlFor={`${formId}-parent`}>
-              Parent Ledger
-            </label>
-            {typingNewParent ? (
-              <input
-                id={`${formId}-parent`}
-                type="text"
-                value={parentName}
-                onChange={(e) => setParentName(e.target.value)}
-                placeholder="New parent group name"
-                className={CONTROL}
-                autoFocus
-              />
-            ) : (
-              <SearchableDropdown
-                options={parentOptions}
-                value={parentName || null}
-                onChange={(v) => setParentName(v || "")}
-                placeholder={defaultParent}
-                searchPlaceholder="Search parent groups…"
-                optionLabelKey="name"
-                optionValueKey="id"
-                loading={parentsLoading}
-                size="sm"
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setTypingNewParent((v) => !v);
-                if (typingNewParent) setParentName(defaultParent);
-              }}
-              className="mt-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-            >
-              {typingNewParent
-                ? "Pick from existing parent groups"
-                : "Parent group not listed? Type a new one"}
-            </button>
-          </div>
+          <ParentLedgerField
+            organizationId={orgId}
+            enabled={isOpen}
+            defaultParent={defaultParent}
+            value={parentName}
+            onChange={setParentName}
+            labelClassName={LABEL}
+          />
         </div>
 
         {/* A footnote, not a tinted panel: the same sentence on every open

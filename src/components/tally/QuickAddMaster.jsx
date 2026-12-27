@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
+import { toast } from "sonner";
 import AddVendorModal from "@/components/modals/AddVendorModal";
 import AddLedgerModal from "@/components/modals/AddLedgerModal";
 import AddItemModal from "@/components/modals/AddItemModal";
@@ -14,10 +15,8 @@ import AddItemModal from "@/components/modals/AddItemModal";
  * adjacent. Use ``QuickAddGroup`` below rather than placing this by hand
  * — it wires up the flex row and the shared edge.
  *
- * On success the modals invalidate the react-query caches for ledgers /
- * stock items, so the neighbouring dropdown picks the new row up on the
- * next render. ``onCreated`` is optional and lets a parent additionally
- * auto-select the row it just created.
+ * ``QuickAddGroup`` selects the new row in the dropdown it wraps, so a
+ * page does not have to.
  */
 
 const KIND_TITLES = {
@@ -137,12 +136,60 @@ const QuickAddMaster = ({
  * vendor picker and the compact in-row ones. Pass
  * ``triggerClassName="rounded-r-none"`` on the child so the shared edge
  * is flat — the wrapper can't reach inside to do it.
+ *
+ * Whatever the "+" creates is selected in the wrapped picker, through the
+ * picker's own ``onChange``, as soon as its list has the row. Pass
+ * ``onCreated`` only to do the selecting yourself.
  */
-export const QuickAddGroup = ({ children, className = "", ...addonProps }) => (
-  <div className={`flex items-stretch min-w-0 ${className}`}>
-    <div className="flex-1 min-w-0">{children}</div>
-    <QuickAddMaster {...addonProps} />
-  </div>
-);
+export const QuickAddGroup = ({
+  children,
+  className = "",
+  onCreated,
+  ...addonProps
+}) => {
+  const picker = React.Children.toArray(children).find((c) => c?.props?.options);
+  const { options = [], onChange, optionValueKey = "id" } = picker?.props || {};
+
+  const [created, setCreated] = useState(null);
+  const isListed =
+    created !== null && options.some((o) => o[optionValueKey] === created.id);
+
+  useEffect(() => {
+    if (!created) return undefined;
+    if (isListed) {
+      if (!onCreated) onChange?.(created.id);
+      setCreated(null);
+      return undefined;
+    }
+    // The lists were reloaded before the row was handed over, so one still
+    // missing a moment later sits in a group this picker does not show.
+    const timer = setTimeout(() => {
+      if (addonProps.kind !== "item") {
+        const group = created.parent_name || "another group";
+        toast.info(
+          `"${created.name}" is saved under ${group}, which this list does ` +
+            "not show. Add that group in Tally Config to select it here.",
+        );
+      }
+      setCreated(null);
+    }, 1500);
+    return () => clearTimeout(timer);
+    // The picker's handler is new on every render; the row is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [created, isListed]);
+
+  return (
+    <div className={`flex items-stretch min-w-0 ${className}`}>
+      <div className="flex-1 min-w-0">{children}</div>
+      <QuickAddMaster
+        {...addonProps}
+        onCreated={(record) => {
+          onCreated?.(record);
+          if (record?.id) setCreated(record);
+        }}
+      />
+    </div>
+  );
+};
 
 export default QuickAddMaster;

@@ -6,10 +6,31 @@ import { apiFetch } from "@/utils/apiClient";
  * bill detail view and standalone Ledgers / Items pages.
  *
  * Each mutation returns the newly-created row so the caller can push
- * it straight into a dropdown as the selected value. React Query
- * caches for the corresponding list endpoint are invalidated so the
- * next dropdown open shows the fresh entry.
+ * it straight into a dropdown as the selected value.
  */
+
+/**
+ * Reload the ledger lists the pickers read, and wait for them.
+ *
+ * A picker can only show a selection that is in its list, so the row is
+ * handed back once the lists have it; before that the box looks empty.
+ *
+ * Matched on the key's shape, so a picker added later is covered too.
+ * ``keys`` narrows it when only one list can have changed. The complete
+ * ledger list can be large and no "+" selects from it, so it reloads
+ * without being waited for.
+ */
+export const refreshLedgerPickers = (qc, orgId, keys = null) => {
+  qc.invalidateQueries({ queryKey: ["tallyLedgers", orgId] });
+  return qc.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey?.[1] === orgId &&
+      queryKey[0] !== "tallyLedgers" &&
+      (keys
+        ? keys.includes(queryKey[0])
+        : /^tally.*Ledgers$/.test(String(queryKey[0]))),
+  });
+};
 
 // ----- Vendor ---------------------------------------------------------
 
@@ -28,11 +49,8 @@ export const useQuickCreateVendor = () => {
         }),
       });
     },
-    onSuccess: (_data, vars) => {
-      // Ledger + vendor dropdowns share the same backing store.
-      qc.invalidateQueries({ queryKey: ["tallyVendorLedgers", vars.organizationId] });
-      qc.invalidateQueries({ queryKey: ["tallyLedgers", vars.organizationId] });
-    },
+    onSuccess: (_data, vars) =>
+      refreshLedgerPickers(qc, vars.organizationId, ["tallyVendorLedgers"]),
   });
 };
 
@@ -53,59 +71,8 @@ export const useQuickCreateCustomer = () => {
         }),
       });
     },
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["tallyCustomerLedgers", vars.organizationId] });
-      qc.invalidateQueries({ queryKey: ["tallyLedgers", vars.organizationId] });
-    },
-  });
-};
-
-/**
- * Put a freshly created row into the cached list straight away.
- *
- * Invalidating alone is not enough for the screen that created the row:
- * the refetch is a round trip, and until it lands `SearchableDropdown`
- * resolves its label with `options.find(...)`, finds nothing, and falls
- * back to the placeholder. The ledger or item was created, the parent
- * had already selected its id, and the control still looked empty —
- * which is exactly what the client reported.
- *
- * Seeding first and invalidating after means the row is pickable on the
- * next render and the refetch quietly reconciles it. Both quick-create
- * endpoints write to Billmunshi's own tables before queueing the Tally
- * sync, so the refetch returns the row too and never takes it away.
- */
-const seedLedgerCaches = (qc, orgId, ledger, keys) => {
-  if (!ledger?.id || !ledger?.name) return;
-  keys.forEach((key) => {
-    qc.setQueryData([key, orgId], (old) => {
-      if (!old?.grouped_ledgers) return old;
-
-      // The payload groups by parent name, and each group is an OBJECT
-      // — { parent_id, parent_name, ledger_count, ledgers: [...] } —
-      // not a bare array. The consumer reads `group.ledgers`, so
-      // appending to the group itself would replace a well-formed group
-      // with a list the page cannot read, and the whole dropdown would
-      // empty out. Seed into `ledgers`, and only into a group that is
-      // already there: inventing one would mean inventing a parent id
-      // the server never issued.
-      const groupName = ledger.parent_ledger_name || ledger.parent;
-      const group = groupName ? old.grouped_ledgers[groupName] : null;
-      if (!group || !Array.isArray(group.ledgers)) return old;
-      if (group.ledgers.some((l) => l.id === ledger.id)) return old;
-
-      return {
-        ...old,
-        grouped_ledgers: {
-          ...old.grouped_ledgers,
-          [groupName]: {
-            ...group,
-            ledgers: [...group.ledgers, ledger],
-            ledger_count: (group.ledger_count || group.ledgers.length) + 1,
-          },
-        },
-      };
-    });
+    onSuccess: (_data, vars) =>
+      refreshLedgerPickers(qc, vars.organizationId, ["tallyCustomerLedgers"]),
   });
 };
 
@@ -125,24 +92,8 @@ export const useQuickCreateLedger = () => {
         }),
       });
     },
-    onSuccess: (_data, vars) => {
-      // Every list a newly-created ledger can show up in. The purchase
-      // list was missing, so creating a Purchase Ledger from a vendor
-      // bill left the dropdown showing the stale cached options — the
-      // ledger existed, but there was no way to pick it without a page
-      // reload. Invalidate the list the screen actually reads, not the
-      // one that happens to be nearby.
-      const keys = [
-        "tallyExpenseChartOfAccountsLedgers",
-        "tallyPurchaseLedgers",
-        "tallySalesLedgers",
-        "tallyLedgers",
-      ];
-      seedLedgerCaches(qc, vars.organizationId, _data, keys);
-      keys.forEach((key) =>
-        qc.invalidateQueries({ queryKey: [key, vars.organizationId] }),
-      );
-    },
+    onSuccess: (_data, vars) =>
+      refreshLedgerPickers(qc, vars.organizationId),
   });
 };
 

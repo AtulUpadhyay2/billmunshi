@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/utils/apiClient";
+import { addToZohoList } from "./addToZohoList";
 
 /**
  * Create a vendor or customer in the client's Zoho Books.
@@ -24,18 +25,21 @@ export const useCreateZohoContact = () => {
         body,
       }),
     onSuccess: (data, variables) => {
-      // Both customer caches, not one. The paged `zohoCustomers` feeds
-      // the masters screen and `zohoAllCustomers` feeds the dropdowns on
-      // the sales and receipt pages; they do not prefix-match, so
-      // invalidating only the first left a customer that had just been
-      // created missing from the very box that created it. Vendors have
-      // a single key today - listed anyway so adding an "all" one later
-      // cannot reintroduce the same gap quietly.
-      const keys =
+      // Both caches, not one. The paged list feeds the masters screen and
+      // the "all" list feeds the dropdowns on the bill pages; they do not
+      // prefix-match, so invalidating only the first left a contact that
+      // had just been created missing from the very box that created it.
+      const [pagedKey, allKey] =
         variables.contact_type === "customer"
           ? ["zohoCustomers", "zohoAllCustomers"]
           : ["zohoVendors", "zohoAllVendors"];
-      for (const key of keys) {
+      addToZohoList(queryClient, [allKey, variables.organizationId], {
+        id: data.id,
+        contactId: data.contact_id,
+        companyName: data.company_name,
+        gstNo: data.gst_no,
+      });
+      for (const key of [pagedKey, allKey]) {
         queryClient.invalidateQueries({
           queryKey: [key, variables.organizationId],
         });
