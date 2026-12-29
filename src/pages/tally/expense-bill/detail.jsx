@@ -777,7 +777,7 @@ const TallyExpenseBillDetail = () => {
     if (isVendorRequired) errors.push("Please select a vendor");
     if (getItemsWithoutCOA().length > 0) {
       errors.push(
-        `${getItemsWithoutCOA().length} expense item(s) are missing Expense Ledger`,
+        `${getItemsWithoutCOA().length} item(s) are missing a Ledger`,
       );
     }
     if (expenseItems.length === 0)
@@ -3765,7 +3765,7 @@ const TallyExpenseBillDetail = () => {
                                 Item Details
                               </th>
                               <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
-                                Expense Ledger{" "}
+                                Ledger{" "}
                                 <span className="text-red-500">*</span>
                                 <ApplyLedgerToAll
                                   options={ledgerOptions}
@@ -3776,8 +3776,8 @@ const TallyExpenseBillDetail = () => {
                                   loading={ledgersLoading}
                                   optionLabelKey="name"
                                   optionValueKey="id"
-                                  placeholder="Select expense ledger..."
-                                  searchPlaceholder="Type to search expense ledgers..."
+                                  placeholder="Select ledger..."
+                                  searchPlaceholder="Type to search ledgers..."
                                 />
                               </th>
                               <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
@@ -3828,7 +3828,7 @@ const TallyExpenseBillDetail = () => {
                                     kind="ledger"
                                     disabled={isLocked}
                                     ledgerDefaultParent="Indirect Expenses"
-                                    ledgerTitle="Add New Expense Ledger"
+                                    ledgerTitle="Add New Ledger"
                                     title="Ledger not in the list? Create one"
                                     className={`${
                                       !item.chart_of_accounts_id && !isLocked
@@ -3849,8 +3849,8 @@ const TallyExpenseBillDetail = () => {
                                       onClear={() =>
                                         handleChartOfAccountsClear(index)
                                       }
-                                      placeholder="Select expense ledger..."
-                                      searchPlaceholder="Type to search expense ledgers..."
+                                      placeholder="Select ledger..."
+                                      searchPlaceholder="Type to search ledgers..."
                                       optionLabelKey="name"
                                       optionValueKey="id"
                                       loading={ledgersLoading}
@@ -4342,7 +4342,7 @@ const TallyExpenseBillDetail = () => {
                       onSelect: handleOtherAdjustmentLedgerSelect,
                       onClear: handleOtherAdjustmentLedgerClear,
                       loading: ledgersLoading,
-                      placeholder: "Expense ledger",
+                      placeholder: "ledger",
                     },
                     {
                       key: "round_off",
