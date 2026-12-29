@@ -2899,6 +2899,7 @@ const TallyVendorBillDetail = () => {
 
   // Handle Bill Summary form changes
   const handleBillSummaryChange = (name, value) => {
+    if (name === "round_off") roundOffTouchedRef.current = true;
     // A discount is a reduction, so it is held as a negative figure.
     //
     // Every adjustment on this panel is added exactly as entered —
@@ -3043,6 +3044,33 @@ const TallyVendorBillDetail = () => {
     }));
   };
 
+  // Auto round off, computed where the operator can see it — the same
+  // thing the Journal, Payment and Receipt vouchers do.
+  //
+  // The server fills it at analysis and at verify. In between, a line
+  // corrected on screen left "Difference 0.26" beside no round off.
+  // Same rule as the server: only inside ₹1, so a real mismatch stays
+  // visible. It fills a blank once and never replaces what the operator
+  // typed or removed, and it waits until a round-off ledger is known, so
+  // it cannot leave a row that stops Verify.
+  const roundOffTouchedRef = useRef(false);
+  const roundOffLedgerGuess =
+    billSummaryForm.roundOffLedgerId ||
+    discountLedgerOptions.find((l) => /round/i.test(l.name || ""))?.id ||
+    null;
+  useEffect(() => {
+    if (isLocked || roundOffTouchedRef.current) return;
+    if (!billTotalMatch.hasBillValue || billTotalMatch.isMatch) return;
+    if (parseFloat(billSummaryForm.round_off || 0) !== 0) return;
+    if (Math.abs(billTotalMatch.diff) >= 1 || !roundOffLedgerGuess) return;
+
+    setBillSummaryForm((prev) => ({
+      ...prev,
+      round_off: (-billTotalMatch.diff).toFixed(2),
+      roundOffLedgerId: roundOffLedgerGuess,
+    }));
+  }, [isLocked, billTotalMatch, billSummaryForm.round_off, roundOffLedgerGuess]);
+
   // Auto-fill round-off: set round_off so the computed total matches
   // the OCR-extracted bill total. One-click balance when the operator
   // has corrected line items and needs the ledger to match the invoice.
@@ -3058,32 +3086,17 @@ const TallyVendorBillDetail = () => {
     // noise can't masquerade as a real round-off amount — same tolerance
     // convention as ``billTotalMatch`` above.
     const billTotal = parseFloat(billTotalRaw.toFixed(2));
-    // Recompute subtotal from live product state — `billSummaryForm.subtotal`
-    // was seeded from OCR at load time and doesn't track user edits to line
-    // amounts, so the button was balancing against a stale subtotal.
-    const subtotal = parseFloat(
-      products
-        .reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0)
-        .toFixed(2),
-    );
-    const cgst = parseFloat((parseFloat(billSummaryForm.cgst) || 0).toFixed(2));
-    const sgst = parseFloat((parseFloat(billSummaryForm.sgst) || 0).toFixed(2));
-    const igst = parseFloat((parseFloat(billSummaryForm.igst) || 0).toFixed(2));
-    const cess = parseFloat((parseFloat(billSummaryForm.cess) || 0).toFixed(2));
-    const freight = parseFloat(
-      (parseFloat(billSummaryForm.freight) || 0).toFixed(2),
-    );
-    const discount = parseFloat(
-      (parseFloat(billSummaryForm.discount) || 0).toFixed(2),
-    );
-    // Same convention as the total above — if this still subtracted the
-    // discount, the auto round-off would silently absorb twice the discount.
+    // The total on screen less its round off: line discounts, reverse
+    // charge and every adjustment are already in it.
     const derived =
-      billTotal - (subtotal + cgst + sgst + igst + cess + discount + freight);
+      billTotal -
+      ((parseFloat(billSummaryForm.total) || 0) -
+        (parseFloat(billSummaryForm.round_off) || 0));
     const rounded = Math.abs(derived) < 0.005 ? 0 : Number(derived.toFixed(2));
     setBillSummaryForm((prev) => ({
       ...prev,
       round_off: rounded.toString(),
+      roundOffLedgerId: rounded === 0 ? prev.roundOffLedgerId : roundOffLedgerGuess,
     }));
     if (rounded === 0) {
       globalToast.success("Already balanced — no round-off needed.");
@@ -5449,7 +5462,60 @@ const TallyVendorBillDetail = () => {
                         <TotalLine
                           key={row.key}
                           label={row.label}
-                          control={ledgerPick(row)}
+                          // The toggle sits under the ledger: this column
+                          // is narrow so the warning fits beside it.
+                          control={
+                            <>
+                              {ledgerPick(row)}
+                              {row.taxBase === "discount" ? (
+                                <TaxBaseToggle
+                                  value={billSummaryForm.discountBeforeTax}
+                                  disabled={isLocked}
+                                  beforeTitle="Discount comes off the sub-total, then GST is charged on what is left"
+                                  afterTitle="GST is charged on the full sub-total, then the discount comes off the total"
+                                  onChange={(v) => {
+                                    setBillSummaryForm((prev) => ({
+                                      ...prev,
+                                      discountBeforeTax: v,
+                                    }));
+                                    setProducts((prev) =>
+                                      applyLineTaxes(prev, {
+                                        discountBeforeTax: v,
+                                      }),
+                                    );
+                                  }}
+                                />
+                              ) : row.taxBase === "freight" ? (
+                                <TaxBaseToggle
+                                  value={billSummaryForm.freightTaxable}
+                                  disabled={isLocked}
+                                  beforeTitle="Freight is part of the value GST is charged on"
+                                  afterTitle="Freight is added to the total after GST"
+                                  onChange={(v) => {
+                                    setBillSummaryForm((prev) => ({
+                                      ...prev,
+                                      freightTaxable: v,
+                                    }));
+                                    setProducts((prev) =>
+                                      applyLineTaxes(prev, { freightTaxable: v }),
+                                    );
+                                  }}
+                                />
+                              ) : row.key === "round_off" &&
+                                !isLocked &&
+                                billTotalMatch.hasBillValue &&
+                                !billTotalMatch.isMatch ? (
+                                <button
+                                  type="button"
+                                  onClick={handleAutoFillRoundOff}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 ring-1 ring-amber-200 dark:ring-amber-900/60 hover:bg-amber-100 cursor-pointer"
+                                  title={`Auto-fill so the total matches the bill (${showCur}${toInr(billTotalMatch.billTotal).toFixed(2)})`}
+                                >
+                                  Auto-fill
+                                </button>
+                              ) : null}
+                            </>
+                          }
                           // Clearing the figure AND the ledger is what
                           // "remove" has to mean here: a row is on the
                           // bill because it carries an amount, so
@@ -5467,55 +5533,6 @@ const TallyVendorBillDetail = () => {
                                 }
                           }
                           removeTitle={`Remove ${row.label}`}
-                          extra={
-                            row.taxBase === "discount" ? (
-                              <TaxBaseToggle
-                                value={billSummaryForm.discountBeforeTax}
-                                disabled={isLocked}
-                                beforeTitle="Discount comes off the sub-total, then GST is charged on what is left"
-                                afterTitle="GST is charged on the full sub-total, then the discount comes off the total"
-                                onChange={(v) => {
-                                  setBillSummaryForm((prev) => ({
-                                    ...prev,
-                                    discountBeforeTax: v,
-                                  }));
-                                  setProducts((prev) =>
-                                    applyLineTaxes(prev, {
-                                      discountBeforeTax: v,
-                                    }),
-                                  );
-                                }}
-                              />
-                            ) : row.taxBase === "freight" ? (
-                              <TaxBaseToggle
-                                value={billSummaryForm.freightTaxable}
-                                disabled={isLocked}
-                                beforeTitle="Freight is part of the value GST is charged on"
-                                afterTitle="Freight is added to the total after GST"
-                                onChange={(v) => {
-                                  setBillSummaryForm((prev) => ({
-                                    ...prev,
-                                    freightTaxable: v,
-                                  }));
-                                  setProducts((prev) =>
-                                    applyLineTaxes(prev, { freightTaxable: v }),
-                                  );
-                                }}
-                              />
-                            ) : row.key === "round_off" &&
-                              !isLocked &&
-                              billTotalMatch.hasBillValue &&
-                              !billTotalMatch.isMatch ? (
-                              <button
-                                type="button"
-                                onClick={handleAutoFillRoundOff}
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 ring-1 ring-amber-200 dark:ring-amber-900/60 hover:bg-amber-100 cursor-pointer"
-                                title={`Auto-fill so the total matches the bill (${showCur}${toInr(billTotalMatch.billTotal).toFixed(2)})`}
-                              >
-                                Auto-fill
-                              </button>
-                            ) : null
-                          }
                           amount={
                             <input
                               type="number"
@@ -5661,7 +5678,7 @@ const TallyVendorBillDetail = () => {
                           where they pushed the bill down the page.
                           Renders nothing when there is nothing to
                           say. */}
-                      <div className="min-w-0 flex-1 basis-72 empty:hidden">
+                      <div className="min-w-0 flex-1 basis-64 empty:hidden">
                         <VoucherNotices
                           billGst={analysedData?.from?.gst_number}
                           tallyGst={vendorForm.selectedVendor?.gst_in}
@@ -5669,7 +5686,7 @@ const TallyVendorBillDetail = () => {
                           source="invoice"
                         />
                       </div>
-                      <div className="min-w-0 grow basis-[640px] lg:grow-0">
+                      <div className="min-w-0 grow-[3] basis-[430px] max-w-[480px]">
                         <TotalLine
                           label="Sub Total"
                           note={`${products.length} item${products.length === 1 ? "" : "s"}`}
