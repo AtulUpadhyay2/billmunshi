@@ -46,6 +46,7 @@ import { currencySymbol } from "@/utils/currency";
 import { useForexRates, useSetBillCurrency } from "@/services/forexService";
 import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
+import { TDS_TCS_RATES, sidedAmount, tdsTcsBase } from "@/utils/tdsTcs";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import useUnsavedEdits from "@/hooks/useUnsavedEdits";
@@ -149,27 +150,6 @@ const EditableTaxAmount = ({ value, disabled, onCommit, className = "" }) => {
       }
     />
   );
-};
-
-/**
- * An adjustment's contribution, signed by the side it posts to.
- *
- * Debit increases what the invoice comes to, credit reduces it. Correction 47:
- * this rule lived in two places that drifted apart — the invoice-total check
- * added every figure at face value while the balance check respected the
- * sides, so a Round Off of 10.00 on the credit side read as +10 in one and
- * -10 in the other. One definition, used by both.
- */
-const sidedAmount = (value, side) => {
-  const amount = parseFloat(value) || 0;
-  return side === "credit" ? -amount : amount;
-};
-
-// The rates Zoho Books offers for India: 1%, 2% and 20% under the 2025 Act,
-// 0.1% and 5% for bills dated before April 2026.
-const TDS_TCS_RATES = {
-  TDS: [1, 2, 5, 10],
-  TCS: [0.1, 1, 2, 5, 20],
 };
 
 /** Sum of every Credit/Debit item amount — the taxable base for the GST rows. */
@@ -1772,24 +1752,13 @@ const TallyExpenseBillDetail = () => {
     taxSummaryForm.vendorDebitCredit,
   ]); // Re-calculate whenever expense items, GST lines, TDS, other adj, round-off, or vendor DR/CR type changes
 
-  // What the rate applies to, the same as Zoho: TDS on the items subtotal,
-  // TCS on the invoice total (GST and adjustment included). Round off stays
-  // out, because it is worked out from a total that includes the TCS.
-  const tdsTcsBase = (type) =>
-    sumItemAmounts(expenseItems) +
-    (type === "TCS"
-      ? (gstLines || [])
-          .filter((line) => !isRcmLine(line))
-          .reduce(
-            (sum, line) => sum + sidedAmount(line.amount, line.debit_or_credit),
-            0,
-          ) +
-        sidedAmount(
-          taxSummaryForm.other_adjustment,
-          taxSummaryForm.other_adjustment_debit_or_credit,
-        )
-      : 0);
-  const taxableForTds = tdsTcsBase(taxSummaryForm.tdsType);
+  const taxableForTds = tdsTcsBase({
+    type: taxSummaryForm.tdsType,
+    items: expenseItems,
+    gstLines: (gstLines || []).filter((line) => !isRcmLine(line)),
+    reverseCharge: isReverseCharge,
+    form: taxSummaryForm,
+  });
 
   // C31 — keep the auto-computed TDS amount in sync with the items
   // subtotal whenever a rate is selected. Only runs when tdsRate > 0 so a
@@ -4319,7 +4288,11 @@ const TallyExpenseBillDetail = () => {
                   // row list, since it needs an extra rate control.
                   const tdsType = taxSummaryForm.tdsType;
                   const tdsBaseLabel =
-                    tdsType === "TCS" ? "Total with GST" : "Items Subtotal";
+                    tdsType !== "TCS"
+                      ? "Items Subtotal"
+                      : isReverseCharge
+                        ? "Total without GST (reverse charge)"
+                        : "Total with GST";
                   const tdsRateOptions = [
                     { label: "None", value: 0 },
                     ...TDS_TCS_RATES[tdsType].map((rate) => ({

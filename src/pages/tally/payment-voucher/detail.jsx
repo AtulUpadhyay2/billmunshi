@@ -48,6 +48,7 @@ import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
 import { findVendorOption } from "@/utils/vendorMatch";
 import { toDateInputValue, todayInputValue } from "@/utils/dateInput";
+import { TDS_TCS_RATES, sidedAmount, tdsTcsBase } from "@/utils/tdsTcs";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import useUnsavedEdits from "@/hooks/useUnsavedEdits";
@@ -252,6 +253,9 @@ const TallyPaymentVoucherDetail = () => {
     // backend field — it is re-derived on load from tds / subtotal, so a
     // rate that doesn't reproduce the stored amount is simply not claimed.
     tdsRate: 0,
+    // "TDS" or "TCS". A voucher has one of the two; the amount, rate,
+    // ledger and side of either sit in the ``tds*`` keys.
+    tdsType: "TDS",
     igstLedgerId: null,
     cgstLedgerId: null,
     sgstLedgerId: null,
@@ -568,11 +572,13 @@ const TallyPaymentVoucherDetail = () => {
   // booked to the debit side inflated the settlement and comes off instead.
   // Comparing the settled amount directly against the invoice total would
   // read the withheld amount as a mismatch and block verification.
+  // TCS is charged on the invoice itself, so there it is already in.
   const invoiceTotalComputed = Number(
     (
       amountPaidComputed +
-      (parseFloat(taxSummaryForm.tds) || 0) *
-        (taxSummaryForm.tdsDebitCredit === "credit" ? 1 : -1)
+      (taxSummaryForm.tdsType === "TCS"
+        ? 0
+        : -sidedAmount(taxSummaryForm.tds, taxSummaryForm.tdsDebitCredit))
     ).toFixed(2),
   );
 
@@ -755,7 +761,9 @@ const TallyPaymentVoucherDetail = () => {
     if (isSgstLedgerRequired()) errors.push(missingGstLedgerMessage("SGST"));
     if (isIgstLedgerRequired()) errors.push(missingGstLedgerMessage("IGST"));
     if (isTdsLedgerRequired())
-      errors.push("TDS ledger is required when TDS amount > 0");
+      errors.push(
+        `${taxSummaryForm.tdsType} ledger is required when ${taxSummaryForm.tdsType} amount > 0`,
+      );
     if (isOtherAdjustmentLedgerRequired())
       errors.push(
         "Other adjustment ledger is required when adjustment amount > 0",
@@ -1141,6 +1149,7 @@ const TallyPaymentVoucherDetail = () => {
         // Placeholder — replaced below once the line rows, and so the
         // subtotal the rate is derived against, are known.
         tdsRate: 0,
+        tdsType: tally?.tds_tcs_type || "TDS",
         igstLedgerId: tally?.igst_taxes || null,
         cgstLedgerId: tally?.cgst_taxes || null,
         sgstLedgerId: tally?.sgst_taxes || null,
@@ -1380,6 +1389,9 @@ const TallyPaymentVoucherDetail = () => {
         );
         if (Math.abs(impliedTds - seededTds) <= 0.01) derivedTdsRate = nearest;
       }
+      // The TCS rate is saved, so it is read back rather than worked out.
+      if (tally?.tds_tcs_type === "TCS")
+        derivedTdsRate = Number(tally?.tcs_rate) || 0;
       setTaxSummaryForm((prev) => ({ ...prev, tdsRate: derivedTdsRate }));
     }
     // Only the bill's own content refills the form. The bill object itself
@@ -1849,21 +1861,27 @@ const TallyPaymentVoucherDetail = () => {
     taxSummaryForm.vendorDebitCredit,
   ]);
 
-  // Keep the computed TDS amount in step with the line subtotal while a rate
+  const taxableForTds = tdsTcsBase({
+    type: taxSummaryForm.tdsType,
+    items: expenseItems,
+    gstLines: (gstLines || []).filter((line) => !isRcmLine(line)),
+    reverseCharge: isReverseCharge,
+    form: taxSummaryForm,
+  });
+
+  // Keep the computed TDS amount in step with what it is charged on while a rate
   // is selected. Guarded on rate > 0 so an amount that came from OCR and has
   // no matching rate — the dropdown left at "None" — is never overwritten.
   useEffect(() => {
     const rate = parseFloat(taxSummaryForm.tdsRate || 0);
     if (!rate) return;
-    const subtotal = expenseItems.reduce(
-      (sum, item) => sum + (parseFloat(item.amount) || 0),
-      0,
-    );
-    const computedTds = Number(((subtotal * rate) / 100).toFixed(2)).toString();
+    const computedTds = Number(
+      ((taxableForTds * rate) / 100).toFixed(2),
+    ).toString();
     setTaxSummaryForm((prev) =>
       prev.tds === computedTds ? prev : { ...prev, tds: computedTds },
     );
-  }, [expenseItems, taxSummaryForm.tdsRate]);
+  }, [taxableForTds, taxSummaryForm.tdsRate]);
 
   // Correction 46: the total is the invoice's own figure and stays put.
   // An effect here used to drag it toward the auto-balanced vendor amount,
@@ -2378,15 +2396,26 @@ const TallyPaymentVoucherDetail = () => {
   // this only has to answer for the rate itself.
   const handleTdsRateChange = (rateValue) => {
     const numRate = parseFloat(rateValue) || 0;
-    const subtotal = expenseItems.reduce(
-      (sum, item) => sum + (parseFloat(item.amount) || 0),
-      0,
-    );
-    const computedTds = Number(((subtotal * numRate) / 100).toFixed(2));
+    const computedTds = Number(((taxableForTds * numRate) / 100).toFixed(2));
     setTaxSummaryForm((prev) => ({
       ...prev,
       tdsRate: numRate,
       tds: computedTds.toString(),
+    }));
+  };
+
+  // The two have different rates, ledgers and sides, so switching starts
+  // clean: TDS is withheld from the vendor, TCS is added to what we pay.
+  const handleTdsTypeChange = (type) => {
+    if (type === taxSummaryForm.tdsType) return;
+    userClearedLedgersRef.current.add("tds");
+    setTaxSummaryForm((prev) => ({
+      ...prev,
+      tdsType: type,
+      tdsRate: 0,
+      tds: "0",
+      tdsLedgerId: null,
+      tdsDebitCredit: type === "TCS" ? "debit" : "credit",
     }));
   };
 
@@ -2766,9 +2795,9 @@ const TallyPaymentVoucherDetail = () => {
             ledger: tdsLedger?.name || "",
             ledger_id: tdsLedger?.id || null,
             debit_or_credit: taxSummaryForm.tdsDebitCredit || "credit",
-            // Carried for reload only. The backend's tax-field loop reads
-            // amount/ledger/debit_or_credit and ignores anything else, and
-            // the rate is re-derived on load rather than stored.
+            type: taxSummaryForm.tdsType,
+            // Saved for TCS. The TDS rate is worked out again on load
+            // from tds / subtotal.
             rate: parseFloat(taxSummaryForm.tdsRate) || 0,
           },
           other_adjustment: {
@@ -4458,16 +4487,19 @@ const TallyPaymentVoucherDetail = () => {
                   // TDS is rendered on its own below rather than through
                   // ``rows``: it needs a rate control the generic row
                   // template has no slot for.
-                  const itemsSubtotal = expenseItems.reduce(
-                    (sum, item) => sum + (parseFloat(item.amount) || 0),
-                    0,
-                  );
+                  const tdsType = taxSummaryForm.tdsType;
+                  const tdsBaseLabel =
+                    tdsType !== "TCS"
+                      ? "Items Subtotal"
+                      : isReverseCharge
+                        ? "Total without GST (reverse charge)"
+                        : "Total with GST";
                   const tdsRateOptions = [
                     { label: "None", value: 0 },
-                    { label: "1%", value: 1 },
-                    { label: "2%", value: 2 },
-                    { label: "5%", value: 5 },
-                    { label: "10%", value: 10 },
+                    ...TDS_TCS_RATES[tdsType].map((rate) => ({
+                      label: `${rate}%`,
+                      value: rate,
+                    })),
                   ];
                   const rows = [
                     {
@@ -4518,7 +4550,7 @@ const TallyPaymentVoucherDetail = () => {
                       label: "Amount Paid",
                       hint: "auto",
                       hintTitle:
-                        "Line item subtotal + GST subtotal + Round off + Other Adjustment, less any TDS withheld.",
+                        "Line item subtotal + GST subtotal + Round off + Other Adjustment, less any TDS withheld, plus any TCS charged.",
                       readOnlyAmount: amountPaidComputed.toFixed(2),
                       // The real posting side, not a field of its own — a
                       // separate one would render a control that changed
@@ -4572,12 +4604,28 @@ const TallyPaymentVoucherDetail = () => {
                             paid, and a hand-typed amount could disagree with
                             the rate shown beside it. */}
                         <div className="grid grid-cols-[140px_140px_1fr_120px] gap-3 px-3 py-2 items-center">
-                          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                            TDS
+                          <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-3">
+                            {["TDS", "TCS"].map((type) => (
+                              <label
+                                key={type}
+                                className={`inline-flex items-center gap-1.5 ${
+                                  isLocked ? "cursor-not-allowed" : "cursor-pointer"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={tdsType === type}
+                                  onChange={() => handleTdsTypeChange(type)}
+                                  disabled={isLocked}
+                                  className="h-3.5 w-3.5 accent-blue-600"
+                                />
+                                {type}
+                              </label>
+                            ))}
                             {parseFloat(taxSummaryForm.tds || 0) > 0 && (
                               <span className="text-rose-500">*</span>
                             )}
-                          </label>
+                          </div>
                           <div className="flex items-center gap-1.5">
                             <select
                               value={taxSummaryForm.tdsRate ?? 0}
@@ -4585,7 +4633,7 @@ const TallyPaymentVoucherDetail = () => {
                                 handleTdsRateChange(e.target.value)
                               }
                               disabled={isLocked}
-                              title="Amount = Items Subtotal × rate"
+                              title={`Amount = ${tdsBaseLabel} × rate`}
                               className="w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer"
                             >
                               {tdsRateOptions.map((opt) => (
@@ -4596,7 +4644,7 @@ const TallyPaymentVoucherDetail = () => {
                             </select>
                             <span
                               className="flex-1 min-w-0 truncate px-2 py-1.5 text-left text-[13px] font-mono font-semibold text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-md"
-                              title={`Auto-computed: Items Subtotal (${cur}${itemsSubtotal.toFixed(2)}) × ${taxSummaryForm.tdsRate || 0}%`}
+                              title={`Auto-computed: ${tdsBaseLabel} (${cur}${taxableForTds.toFixed(2)}) × ${taxSummaryForm.tdsRate || 0}%`}
                             >
                               {cur}{(parseFloat(taxSummaryForm.tds) || 0).toFixed(2)}
                             </span>
@@ -4606,7 +4654,7 @@ const TallyPaymentVoucherDetail = () => {
                             kind="ledger"
                             disabled={isLocked}
                             ledgerDefaultParent="Duties & Taxes"
-                            ledgerTitle="Add New TDS Ledger"
+                            ledgerTitle={`Add New ${tdsType} Ledger`}
                             title="Ledger not in the list? Create one"
                             className={`relative ${
                               isTdsLedgerRequired() && !isLocked
@@ -4622,10 +4670,10 @@ const TallyPaymentVoucherDetail = () => {
                               onClear={handleTdsLedgerClear}
                               placeholder={
                                 parseFloat(taxSummaryForm.tds || 0) > 0
-                                  ? "Select TDS ledger*"
-                                  : "Select TDS ledger"
+                                  ? `Select ${tdsType} ledger*`
+                                  : `Select ${tdsType} ledger`
                               }
-                              searchPlaceholder="Search tds ledger…"
+                              searchPlaceholder={`Search ${tdsType} ledger…`}
                               optionLabelKey="name"
                               optionValueKey="id"
                               loading={tdsLedgersLoading}
@@ -4641,7 +4689,9 @@ const TallyPaymentVoucherDetail = () => {
                             />
                           </QuickAddGroup>
                           <SuggestionChip
-                            suggestion={suggestions.tds_taxes}
+                            suggestion={
+                              tdsType === "TDS" ? suggestions.tds_taxes : null
+                            }
                             filled={!!taxSummaryForm.tdsLedgerId}
                             disabled={isLocked}
                             onApply={(hit) => handleTdsLedgerSelect(hit.value)}
@@ -4878,7 +4928,7 @@ const TallyPaymentVoucherDetail = () => {
                                   figure and the TDS appeared nowhere. */}
                               {parseFloat(taxSummaryForm.tds) ? (
                                 <TotalLine
-                                  label="TDS"
+                                  label={taxSummaryForm.tdsType}
                                   note={`${taxSummaryForm.tdsRate || 0}% ${taxSummaryForm.tdsDebitCredit || "credit"}`}
                                   cur={showCur}
                                   value={money(taxSummaryForm.tds)}
