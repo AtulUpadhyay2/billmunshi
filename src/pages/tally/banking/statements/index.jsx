@@ -12,6 +12,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
+import FileType from "@/components/ui/FileType";
 import Modal from "@/components/ui/Modal";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
 import { globalToast } from "@/utils/toast";
@@ -28,7 +29,7 @@ import {
 } from "@/services/tally/tallyBankingService";
 
 const btnBase =
-  "inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50";
+  "inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 const btnNeutral = `${btnBase} text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800`;
 const btnPrimary = `${btnBase} text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-600/20 ring-1 ring-blue-700/20`;
 const thBase =
@@ -51,6 +52,9 @@ const fmtDate = (value) =>
   value
     ? formatDayLabel(value, { day: "2-digit", month: "2-digit", year: "numeric" }, "en-GB")
     : "—";
+
+// Its transactions are in the grid by then, so Analyze and Delete both close.
+const isAnalysed = (statement) => statement.status === "Analysed";
 
 const BankStatements = () => {
   const navigate = useNavigate();
@@ -231,9 +235,12 @@ const BankStatements = () => {
           <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
             <tr>
               <th className={thBase}>Statement</th>
+              <th className={thBase}>Type</th>
               <th className={thBase}>Bank account</th>
               <th className={thBase}>Period</th>
               <th className={thBase}>Rows</th>
+              <th className={thBase}>Uploaded on</th>
+              <th className={thBase}>Uploaded by</th>
               <th className={thBase}>Status</th>
               <th className={thBase} />
             </tr>
@@ -241,14 +248,14 @@ const BankStatements = () => {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {isLoading && (
               <tr>
-                <td className={`${tdBase} py-6 text-center`} colSpan={6}>
+                <td className={`${tdBase} py-6 text-center`} colSpan={9}>
                   Loading…
                 </td>
               </tr>
             )}
             {!isLoading && statements.length === 0 && (
               <tr>
-                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={6}>
+                <td className={`${tdBase} py-6 text-center text-slate-500`} colSpan={9}>
                   No statements yet.
                 </td>
               </tr>
@@ -269,8 +276,11 @@ const BankStatements = () => {
                     </span>
                   )}
                 </td>
+                <td className={tdBase}>
+                  <FileType name={statement.original_filename || statement.file} />
+                </td>
                 <td className={tdBase}>{statement.bank_ledger_name || "—"}</td>
-                <td className={`${tdBase} whitespace-nowrap`}>
+                <td className={tdBase}>
                   {statement.period_start
                     ? `${fmtDate(statement.period_start)} – ${fmtDate(statement.period_end)}`
                     : "—"}
@@ -283,6 +293,15 @@ const BankStatements = () => {
                       (+{statement.duplicate_row_count} dup)
                     </span>
                   )}
+                </td>
+                <td className={`${tdBase} whitespace-nowrap`}>{fmtDate(statement.created_at)}</td>
+                <td className={tdBase}>
+                  <span
+                    className="block truncate max-w-[12rem]"
+                    title={statement.uploaded_by_name || undefined}
+                  >
+                    {statement.uploaded_by_name || "—"}
+                  </span>
                 </td>
                 <td className={tdBase}>
                   <span
@@ -298,21 +317,29 @@ const BankStatements = () => {
                     </span>
                   )}
                 </td>
-                <td className={`${tdBase} text-right whitespace-nowrap`}>
+                <td className={`${tdBase} sticky right-0 bg-white dark:bg-slate-900 text-right whitespace-nowrap`}>
                   <button
                     type="button"
-                    className={`${btnBase} text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 hover:bg-blue-100`}
+                    className={`${btnBase} text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 enabled:hover:bg-blue-100`}
                     data-testid={`analyze-${statement.id}`}
-                    disabled={busyId === statement.id}
+                    disabled={isAnalysed(statement) || busyId === statement.id}
+                    title={isAnalysed(statement) ? "Already analysed" : undefined}
                     onClick={() => handleAnalyze(statement)}
                   >
                     <Icon icon="heroicons:sparkles" className="text-sm" />
-                    Analyze transactions
+                    <span>
+                      Analyze<span className="hidden 2xl:inline"> transactions</span>
+                    </span>
                   </button>
                   <button
                     type="button"
-                    title="Delete statement"
-                    className="ml-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                    disabled={isAnalysed(statement)}
+                    title={
+                      isAnalysed(statement)
+                        ? "An analysed statement cannot be deleted"
+                        : "Delete statement"
+                    }
+                    className="ml-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg text-rose-600 enabled:hover:bg-rose-50 dark:enabled:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={() => setDeleteTarget(statement)}
                   >
                     <Icon icon="heroicons:trash" className="text-sm" />

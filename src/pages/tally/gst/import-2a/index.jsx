@@ -8,9 +8,15 @@ import {
   useGetGst2ARows,
   useUploadGst2AImport,
 } from "@/services/tally/tallyGst2AService";
+import FileType from "@/components/ui/FileType";
+import { formatDayLabel } from "@/utils/dateInput";
 import { globalToast } from "@/utils/toast";
 import GstRowsGrid from "../GstRowsGrid";
 import { btnNeutral, btnPrimary, tdBase, thBase } from "../ui";
+
+// "Imported" is the server's word for a workbook whose vouchers are made; the
+// Bank statements page calls the same step "Analysed".
+const STATUS_LABELS = { Imported: "Analysed" };
 
 const ImportGst2A = () => {
   const { selectedOrganization } = useSelector((state) => state.auth);
@@ -127,14 +133,17 @@ const ImportGst2A = () => {
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shrink-0">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto shrink-0">
         <table className="w-full">
           <thead className="bg-slate-50 dark:bg-slate-900/60">
             <tr>
               <th className={thBase}>File</th>
+              <th className={thBase}>Type</th>
+              <th className={thBase}>Uploaded on</th>
+              <th className={thBase}>Uploaded by</th>
               <th className={thBase}>Invoices</th>
               <th className={thBase}>Rate lines</th>
-              <th className={thBase}>Subtotal rows skipped</th>
+              <th className={`${thBase} !whitespace-normal`}>Subtotal rows skipped</th>
               <th className={thBase}>Checksum</th>
               <th className={thBase}>Pending</th>
               <th className={thBase}>Status</th>
@@ -144,12 +153,12 @@ const ImportGst2A = () => {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {importsLoading && (
               <tr>
-                <td className={tdBase} colSpan={8}>Loading...</td>
+                <td className={tdBase} colSpan={11}>Loading...</td>
               </tr>
             )}
             {!importsLoading && importList.length === 0 && (
               <tr>
-                <td className={tdBase} colSpan={8}>No 2A workbooks yet.</td>
+                <td className={tdBase} colSpan={11}>No 2A workbooks yet.</td>
               </tr>
             )}
             {importList.map((item) => (
@@ -163,6 +172,24 @@ const ImportGst2A = () => {
                 }`}
               >
                 <td className={`${tdBase} font-semibold`}>{item.original_name}</td>
+                <td className={tdBase}>
+                  <FileType name={item.original_name} />
+                </td>
+                <td className={tdBase}>
+                  {formatDayLabel(
+                    item.created_at,
+                    { day: "2-digit", month: "2-digit", year: "numeric" },
+                    "en-GB",
+                  )}
+                </td>
+                <td className={tdBase}>
+                  <span
+                    className="block truncate max-w-[12rem]"
+                    title={item.uploaded_by_name || undefined}
+                  >
+                    {item.uploaded_by_name || "—"}
+                  </span>
+                </td>
                 <td className={tdBase}>{item.invoice_count}</td>
                 <td className={tdBase}>{item.line_count}</td>
                 <td className={tdBase}>{item.subtotal_rows_skipped}</td>
@@ -185,13 +212,19 @@ const ImportGst2A = () => {
                 </td>
                 <td className={tdBase}>{item.pending_count}</td>
                 <td className={tdBase}>
-                  {item.status}
+                  {STATUS_LABELS[item.status] || item.status}
                   {item.parse_error ? ` — ${item.parse_error}` : ""}
                 </td>
                 <td className={tdBase}>
                   <button
                     type="button"
                     className={btnNeutral}
+                    disabled={item.status === "Imported"}
+                    title={
+                      item.status === "Imported"
+                        ? "An analysed statement cannot be deleted"
+                        : "Delete statement"
+                    }
                     onClick={(event) => {
                       event.stopPropagation();
                       handleDelete(item.id);
