@@ -4811,10 +4811,17 @@ const TallyPaymentVoucherDetail = () => {
                           (sum, it) => sum + (parseFloat(it.amount) || 0),
                           0,
                         );
-                        const gst =
-                          (parseFloat(taxSummaryForm.cgst) || 0) +
-                          (parseFloat(taxSummaryForm.sgst) || 0) +
-                          (parseFloat(taxSummaryForm.igst) || 0);
+                        // From the GST lines above, netted by side. The
+                        // bill-level figures are only what was read off the
+                        // bill, and do not follow an edit or the
+                        // "Lines include GST" switch.
+                        const gst = (gstLines || []).reduce(
+                          (sum, l) =>
+                            sum +
+                            (parseFloat(l.amount) || 0) *
+                              (l.debit_or_credit === "credit" ? -1 : 1),
+                          0,
+                        );
                         const agrees = billTotalMatch.isMatch;
                         return (
                           <div className="flex flex-wrap items-start justify-end gap-4 px-3 pt-4 pb-3">
