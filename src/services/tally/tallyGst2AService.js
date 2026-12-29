@@ -62,6 +62,21 @@ export const useUploadGst2AImport = () => {
   });
 };
 
+/** Put an uploaded report's rows into GST Transactions. */
+export const useAnalyzeGst2AImport = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, importId }) =>
+      apiFetch(`${base(organizationId)}/imports/${importId}/analyze/`, {
+        method: 'POST',
+      }),
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['gst2aImports', variables.organizationId] });
+      queryClient.invalidateQueries({ queryKey: ['gst2aRows', variables.organizationId] });
+    },
+  });
+};
+
 export const useDeleteGst2AImport = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -104,10 +119,10 @@ const refreshAfterPosting = (queryClient, organizationId) =>
 export const useCreateGst2AVouchers = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ organizationId, importId, rowIds }) =>
+    mutationFn: ({ organizationId, rowIds }) =>
       apiFetch(`${base(organizationId)}/journal-entries/`, {
         method: 'POST',
-        body: JSON.stringify({ import_id: importId, row_ids: rowIds }),
+        body: JSON.stringify({ row_ids: rowIds }),
         headers: { 'Content-Type': 'application/json' },
       }),
     onSuccess: (data, variables) =>

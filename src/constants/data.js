@@ -212,7 +212,7 @@ export const menuItems = [
     link: "#",
     child: [
       {
-        childtitle: "Import 2A",
+        childtitle: "Import GST Report",
         childlink: "/tally/gst/import-2a",
       },
       {

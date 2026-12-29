@@ -1,94 +1,101 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+/**
+ * Import GST Report: upload the portal's GST Excel and analyze it.
+ *
+ * Laid out like Bank Statements: one row per file. Analyze puts the file's
+ * rows into GST Transactions, where the ledgers are picked and posted.
+ */
+import React, { useRef, useState } from "react";
 import { useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import {
-  useCreateGst2AVouchers,
+  useAnalyzeGst2AImport,
   useDeleteGst2AImport,
   useGetGst2AImports,
-  useGetGst2ARows,
   useUploadGst2AImport,
 } from "@/services/tally/tallyGst2AService";
+import ConfirmDialog from "@/components/modals/ConfirmDialog";
 import FileType from "@/components/ui/FileType";
+import { extractErrorMessage } from "@/utils/apiErrorHandler";
 import { formatDayLabel } from "@/utils/dateInput";
 import { globalToast } from "@/utils/toast";
-import GstRowsGrid from "../GstRowsGrid";
-import { btnNeutral, btnPrimary, tdBase, thBase } from "../ui";
+import { btnNeutral, btnPrimary, btnSoft, tdBase, thBase } from "../ui";
 
-// "Imported" is the server's word for a workbook whose vouchers are made; the
-// Bank statements page calls the same step "Analysed".
-const STATUS_LABELS = { Imported: "Analysed" };
+// The server's word for each step, and the one Bank Statements uses for it.
+const STATUS = {
+  Parsed: {
+    label: "Draft",
+    style: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  },
+  Imported: {
+    label: "Analysed",
+    style: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400",
+  },
+  Failed: {
+    label: "Failed",
+    style: "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400",
+  },
+};
 
-const ImportGst2A = () => {
+const COLUMNS = 8;
+
+const mismatchText = (mismatches) =>
+  mismatches
+    .map(
+      (m) =>
+        `${m.invoice_number} ${m.field}: lines ${m.lines_total} vs sheet ${m.sheet_total}`,
+    )
+    .join("\n");
+
+const ImportGstReport = () => {
+  const navigate = useNavigate();
   const { selectedOrganization } = useSelector((state) => state.auth);
   const organizationId = selectedOrganization?.id;
 
   const fileInput = useRef(null);
-  const [selectedImport, setSelectedImport] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const { data: imports, isLoading: importsLoading } = useGetGst2AImports(organizationId);
-  const { data: rows, isLoading: rowsLoading } = useGetGst2ARows(
-    { organizationId, importId: selectedImport },
-    { enabled: !!organizationId && !!selectedImport },
-  );
+  const { data, isLoading } = useGetGst2AImports(organizationId);
+  const reports = Array.isArray(data) ? data : [];
 
-  const uploadMutation = useUploadGst2AImport();
-  const deleteMutation = useDeleteGst2AImport();
-  const createMutation = useCreateGst2AVouchers();
-
-  const importList = useMemo(
-    () => (Array.isArray(imports) ? imports : []),
-    [imports],
-  );
-
-  useEffect(() => {
-    if (!selectedImport && importList.length) setSelectedImport(importList[0].id);
-  }, [importList, selectedImport]);
-
-  const current = importList.find((i) => i.id === selectedImport);
-  const rowList = Array.isArray(rows) ? rows : [];
-  const pending = rowList.filter((r) => !r.imported);
+  const uploadReport = useUploadGst2AImport();
+  const analyzeReport = useAnalyzeGst2AImport();
+  const deleteReport = useDeleteGst2AImport();
 
   const handleUpload = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     try {
-      const result = await uploadMutation.mutateAsync({ organizationId, file });
-      setSelectedImport(result.id);
-      if (result.already_uploaded) globalToast.info("Already imported");
-    } catch (err) {
-      globalToast.error(err?.data?.error || err?.message || "Upload failed");
+      const result = await uploadReport.mutateAsync({ organizationId, file });
+      if (result.already_uploaded) globalToast.info("Already uploaded");
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error, "Upload failed"));
     }
   };
 
-  const handleCreate = async () => {
+  const handleAnalyze = async (report) => {
+    setBusyId(report.id);
     try {
-      const result = await createMutation.mutateAsync({
+      const result = await analyzeReport.mutateAsync({
         organizationId,
-        importId: selectedImport,
+        importId: report.id,
       });
-      if (result.created.length) {
-        globalToast.success(`Vouchers created: ${result.created.length}`);
-      }
-      if (result.skipped?.length) {
-        globalToast.info(
-          `Not posted: ${result.skipped.length}. Pick the vendor and expense ledger.`,
-        );
-      }
-      if (result.failed?.length) {
-        globalToast.error(`${result.failed.length} failed`);
-      }
-    } catch (err) {
-      globalToast.error(err?.data?.error || "Could not create vouchers");
+      globalToast.success(`${result.created} transactions added`);
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error, "Could not analyze"));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleDelete = async (importId) => {
+  const handleDelete = async () => {
     try {
-      await deleteMutation.mutateAsync({ organizationId, importId });
-      if (importId === selectedImport) setSelectedImport(null);
-    } catch (err) {
-      globalToast.error(err?.data?.error || "Could not delete");
+      await deleteReport.mutateAsync({ organizationId, importId: deleteTarget.id });
+      setDeleteTarget(null);
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error, "Could not delete"));
     }
   };
 
@@ -103,17 +110,35 @@ const ImportGst2A = () => {
   }
 
   return (
-    <div className="h-full flex flex-col gap-3">
+    <div className="h-full flex flex-col gap-2.5">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-            Import GSTR-2A
+            Import GST Report
           </h1>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Upload the portal&apos;s 2A Excel, pick the voucher type and ledgers, then post.
+            Upload the GST portal&apos;s Excel and analyze its transactions.
           </p>
         </div>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className={btnNeutral}
+            onClick={() => navigate("/tally/gst/transactions")}
+          >
+            <Icon icon="heroicons:table-cells" className="text-sm" />
+            Transactions
+          </button>
+          <button
+            type="button"
+            className={btnPrimary}
+            data-testid="upload-report"
+            disabled={uploadReport.isPending}
+            onClick={() => fileInput.current?.click()}
+          >
+            <Icon icon="heroicons:arrow-up-tray" className="text-sm" />
+            {uploadReport.isPending ? "Uploading..." : "Upload report"}
+          </button>
           <input
             ref={fileInput}
             type="file"
@@ -121,151 +146,140 @@ const ImportGst2A = () => {
             className="hidden"
             onChange={handleUpload}
           />
-          <button
-            type="button"
-            className={btnPrimary}
-            disabled={uploadMutation.isPending}
-            onClick={() => fileInput.current?.click()}
-          >
-            <Icon icon="heroicons:arrow-up-tray" className="text-sm" />
-            {uploadMutation.isPending ? "Uploading..." : "Upload 2A Excel"}
-          </button>
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto shrink-0">
-        <table className="w-full">
-          <thead className="bg-slate-50 dark:bg-slate-900/60">
+      <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <table className="w-full" data-testid="reports-table">
+          <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0">
             <tr>
-              <th className={thBase}>File</th>
+              <th className={thBase}>Report</th>
               <th className={thBase}>Type</th>
+              <th className={thBase}>Invoices</th>
+              <th className={thBase}>Rows</th>
               <th className={thBase}>Uploaded on</th>
               <th className={thBase}>Uploaded by</th>
-              <th className={thBase}>Invoices</th>
-              <th className={thBase}>Rate lines</th>
-              <th className={`${thBase} !whitespace-normal`}>Subtotal rows skipped</th>
-              <th className={thBase}>Checksum</th>
-              <th className={thBase}>Pending</th>
               <th className={thBase}>Status</th>
               <th className={thBase} />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {importsLoading && (
+            {(isLoading || !reports.length) && (
               <tr>
-                <td className={tdBase} colSpan={11}>Loading...</td>
+                <td className={`${tdBase} py-6 text-center`} colSpan={COLUMNS}>
+                  {isLoading ? "Loading…" : "No reports yet."}
+                </td>
               </tr>
             )}
-            {!importsLoading && importList.length === 0 && (
-              <tr>
-                <td className={tdBase} colSpan={11}>No 2A workbooks yet.</td>
-              </tr>
-            )}
-            {importList.map((item) => (
-              <tr
-                key={item.id}
-                onClick={() => setSelectedImport(item.id)}
-                className={`cursor-pointer ${
-                  item.id === selectedImport
-                    ? "bg-blue-50/60 dark:bg-blue-500/10"
-                    : "hover:bg-slate-50 dark:hover:bg-slate-900/40"
-                }`}
-              >
-                <td className={`${tdBase} font-semibold`}>{item.original_name}</td>
-                <td className={tdBase}>
-                  <FileType name={item.original_name} />
-                </td>
-                <td className={tdBase}>
-                  {formatDayLabel(
-                    item.created_at,
-                    { day: "2-digit", month: "2-digit", year: "numeric" },
-                    "en-GB",
-                  )}
-                </td>
-                <td className={tdBase}>
-                  <span
-                    className="block truncate max-w-[12rem]"
-                    title={item.uploaded_by_name || undefined}
-                  >
-                    {item.uploaded_by_name || "—"}
-                  </span>
-                </td>
-                <td className={tdBase}>{item.invoice_count}</td>
-                <td className={tdBase}>{item.line_count}</td>
-                <td className={tdBase}>{item.subtotal_rows_skipped}</td>
-                <td className={tdBase}>
-                  {item.checksum_mismatches?.length ? (
+            {reports.map((report) => {
+              const status = STATUS[report.status] || STATUS.Parsed;
+              const mismatches = report.checksum_mismatches || [];
+              // Its rows are in the grid by then, so both actions close.
+              const analysed = report.status === "Imported";
+              return (
+                <tr
+                  key={report.id}
+                  className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
+                >
+                  <td className={`${tdBase} !align-middle`}>
                     <span
-                      className="text-red-600 dark:text-red-400 font-semibold"
-                      title={item.checksum_mismatches
-                        .map(
-                          (m) =>
-                            `${m.invoice_number} ${m.field}: lines ${m.lines_total} vs sheet ${m.sheet_total}`,
-                        )
-                        .join("\n")}
+                      className="block max-w-[24rem] truncate font-semibold text-slate-900 dark:text-white"
+                      title={report.original_name}
                     >
-                      {item.checksum_mismatches.length} mismatch
+                      {report.original_name}
                     </span>
-                  ) : (
-                    <span className="text-slate-400">OK</span>
-                  )}
-                </td>
-                <td className={tdBase}>{item.pending_count}</td>
-                <td className={tdBase}>
-                  {STATUS_LABELS[item.status] || item.status}
-                  {item.parse_error ? ` — ${item.parse_error}` : ""}
-                </td>
-                <td className={tdBase}>
-                  <button
-                    type="button"
-                    className={btnNeutral}
-                    disabled={item.status === "Imported"}
-                    title={
-                      item.status === "Imported"
-                        ? "An analysed statement cannot be deleted"
-                        : "Delete statement"
-                    }
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      handleDelete(item.id);
-                    }}
+                    {mismatches.length > 0 && (
+                      <span
+                        className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
+                        title={mismatchText(mismatches)}
+                      >
+                        <Icon icon="heroicons:exclamation-triangle" className="text-xs" />
+                        {mismatches.length} total mismatch
+                      </span>
+                    )}
+                  </td>
+                  <td className={`${tdBase} !align-middle`}>
+                    <FileType name={report.original_name} />
+                  </td>
+                  <td className={`${tdBase} !align-middle font-mono tabular-nums`}>
+                    {report.invoice_count}
+                  </td>
+                  <td className={`${tdBase} !align-middle font-mono tabular-nums`}>
+                    {report.line_count}
+                  </td>
+                  <td className={`${tdBase} !align-middle`}>
+                    {formatDayLabel(
+                      report.created_at,
+                      { day: "2-digit", month: "2-digit", year: "numeric" },
+                      "en-GB",
+                    )}
+                  </td>
+                  <td className={`${tdBase} !align-middle`}>
+                    <span
+                      className="block truncate max-w-[12rem]"
+                      title={report.uploaded_by_name || undefined}
+                    >
+                      {report.uploaded_by_name || "—"}
+                    </span>
+                  </td>
+                  <td className={`${tdBase} !align-middle`}>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${status.style}`}
+                    >
+                      {status.label}
+                    </span>
+                    {report.parse_error && (
+                      <span className="block mt-0.5 text-[10px] text-rose-600 dark:text-rose-400 max-w-[20rem] whitespace-normal">
+                        {report.parse_error}
+                      </span>
+                    )}
+                  </td>
+                  <td
+                    className={`${tdBase} !align-middle sticky right-0 bg-white dark:bg-slate-900 text-right`}
                   >
-                    <Icon icon="heroicons:trash" className="text-sm" />
-                  </button>
-                </td>
-              </tr>
-            ))}
+                    <button
+                      type="button"
+                      className={btnSoft}
+                      data-testid={`analyze-${report.id}`}
+                      disabled={report.status !== "Parsed" || busyId === report.id}
+                      title={analysed ? "Already analysed" : undefined}
+                      onClick={() => handleAnalyze(report)}
+                    >
+                      <Icon icon="heroicons:sparkles" className="text-sm" />
+                      <span>
+                        Analyze<span className="hidden 2xl:inline"> transactions</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={analysed}
+                      title={
+                        analysed ? "An analysed report cannot be deleted" : "Delete report"
+                      }
+                      className="ml-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg text-rose-600 enabled:hover:bg-rose-50 dark:enabled:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      onClick={() => setDeleteTarget(report)}
+                    >
+                      <Icon icon="heroicons:trash" className="text-sm" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      {current && (
-        <GstRowsGrid
-          key={selectedImport}
-          organizationId={organizationId}
-          rows={rowList}
-          isLoading={rowsLoading}
-          emptyText="No rows in this workbook."
-          heading={
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {pending.length} of {rowList.length} rate lines not yet posted.
-            </p>
-          }
-          actions={
-            <button
-              type="button"
-              className={btnNeutral}
-              disabled={!pending.length || createMutation.isPending}
-              onClick={handleCreate}
-            >
-              <Icon icon="heroicons:bolt" className="text-sm" />
-              {createMutation.isPending ? "Working..." : "Analyze transactions"}
-            </button>
-          }
-        />
-      )}
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        isLoading={deleteReport.isPending}
+        title="Delete report?"
+        message={`${deleteTarget?.original_name || "The report"} and its rows will be deleted.`}
+        confirmText="Delete"
+      />
     </div>
   );
 };
 
-export default ImportGst2A;
+export default ImportGstReport;

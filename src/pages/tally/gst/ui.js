@@ -6,6 +6,9 @@ export const btnNeutral = `${btnBase} text-slate-700 dark:text-slate-300 bg-whit
 
 export const btnPrimary = `${btnBase} text-white bg-blue-600 hover:bg-blue-700`;
 
+/** The per-row action, as on Bank Statements. */
+export const btnSoft = `${btnBase} text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 enabled:hover:bg-blue-100`;
+
 export const thBase =
   "px-3 py-2 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
 

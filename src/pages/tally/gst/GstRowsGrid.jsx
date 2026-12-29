@@ -1,12 +1,12 @@
 /**
  * The GST grid, built like Bank Transactions: pick the ledgers and the
  * voucher type on each row, tick the rows, and sync them as one batch.
- * Shared by the 2A import screen and GST Transactions.
  *
  * A row is one rate line, but an invoice posts as one voucher. So a tick
  * selects every line of the invoice, and Save and Sync count invoices.
  *
- * Save runs the sync gate and queues nothing. Sync creates the vouchers
+ * Save runs the sync gate and queues nothing. Create vouchers makes the
+ * vouchers and leaves them to be opened and checked. Sync creates the vouchers
  * that do not exist yet and queues them. A row is locked once it has a
  * voucher; "To Draft" removes that voucher and opens the row again.
  */
@@ -19,6 +19,7 @@ import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import VoucherDateInput from "@/components/tally/VoucherDateInput";
 import {
   useCheckGst2ARows,
+  useCreateGst2AVouchers,
   useSyncGst2ARows,
   useUnqueueGst2ARows,
   useUpdateGst2ARow,
@@ -156,9 +157,14 @@ const GstRowsGrid = ({
 
   const updateRow = useUpdateGst2ARow();
   const checkRows = useCheckGst2ARows();
+  const createVouchers = useCreateGst2AVouchers();
   const syncRows = useSyncGst2ARows();
   const unqueueRows = useUnqueueGst2ARows();
-  const busy = checkRows.isPending || syncRows.isPending || unqueueRows.isPending;
+  const busy =
+    checkRows.isPending ||
+    createVouchers.isPending ||
+    syncRows.isPending ||
+    unqueueRows.isPending;
 
   const lastPage = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, lastPage);
@@ -166,6 +172,8 @@ const GstRowsGrid = ({
 
   const chosen = rows.filter((r) => selected.has(r.invoice_key) && !isSynced(r));
   const invoiceCount = new Set(chosen.map((r) => r.invoice_key)).size;
+  const unposted = chosen.filter((r) => !r.imported);
+  const unpostedCount = new Set(unposted.map((r) => r.invoice_key)).size;
   const incomplete = chosen.some((r) => missingFields(r).length);
   const cannotSend = !invoiceCount || incomplete || busy;
 
@@ -213,6 +221,20 @@ const GstRowsGrid = ({
   const handleSave = () =>
     run(checkRows, chosen, (r) => (r.blocked.length ? "" : "Saved"));
 
+  const handleCreate = async () => {
+    try {
+      const { created, failed } = await createVouchers.mutateAsync({
+        organizationId,
+        rowIds: unposted.map((r) => r.id),
+      });
+      if (created.length) globalToast.success(`Vouchers created: ${created.length}`);
+      if (failed.length) globalToast.error(`${failed.length} failed`);
+      setReasons(Object.fromEntries(failed.map((f) => [f.invoice_key, f.error])));
+    } catch (error) {
+      globalToast.error(extractErrorMessage(error, "Could not create vouchers"));
+    }
+  };
+
   const handleSync = async () => {
     const blocked = await run(syncRows, chosen, (r) =>
       r.queued ? `Queued ${r.queued}` : "",
@@ -232,8 +254,19 @@ const GstRowsGrid = ({
     <>
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 shrink-0">
         <div className="min-w-0">{heading}</div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center md:justify-end gap-1.5">
           {actions}
+          <button
+            type="button"
+            className={btnNeutral}
+            data-testid="create-vouchers"
+            disabled={cannotSend || !unpostedCount}
+            onClick={handleCreate}
+            title={sendTitle("Create the vouchers without sending them to Tally")}
+          >
+            <Icon icon="heroicons:bolt" className="text-sm" />
+            Create vouchers ({unpostedCount})
+          </button>
           <button
             type="button"
             className={btnNeutral}

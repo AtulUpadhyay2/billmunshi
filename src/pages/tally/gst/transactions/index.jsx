@@ -67,7 +67,7 @@ const GstTransactions = () => {
         organizationId={organizationId}
         rows={rows}
         isLoading={isLoading}
-        emptyText="No transactions. Import a GSTR-2A workbook first."
+        emptyText="No transactions. Analyze a GST report first."
         heading={
           <>
             <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
@@ -111,8 +111,8 @@ const GstTransactions = () => {
                 value={importId}
                 onChange={(value) => setImportId(value || null)}
                 onClear={() => setImportId(null)}
-                placeholder="All 2A files"
-                searchPlaceholder="Search files…"
+                placeholder="All reports"
+                searchPlaceholder="Search reports…"
                 optionLabelKey="name"
                 optionValueKey="id"
                 size="sm"
@@ -123,8 +123,8 @@ const GstTransactions = () => {
               className={btnNeutral}
               onClick={() => navigate("/tally/gst/import-2a")}
             >
-              <Icon icon="heroicons:arrow-up-tray" className="text-sm" />
-              Import 2A
+              <Icon icon="heroicons:document-text" className="text-sm" />
+              Reports
             </button>
           </>
         }
