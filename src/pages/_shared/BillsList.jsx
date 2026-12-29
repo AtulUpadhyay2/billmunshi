@@ -271,7 +271,8 @@ const formatDate = (d) =>
 // `syncPending` — Tally only: the bill was sent to Tally (status "Synced")
 // but the connector hasn't confirmed the voucher yet (tally_synced false).
 // `syncFailed` — Tally answered with an error (tally_sync_message set).
-const StatusBadge = ({ status, syncPending = false, syncFailed = false }) => {
+// A Verified bill reads the same, in its own colour: it is waiting to be sent.
+const StatusBadge = ({ status, module = "tally", syncPending = false, syncFailed = false }) => {
   const map = {
     Draft: { bg: "bg-amber-50 dark:bg-amber-950/40", txt: "text-amber-700 dark:text-amber-400", ring: "ring-amber-100 dark:ring-amber-900/60", dot: "bg-amber-500" },
     Analysed: { bg: "bg-blue-50 dark:bg-blue-950/40", txt: "text-blue-700 dark:text-blue-400", ring: "ring-blue-100 dark:ring-blue-900/60", dot: "bg-blue-500" },
@@ -283,8 +284,9 @@ const StatusBadge = ({ status, syncPending = false, syncFailed = false }) => {
   const isSyncFailed = status === "Synced" && syncFailed;
   const isSyncPending = status === "Synced" && syncPending && !isSyncFailed;
   const c = map[isSyncFailed ? "SyncFailed" : isSyncPending ? "SyncPending" : status] || { bg: "bg-slate-100 dark:bg-slate-800", txt: "text-slate-600 dark:text-slate-400", ring: "ring-slate-200 dark:ring-slate-700", dot: "bg-slate-400" };
+  const target = module === "zoho" ? "Zoho" : "Tally";
   const label = status === "Verified"
-    ? "Verified · pending sync"
+    ? `Sync pending in ${target}`
     : isSyncFailed
       ? "Tally sync failed"
       : isSyncPending
@@ -298,7 +300,9 @@ const StatusBadge = ({ status, syncPending = false, syncFailed = false }) => {
           ? "Tally rejected this entry — open it to see why"
           : isSyncPending
             ? "Sent to Tally — waiting for the entry to be created in Tally"
-            : status
+            : status === "Verified"
+              ? `Verified — not sent to ${target} yet`
+              : status
       }
     >
       <span className={`w-1.5 h-1.5 rounded-full ${c.dot}`} />
@@ -1252,6 +1256,7 @@ const BillsList = ({
                               <div className="flex items-center flex-nowrap gap-1 mt-0.5 max-w-[320px] overflow-x-auto [&>*]:shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                                 <StatusBadge
                                   status={bill.status}
+                                  module={module}
                                   syncPending={module === "tally" && bill.tally_synced === false}
                                   syncFailed={
                                     module === "tally" &&
