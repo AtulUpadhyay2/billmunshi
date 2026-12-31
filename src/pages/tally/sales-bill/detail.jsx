@@ -1360,6 +1360,8 @@ const TallySalesBillDetail = () => {
     });
     const seenIds = new Set(options.map((option) => option.id));
 
+    // Correction 56: whatever the setup page mapped is selectable here.
+    //
     // This list is scoped to the purchase and expense Chart-of-Accounts
     // parent groups, while Additional Adjustments on the setup page
     // picks from the WHOLE chart. A Round Off ledger sitting under a
