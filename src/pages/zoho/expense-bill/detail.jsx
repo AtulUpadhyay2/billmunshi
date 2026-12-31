@@ -217,6 +217,14 @@ const ZohoExpenseBillDetail = () => {
     warningChips,
   } = useBillWarnings(expenseBillData);
 
+  // What a greyed-out Verify is waiting on. The validation messages
+  // are only half of it: the duplicate / wrong-organisation gate holds
+  // Verify too, and said so only in the button's title.
+  const blockingReasons = () => {
+    const reasons = warningBlocked ? ["Open the warning and proceed first"] : [];
+    return reasons.concat(hasValidationErrors() ? getValidationErrorMessages() : []);
+  };
+
   // Validation helper functions
   const isVendorRequired = !billForm.selectedVendor;
   // Zoho posts an expense against one paid-through account, read from
@@ -1019,13 +1027,13 @@ const ZohoExpenseBillDetail = () => {
               disabled control — nothing at all on a touch screen. The
               first blocker only: the rest are already ringed in red on
               the fields themselves. */}
-          {!isSynced && !isVerifying && hasValidationErrors() && (
+          {!isSynced && !isVerifying && (warningBlocked || hasValidationErrors()) && (
             <span
               data-blocking-reason
               className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
-              title={getValidationErrorMessages().join(" · ")}
+              title={blockingReasons().join(" · ")}
             >
-              {getValidationErrorMessages()[0]}
+              {blockingReasons()[0]}
             </span>
           )}
           <button
@@ -1447,10 +1455,7 @@ const ZohoExpenseBillDetail = () => {
               </div>
 
               {/* Expense Items Section */}
-              <div
-                data-wide
-                className="relative p-5 border-b border-slate-200 dark:border-slate-800"
-              >
+              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">

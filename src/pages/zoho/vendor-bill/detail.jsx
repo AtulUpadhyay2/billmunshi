@@ -236,6 +236,14 @@ const ZohoVendorBillDetail = () => {
     warningChips,
   } = useBillWarnings(vendorBillData);
 
+  // What a greyed-out Verify is waiting on. The validation messages
+  // are only half of it: the duplicate / wrong-organisation gate holds
+  // Verify too, and said so only in the button's title.
+  const blockingReasons = () => {
+    const reasons = warningBlocked ? ["Open the warning and proceed first"] : [];
+    return reasons.concat(hasValidationErrors() ? getValidationErrorMessages() : []);
+  };
+
   // Validation helper functions
   const isVendorRequired = !vendorForm.selectedVendor;
   const getProductsWithoutCOA = () =>
@@ -1366,13 +1374,13 @@ const ZohoVendorBillDetail = () => {
               disabled control — nothing at all on a touch screen. The
               first blocker only: the rest are already ringed in red on
               the fields themselves. */}
-          {!isSynced && !isVerifying && hasValidationErrors() && (
+          {!isSynced && !isVerifying && (warningBlocked || hasValidationErrors()) && (
             <span
               data-blocking-reason
               className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
-              title={getValidationErrorMessages().join(" · ")}
+              title={blockingReasons().join(" · ")}
             >
-              {getValidationErrorMessages()[0]}
+              {blockingReasons()[0]}
             </span>
           )}
           <button
@@ -1778,10 +1786,7 @@ const ZohoVendorBillDetail = () => {
               </div>
 
               {/* Product Information Section */}
-              <div
-                data-wide
-                className="relative p-5 border-b border-slate-200 dark:border-slate-800"
-              >
+              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
                 {/* Products Section */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">

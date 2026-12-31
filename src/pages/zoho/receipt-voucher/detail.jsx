@@ -164,6 +164,14 @@ const ZohoReceiptVoucherDetail = () => {
     warningChips,
   } = useBillWarnings(receiptData);
 
+  // What a greyed-out Verify is waiting on. The validation messages
+  // are only half of it: the duplicate / wrong-organisation gate holds
+  // Verify too, and said so only in the button's title.
+  const blockingReasons = () => {
+    const reasons = warningBlocked ? ["Open the warning and proceed first"] : [];
+    return reasons.concat(hasValidationErrors() ? getValidationErrorMessages() : []);
+  };
+
   const isPartyRequired = !receiptForm.selectedParty;
   const isAccountRequired = !receiptForm.selectedAccount;
   const isAmountInvalid =
@@ -769,13 +777,13 @@ const ZohoReceiptVoucherDetail = () => {
               disabled control — nothing at all on a touch screen. The
               first blocker only: the rest are already ringed in red on
               the fields themselves. */}
-          {!isSynced && !isVerifying && hasValidationErrors() && (
+          {!isSynced && !isVerifying && (warningBlocked || hasValidationErrors()) && (
             <span
               data-blocking-reason
               className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
-              title={getValidationErrorMessages().join(" · ")}
+              title={blockingReasons().join(" · ")}
             >
-              {getValidationErrorMessages()[0]}
+              {blockingReasons()[0]}
             </span>
           )}
           <button

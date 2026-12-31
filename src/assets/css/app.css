@@ -5536,20 +5536,3 @@ html[dir="rtl"] .recharts-yAxis .recharts-text {
     animation: none;
   }
 }
-
-/* A bill record lays the scan out as a float, so that a section a page
-   marks `data-wide` — the line-items table, which needs about 1,270px —
-   clears it and uses the full width of the page instead of the ~1,030px
-   left beside the document. Only from `lg` up, where the scan is beside
-   the voucher rather than above it. */
-.bill-record-body::after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-@media (min-width: 1024px) {
-  .bill-record-body [data-wide] {
-    clear: left;
-  }
-}
