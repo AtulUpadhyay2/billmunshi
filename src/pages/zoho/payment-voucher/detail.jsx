@@ -1,4 +1,9 @@
-import { accountOptionLabel } from "@/utils/zohoAccounts";
+import {
+  accountOptionLabel,
+  moneyAccountMismatch,
+  moneyAccountsFirst,
+} from "@/utils/zohoAccounts";
+import useUnsavedGuard from "@/components/bills/UnsavedGuard";
 import React, { useState, useEffect, useMemo } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -477,6 +482,8 @@ const ZohoPaymentVoucherDetail = () => {
     }
   }, [verifySuccess, verifyError]);
 
+  const { guard, unsavedPrompt } = useUnsavedGuard(hasEdits);
+
   const handleBackClick = () => {
     if (collapsed) {
       setMenuCollapsed(false);
@@ -628,7 +635,7 @@ const ZohoPaymentVoucherDetail = () => {
         <div className="flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
@@ -666,6 +673,7 @@ const ZohoPaymentVoucherDetail = () => {
   return (
     <div className="space-y-4">
       {warningGate}
+      {unsavedPrompt}
       {/* Verification Status Messages */}
       {verificationStatus === "error" && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -698,7 +706,7 @@ const ZohoPaymentVoucherDetail = () => {
         <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
             title="Back to payments"
           >
@@ -713,7 +721,7 @@ const ZohoPaymentVoucherDetail = () => {
         <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
-            onClick={() => navigate(`/zoho/payment-voucher/${paymentData?.previous_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/payment-voucher/${paymentData?.previous_bill}`))}
             disabled={!paymentData?.previous_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={paymentData?.previous_bill ? "Go to previous payment" : "No previous payment"}
@@ -732,7 +740,7 @@ const ZohoPaymentVoucherDetail = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate(`/zoho/payment-voucher/${paymentData?.next_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/payment-voucher/${paymentData?.next_bill}`))}
             disabled={!paymentData?.next_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={paymentData?.next_bill ? "Go to next payment" : "No next payment"}
@@ -964,12 +972,12 @@ const ZohoPaymentVoucherDetail = () => {
                       }
                     >
                       <SearchableDropdown
-                        options={
-                          chartOfAccountsData?.results?.map((account) => ({
-                            value: account.id,
-                            label: accountOptionLabel(account),
-                          })) || []
-                        }
+                        options={moneyAccountsFirst(
+                          chartOfAccountsData?.results,
+                        ).map((account) => ({
+                          value: account.id,
+                          label: accountOptionLabel(account),
+                        }))}
                         value={paymentForm.selectedAccount || ""}
                         onChange={(value) =>
                           handleFormChange("selectedAccount", value || null)
@@ -982,6 +990,17 @@ const ZohoPaymentVoucherDetail = () => {
                         noOptionsMessage="No accounts found"
                         disabled={isLocked}
                       />
+                      {moneyAccountMismatch(
+                        chartOfAccountsData?.results,
+                        paymentForm.selectedAccount,
+                      ) && (
+                        <span className="block mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                          {moneyAccountMismatch(
+                            chartOfAccountsData?.results,
+                            paymentForm.selectedAccount,
+                          )}
+                        </span>
+                      )}
                     </div>
                     <SuggestionChip
                       suggestion={suggestions.paid_through_account}

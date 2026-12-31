@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import useUnsavedGuard from "@/components/bills/UnsavedGuard";
 import { useBillWarnings } from "@/components/bills/BillWarnings";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
@@ -3057,6 +3058,8 @@ const TallyPaymentVoucherDetail = () => {
   }, []); // Empty dependency array to run only on mount
 
   // Handle back button click
+  const { guard, unsavedPrompt } = useUnsavedGuard(hasEdits);
+
   const handleBackClick = () => {
     // Open sidebar if it's collapsed
     if (collapsed) {
@@ -3093,7 +3096,7 @@ const TallyPaymentVoucherDetail = () => {
         <div className="flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className={BTN_SECONDARY}
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
@@ -3132,12 +3135,13 @@ const TallyPaymentVoucherDetail = () => {
   return (
     <div className="space-y-3">
       {warningGate}
+      {unsavedPrompt}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
             title="Back to payment vouchers"
           >
@@ -3190,7 +3194,7 @@ const TallyPaymentVoucherDetail = () => {
               it feeds. */}
           <button
             type="button"
-            onClick={() => navigate(`/tally/payment-voucher/${expenseBillData?.previous_bill}`)}
+            onClick={() => guard(() => navigate(`/tally/payment-voucher/${expenseBillData?.previous_bill}`))}
             disabled={!expenseBillData?.previous_bill}
             className={BTN_SECONDARY}
             title={expenseBillData?.previous_bill ? "Go to previous bill" : "No previous bill"}
@@ -3238,7 +3242,7 @@ const TallyPaymentVoucherDetail = () => {
           />
           <button
             type="button"
-            onClick={() => navigate(`/tally/payment-voucher/${expenseBillData?.next_bill}`)}
+            onClick={() => guard(() => navigate(`/tally/payment-voucher/${expenseBillData?.next_bill}`))}
             disabled={!expenseBillData?.next_bill}
             className={BTN_SECONDARY}
             title={expenseBillData?.next_bill ? "Go to next bill" : "No next bill"}

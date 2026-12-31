@@ -1,4 +1,5 @@
 import { accountOptionLabel } from "@/utils/zohoAccounts";
+import useUnsavedGuard from "@/components/bills/UnsavedGuard";
 import React, { useState, useEffect } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -372,6 +373,8 @@ const ZohoJournalEntryDetail = () => {
   };
 
   // Handle back click
+  const { guard, unsavedPrompt } = useUnsavedGuard(hasEdits);
+
   const handleBackClick = () => {
     // Open sidebar if it's collapsed
     if (collapsed) {
@@ -1055,7 +1058,7 @@ const ZohoJournalEntryDetail = () => {
         <div className="flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
@@ -1094,12 +1097,13 @@ const ZohoJournalEntryDetail = () => {
   return (
     <div className="space-y-3">
       {warningGate}
+      {unsavedPrompt}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
             title="Back to journal entries"
           >
@@ -1114,7 +1118,7 @@ const ZohoJournalEntryDetail = () => {
         <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
-            onClick={() => navigate(`/zoho/journal-entry/${journalEntryData?.previous_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/journal-entry/${journalEntryData?.previous_bill}`))}
             disabled={!journalEntryData?.previous_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={journalEntryData?.previous_bill ? "Go to previous bill" : "No previous bill"}
@@ -1133,7 +1137,7 @@ const ZohoJournalEntryDetail = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate(`/zoho/journal-entry/${journalEntryData?.next_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/journal-entry/${journalEntryData?.next_bill}`))}
             disabled={!journalEntryData?.next_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={journalEntryData?.next_bill ? "Go to next entry" : "No next entry"}

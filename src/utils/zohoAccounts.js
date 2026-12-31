@@ -26,3 +26,47 @@ export const billLineAccounts = (accounts) =>
   (accounts || []).filter(
     (account) => !NEVER_ON_A_BILL_LINE.has(account?.accountType),
   );
+
+/**
+ * The other half: a paid-through or deposit-to slot takes money, not
+ * expense. Zoho refuses the voucher with "Sorry, you cannot use Expense
+ * type accounts to record Customer payment" and the picker offered the
+ * expense head in the first place.
+ *
+ * Nothing is removed — accountType is blank on every head synced before
+ * the field existed, so a filter would empty the list. Money heads come
+ * first and a wrong pick says so.
+ */
+const MONEY_HEADS = new Set([
+  "bank",
+  "cash",
+  "credit_card",
+  "other_current_asset",
+]);
+
+const NEVER_MONEY = new Set([
+  "expense",
+  "other_expense",
+  "cost_of_goods_sold",
+  "income",
+  "other_income",
+  "accounts_payable",
+  "accounts_receivable",
+  "equity",
+]);
+
+/** Bank and cash heads first; everything else keeps its order. */
+export const moneyAccountsFirst = (accounts) => {
+  const list = accounts || [];
+  const money = list.filter((a) => MONEY_HEADS.has(a?.accountType));
+  if (!money.length) return list;
+  return money.concat(list.filter((a) => !MONEY_HEADS.has(a?.accountType)));
+};
+
+/** What is wrong with the picked head, or null. */
+export const moneyAccountMismatch = (accounts, selectedId) => {
+  if (!selectedId) return null;
+  const picked = (accounts || []).find((a) => a?.id === selectedId);
+  if (!picked || !NEVER_MONEY.has(picked.accountType)) return null;
+  return `${picked.accountName} is a ${picked.accountType.replace(/_/g, " ")} head; Zoho will refuse it here`;
+};

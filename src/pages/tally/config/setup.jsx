@@ -3,9 +3,7 @@ import { useSelector } from "react-redux";
 import { Icon } from "@iconify/react";
 import ReactSelect from "react-select";
 import useDarkMode from "@/hooks/useDarkMode";
-import { CARD_TITLE, reactSelectStyles } from "@/constants/ui";
-import Modal from "@/components/ui/Modal";
-import Tooltip from "@/components/ui/Tooltip";
+import { reactSelectStyles } from "@/constants/ui";
 import {
   useGetTallyConfig,
   useCreateOrUpdateTallyConfig,
@@ -52,97 +50,98 @@ const btnBase =
   "inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50";
 const btnNeutral =
   `${btnBase} text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800`;
-const btnPrimary =
-  `${btnBase} text-white bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-600/20 ring-1 ring-blue-700/20`;
+// One accent: flat blue. The ring and tinted shadow the primary button
+// used to carry read as a second, violet hue next to the blue.
+const btnPrimary = `${btnBase} text-white bg-blue-600 hover:bg-blue-700`;
+// A disabled Save must look plainly unavailable rather than a faded
+// primary — the faded blue read as "maybe clickable".
+const btnDisabled =
+  `${btnBase} text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 cursor-not-allowed`;
 
 /* ------------------------------------------------------------------ */
-/*  Field labels & metadata                                           */
+/*  Parent-ledger groups                                              */
 /* ------------------------------------------------------------------ */
+// `essential` marks the groups a voucher cannot be posted without: the
+// party, the account its lines post to, and the GST group. Everything
+// else refines a voucher that already works, so it sits behind one
+// disclosure instead of competing for the first screen.
+//
 // One GST card in place of IGST/CGST/SGST: all three were always set to
-// the same group and the operator had to say it three times. RCM sits
-// here too — it is a tax group, not a purchase one. The three old groups
-// are still saved and still read as a fallback; they just have no card.
-const TAX_FIELDS = [
-  { key: "gst_parents", display: "gst_parent_names", label: "GST parent ledger", icon: "heroicons:receipt-percent" },
-  { key: "rcm_parents", display: "rcm_parent_names", label: "RCM payable ledgers", icon: "heroicons:arrows-right-left" },
-  { key: "tds_parents", display: "tds_parent_names", label: "TDS parent ledger", icon: "heroicons:document-currency-rupee" },
-];
-
-const ACCOUNT_FIELDS = [
-  { side: "purchase", key: "vendor_parents", display: "vendor_parent_names", label: "Vendor ledgers", icon: "heroicons:building-storefront" },
+// the same group and the operator had to say it three times.
+const PARENT_FIELDS = [
+  { key: "gst_parents", label: "GST parent ledger", icon: "heroicons:receipt-percent", essential: true },
+  { key: "vendor_parents", label: "Vendor ledgers", icon: "heroicons:building-storefront", essential: true },
   // Purchase and Expense in one card: the purchase bill and the payment
   // voucher both offer this group on their line ledgers.
-  { side: "purchase", key: "purchase_expense_parents", display: "purchase_expense_parent_names", label: "Purchase & Expense parent ledger", icon: "heroicons:shopping-cart" },
-  { side: "purchase", key: "payment_parents", display: "payment_parent_names", label: "Payment ledgers", icon: "heroicons:banknotes" },
+  { key: "purchase_expense_parents", label: "Purchase & Expense parent ledger", icon: "heroicons:shopping-cart", essential: true },
   // Sales side. Deliberately separate from the purchase groups: a
   // customer offered as a vendor, or a purchase account offered on a
   // sales line, posts revenue to the wrong side of the books.
-  { side: "sales", key: "customer_parents", display: "customer_parent_names", label: "Customer ledgers", icon: "heroicons:user-group" },
-  { side: "sales", key: "sales_coa_parents", display: "sales_coa_parent_names", label: "Sales & Income parent ledger", icon: "heroicons:currency-rupee" },
-  { side: "sales", key: "receipt_parents", display: "receipt_parent_names", label: "Receipt ledgers", icon: "heroicons:arrow-down-tray" },
+  { key: "customer_parents", label: "Customer ledgers", icon: "heroicons:user-group", essential: true },
+  { key: "sales_coa_parents", label: "Sales & Income parent ledger", icon: "heroicons:currency-rupee", essential: true },
+
+  // Refinements: a voucher posts without them.
+  { key: "rcm_parents", label: "RCM payable ledgers", icon: "heroicons:arrows-right-left" },
+  { key: "tds_parents", label: "TDS parent ledger", icon: "heroicons:document-currency-rupee" },
+  { key: "payment_parents", label: "Payment ledgers", icon: "heroicons:banknotes" },
+  { key: "receipt_parents", label: "Receipt ledgers", icon: "heroicons:arrow-down-tray" },
   // The Journal entry's own two dropdowns: what its line items may post
   // to, and what its Paid/Payable row may post to.
-  { side: "journal", key: "adhoc_parents", display: "adhoc_parent_names", label: "Adhoc items parent ledgers", icon: "heroicons:squares-2x2" },
-  { side: "journal", key: "balance_sheet_parents", display: "balance_sheet_parent_names", label: "Balance sheet items parent ledgers", icon: "heroicons:scale" },
+  { key: "adhoc_parents", label: "Adhoc items parent ledgers", icon: "heroicons:squares-2x2" },
+  { key: "balance_sheet_parents", label: "Balance sheet items parent ledgers", icon: "heroicons:scale" },
 ];
 
-// The groups of the parent-ledger grid, in order. Tax was dropped from the
-// grid once the per-slab table arrived, which left tds_parents with no
-// control anywhere and the GST groups — still the fallback and still what
-// scopes the GST ledger pickers — unsettable.
-const PARENT_GROUPS = [
-  { key: "tax", title: "Tax", icon: "heroicons:receipt-percent", fields: TAX_FIELDS },
-  {
-    key: "purchase",
-    title: "Purchase",
-    icon: "heroicons:shopping-cart",
-    fields: ACCOUNT_FIELDS.filter((f) => f.side === "purchase"),
-  },
-  {
-    key: "sales",
-    title: "Sales",
-    icon: "heroicons:currency-rupee",
-    fields: ACCOUNT_FIELDS.filter((f) => f.side === "sales"),
-  },
-  {
-    key: "journal",
-    title: "Journal",
-    icon: "heroicons:squares-2x2",
-    fields: ACCOUNT_FIELDS.filter((f) => f.side === "journal"),
-  },
-];
+const ESSENTIAL_FIELDS = PARENT_FIELDS.filter((f) => f.essential);
+const OPTIONAL_FIELDS = PARENT_FIELDS.filter((f) => !f.essential);
 
-// Every `*_parents` group the config endpoint round-trips. One list, so a
-// group added to the model is added here and nowhere else — a hand-written
-// copy of it once lost the sales and receipt groups silently.
-const PARENT_FIELD_KEYS = [
-  ...TAX_FIELDS.map((f) => f.key),
-  ...ACCOUNT_FIELDS.map((f) => f.key),
-  // Still saved, still read as the fallback behind the combined groups
-  // above, but no longer shown: an operator who set them keeps them, and
-  // a save from this page round-trips them untouched rather than
-  // clearing what the vouchers still fall back to.
-  "igst_parents",
-  "cgst_parents",
-  "sgst_parents",
-  "chart_of_accounts_parents",
-  "chart_of_accounts_expense_parents",
-  // Scoped from the Additional Mapping rows, not from a card.
-  "round_off_parents",
-  "cess_parents",
-  "discount_parents",
-  "freight_parents",
-];
+// A combined card writes the groups it replaced as well.
+//
+// `REPLACED_PARENT_GROUPS` in the backend lets a combined group fall
+// back to an older one, but only in that direction: the ledger dropdowns
+// on the voucher pages ask for `cgst_parents` /
+// `chart_of_accounts_parents` by name and get nothing when only the
+// combined group is set. Since the combined card is now the only control
+// for any of them, it writes both — otherwise the one box the client
+// asked for leaves those dropdowns empty.
+//
+// Only groups with no card of their own are listed here; a group the
+// operator can still set by hand is never written from another one.
+const ALSO_WRITE = {
+  gst_parents: ["igst_parents", "cgst_parents", "sgst_parents"],
+  purchase_expense_parents: ["chart_of_accounts_parents"],
+  adhoc_parents: ["chart_of_accounts_expense_parents"],
+};
 
-const emptyParents = () =>
-  Object.fromEntries(PARENT_FIELD_KEYS.map((k) => [k, []]));
+// Never a hand-written list of config fields: the save sends exactly the
+// groups this page has a control for, plus the ones those controls
+// mirror. The endpoint only touches a group whose key is in the request,
+// so every other `*_parents` group is left exactly as stored — a
+// hand-written "send everything" list is what silently cleared the sales
+// and receipt groups once.
+const parentSavePayload = (draft) => {
+  const payload = {};
+  PARENT_FIELDS.forEach((f) => {
+    payload[f.key] = draft[f.key] || [];
+  });
+  Object.entries(ALSO_WRITE).forEach(([key, mirrors]) => {
+    mirrors.forEach((m) => {
+      payload[m] = draft[key] || [];
+    });
+  });
+  return payload;
+};
 
-const configPayloadFrom = (source) => ({
-  tally_product_allow_sync: source.tally_product_allow_sync || false,
-  ...Object.fromEntries(
-    PARENT_FIELD_KEYS.map((k) => [k, source[k] || []]),
-  ),
-});
+const parentDraftFrom = (config) =>
+  Object.fromEntries(
+    PARENT_FIELDS.map((f) => [f.key, [...(config?.[f.key] || [])]]),
+  );
+
+const sameIds = (a = [], b = []) => {
+  if (a.length !== b.length) return false;
+  const x = [...a].sort();
+  const y = [...b].sort();
+  return x.every((v, i) => v === y[i]);
+};
 
 // "Additional Adjustments Mapping" — Cess / Discount / Freight / Round Off / TDS
 // each pick ONE concrete Ledger from the org's Chart of Accounts (not a
@@ -150,53 +149,38 @@ const configPayloadFrom = (source) => ({
 const ADDITIONAL_ADJUSTMENT_FIELDS = [
   {
     key: "cess_ledger",
-    display: "cess_ledger_name",
     salesKey: "cess_ledger_sales",
-    salesDisplay: "cess_ledger_sales_name",
     label: "Cess",
     hint: "Ledger stamped on lines flagged as Cess.",
     icon: "heroicons:receipt-percent",
-    color: "amber",
   },
   {
     key: "discount_ledger",
-    display: "discount_ledger_name",
     salesKey: "discount_ledger_sales",
-    salesDisplay: "discount_ledger_sales_name",
     label: "Discount",
     hint: "Ledger stamped when the bill carries a discount line.",
     icon: "heroicons:tag",
-    color: "rose",
   },
   {
     key: "freight_ledger",
-    display: "freight_ledger_name",
     salesKey: "freight_ledger_sales",
-    salesDisplay: "freight_ledger_sales_name",
     label: "Freight Charges",
     hint: "Ledger stamped on freight / delivery / shipping lines.",
     icon: "heroicons:truck",
-    color: "blue",
   },
   {
     key: "round_off_ledger",
-    display: "round_off_ledger_name",
     salesKey: "round_off_ledger_sales",
-    salesDisplay: "round_off_ledger_sales_name",
     label: "Round Off",
     hint: "Ledger used for the paise-adjustment entry that balances the voucher.",
     icon: "heroicons:calculator",
-    color: "violet",
   },
   {
     key: "tds_ledger",
-    display: "tds_ledger_name",
     salesKey: "tds_ledger_sales",
-    salesDisplay: "tds_ledger_sales_name",
     label: "TDS",
     hint: "Ledger applied when TDS is deducted at source.",
     icon: "heroicons:document-currency-rupee",
-    color: "emerald",
   },
 ];
 
@@ -275,28 +259,63 @@ const markAutoPickDone = (orgId) => {
   }
 };
 
-// Small colour palette for the per-row icon chip. Keeps the enhanced UI
-// readable in both themes without pulling in a full design-system.
-const ADJUSTMENT_COLOR_CLASSES = {
-  amber: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-amber-100 dark:ring-amber-900/60",
-  rose: "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 ring-rose-100 dark:ring-rose-900/60",
-  blue: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-blue-100 dark:ring-blue-900/60",
-  violet: "bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 ring-violet-100 dark:ring-violet-900/60",
-  emerald: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-emerald-100 dark:ring-emerald-900/60",
-};
-
-const EMPTY_CONFIG = {
-  tally_product_allow_sync: false,
-  ...emptyParents(),
-  // Additional Adjustments Mapping — single Ledger FK per adjustment.
-  cess_ledger: null,
-  discount_ledger: null,
-  freight_ledger: null,
-  round_off_ledger: null,
-  tds_ledger: null,
-};
-
 /* ------------------------------------------------------------------ */
+
+// Section state. Only "attention" is a deficiency: the per-slab tax
+// ledgers and the adjustment ledgers both fall back to the GST parent
+// group in `rate_mapped_tax_ledger`, so a voucher syncs without them —
+// a count of 0 there is a choice, not a problem, and must not read like
+// one next to "Ready to sync".
+const CHIP = {
+  done: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 ring-emerald-200/70 dark:ring-emerald-900/60",
+  attention:
+    "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-amber-200/70 dark:ring-amber-900/60",
+  optional:
+    "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 ring-slate-200 dark:ring-slate-700",
+};
+
+const Chip = ({ tone = "optional", children, title }) => (
+  <span
+    title={title}
+    className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ring-1 ${CHIP[tone]}`}
+  >
+    {children}
+  </span>
+);
+
+// One section. All of them start open — a page of collapsed bars over
+// empty space reads as unfinished; collapsing is the operator's choice.
+const Section = ({ title, meta, tone, chip, chipTitle, open, onToggle, children }) => (
+  <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className={`w-full flex items-center gap-2 px-3 py-2 cursor-pointer text-left ${
+        open ? "border-b border-slate-200 dark:border-slate-800" : ""
+      }`}
+    >
+      <Icon
+        icon={open ? "heroicons:chevron-down" : "heroicons:chevron-right"}
+        className="text-sm text-slate-400 dark:text-slate-500 shrink-0"
+      />
+      <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300 truncate">
+        {title}
+      </h2>
+      {chip && (
+        <Chip tone={tone} title={chipTitle}>
+          {chip}
+        </Chip>
+      )}
+      {meta && (
+        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+          {meta}
+        </span>
+      )}
+    </button>
+    {open && <div className="p-3">{children}</div>}
+  </section>
+);
 
 const TallySetup = () => {
   // react-select renders its own DOM and ignores Tailwind classes, so its
@@ -305,9 +324,32 @@ const TallySetup = () => {
   // which left white dropdowns on the dark page.
   const [isDark] = useDarkMode();
   const selectStyles = reactSelectStyles(isDark);
+  // The shared style pins a control to one 32px row, which is right for
+  // the single-ledger pickers. A group holding three parents is now
+  // shown in its control rather than in a list below it, so these grow
+  // instead of clipping the second chip.
+  const multiSelectStyles = useMemo(
+    () => ({
+      ...selectStyles,
+      control: (base, state) => ({
+        ...selectStyles.control(base, state),
+        height: "auto",
+        minHeight: "32px",
+      }),
+      valueContainer: (base) => ({
+        ...selectStyles.valueContainer(base),
+        height: "auto",
+        minHeight: "30px",
+        flexWrap: "wrap",
+        padding: "2px 6px",
+      }),
+      indicatorsContainer: (base) => ({ ...base, height: "auto" }),
+    }),
+    // `selectStyles` is rebuilt every render; the palette is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isDark],
+  );
   const { selectedOrganization } = useSelector((state) => state.auth);
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
-  const [configData, setConfigData] = useState(EMPTY_CONFIG);
 
   const { data: configResponse, isLoading, error, refetch } = useGetTallyConfig(
     selectedOrganization?.id,
@@ -321,6 +363,14 @@ const TallySetup = () => {
 
   const createOrUpdateConfigMutation = useCreateOrUpdateTallyConfig();
   const config = configResponse?.data;
+
+  // Every section starts open; this records the ones the operator has
+  // folded away.
+  const [closedSections, setClosedSections] = useState({});
+  const [showOptionalGroups, setShowOptionalGroups] = useState(false);
+  const isOpen = (key) => !closedSections[key];
+  const toggleSection = (key) =>
+    setClosedSections((prev) => ({ ...prev, [key]: !prev[key] }));
 
   // ---------- GST rate → ledger mapping ----------
   const {
@@ -371,8 +421,7 @@ const TallySetup = () => {
     [cgstLedgerOptions, sgstLedgerOptions, igstLedgerOptions],
   );
 
-  const [rateMapState, setRateMapState] = useState({});
-  useEffect(() => {
+  const savedRateMap = useMemo(() => {
     const list = gstRateMappingsResponse?.data || [];
     const map = {};
     GST_RATES.forEach((r) => {
@@ -382,8 +431,23 @@ const TallySetup = () => {
         {},
       );
     });
-    setRateMapState(map);
+    return map;
   }, [gstRateMappingsResponse]);
+
+  const [rateMapState, setRateMapState] = useState({});
+  useEffect(() => {
+    setRateMapState(savedRateMap);
+  }, [savedRateMap]);
+
+  const rateDirty = useMemo(
+    () =>
+      GST_RATES.some((r) =>
+        GST_MAPPING_COLUMNS.some(
+          (col) => (rateMapState[r]?.[col.key] || null) !== (savedRateMap[r]?.[col.key] || null),
+        ),
+      ),
+    [rateMapState, savedRateMap],
+  );
 
   const handleRateLedgerChange = (rate, key, ledgerId) => {
     setRateMapState((prev) => ({
@@ -392,26 +456,13 @@ const TallySetup = () => {
     }));
   };
 
-  const handleSaveRateMappings = async () => {
-    try {
-      const mappings = GST_RATES.map((r) =>
-        GST_MAPPING_COLUMNS.reduce(
-          (row, col) => ({ ...row, [col.key]: rateMapState[r]?.[col.key] || null }),
-          { rate: r },
-        ),
-      );
-      await upsertGstRateMappingsMutation.mutateAsync({
-        organizationId: selectedOrganization.id,
-        mappings,
-      });
-      globalToast.success("Tax & Adjustments saved");
-      refetchGstRateMappings();
-    } catch (err) {
-      globalToast.error(
-        extractErrorMessage(err, "Failed to save GST rate mappings"),
-      );
-    }
-  };
+  const rateMappingsPayload = () =>
+    GST_RATES.map((r) =>
+      GST_MAPPING_COLUMNS.reduce(
+        (row, col) => ({ ...row, [col.key]: rateMapState[r]?.[col.key] || null }),
+        { rate: r },
+      ),
+    );
 
   const rateMappingsConfigured = useMemo(() => {
     return GST_RATES.reduce((count, r) => {
@@ -450,28 +501,20 @@ const TallySetup = () => {
     setAdditionalAdjustmentsState((prev) => ({ ...prev, [fieldKey]: value || null }));
   };
 
-  const handleSaveAdditionalAdjustments = async () => {
-    try {
-      const payload = ADJUSTMENT_SLOT_KEYS.reduce(
-        (acc, key) => ({ ...acc, [key]: additionalAdjustmentsState[key] || null }),
-        {}
-      );
-      await createOrUpdateConfigMutation.mutateAsync({
-        organizationId: selectedOrganization.id,
-        // No `tally_product_allow_sync` here on purpose: the save endpoint
-        // leaves inventory sync untouched when the flag isn't sent.
-        ...payload,
-      });
-      globalToast.success("Additional Adjustments Mapping saved");
-      setAutoSelectedAdjustments({});
-      markAutoPickDone(selectedOrganization.id);
-      refetch();
-    } catch (err) {
-      globalToast.error(
-        extractErrorMessage(err, "Failed to save additional adjustments mapping"),
-      );
-    }
-  };
+  const adjustmentsPayload = () =>
+    ADJUSTMENT_SLOT_KEYS.reduce(
+      (acc, key) => ({ ...acc, [key]: additionalAdjustmentsState[key] || null }),
+      {}
+    );
+
+  const adjustmentsDirty = useMemo(
+    () =>
+      !!config &&
+      ADJUSTMENT_SLOT_KEYS.some(
+        (key) => (additionalAdjustmentsState[key] || null) !== (config[key] || null),
+      ),
+    [additionalAdjustmentsState, config],
+  );
 
   const additionalAdjustmentsConfigured = useMemo(() => {
     if (!config) return 0;
@@ -560,60 +603,102 @@ const TallySetup = () => {
     [parentLedgersData]
   );
 
+  // ---------- Parent ledger groups ----------
+  // Edited in place. They used to be read-only cards, each with its own
+  // Edit button opening a modal of every field — eleven ways in to one
+  // save, and the save sent a hand-written list of keys.
+  const [parentDraft, setParentDraft] = useState(() => parentDraftFrom(null));
   useEffect(() => {
-    if (config) setConfigData(configPayloadFrom(config));
+    if (config) setParentDraft(parentDraftFrom(config));
   }, [config]);
 
-  const totalConfigured = useMemo(() => {
-    if (!config) return 0;
-    return [...TAX_FIELDS, ...ACCOUNT_FIELDS].reduce(
-      (sum, f) => sum + (config[f.display]?.length || 0),
-      0
-    );
-  }, [config]);
+  const parentDirty = useMemo(
+    () =>
+      !!config &&
+      PARENT_FIELDS.some(
+        (f) => !sameIds(parentDraft[f.key], config[f.key] || []),
+      ),
+    [parentDraft, config],
+  );
 
-  const taxConfigured = useMemo(() => {
-    if (!config) return 0;
-    return TAX_FIELDS.reduce((sum, f) => sum + (config[f.display]?.length || 0), 0);
-  }, [config]);
+  const missingEssential = useMemo(
+    () => ESSENTIAL_FIELDS.filter((f) => !(parentDraft[f.key] || []).length),
+    [parentDraft],
+  );
 
-  const accountConfigured = useMemo(() => {
-    if (!config) return 0;
-    return ACCOUNT_FIELDS.reduce((sum, f) => sum + (config[f.display]?.length || 0), 0);
-  }, [config]);
+  const totalConfigured = useMemo(
+    () =>
+      PARENT_FIELDS.reduce(
+        (sum, f) => sum + (parentDraft[f.key]?.length || 0),
+        0,
+      ),
+    [parentDraft],
+  );
 
-  // Correction 43: which single card the modal was opened from. `null` means
-  // the header's "Edit configuration" button, i.e. show every field.
-  const [focusFieldKey, setFocusFieldKey] = useState(null);
-
-  // Correction 43: when the modal is opened from a single card, show only that
-  // card's field; the header button leaves `focusFieldKey` null and shows all.
-  // Save still submits the whole `configData`, so the untouched fields are
-  // written back exactly as they were read.
-  const focusedField = focusFieldKey
-    ? [...TAX_FIELDS, ...ACCOUNT_FIELDS].find((f) => f.key === focusFieldKey)
-    : null;
-  const visibleInModal = (field) =>
-    !focusFieldKey || field.key === focusFieldKey;
-  const showTaxBlock = TAX_FIELDS.some(visibleInModal);
-  const showAccountBlock = ACCOUNT_FIELDS.some(visibleInModal);
-
-  const handleOpenModal = (fieldKey = null) => {
-    setFocusFieldKey(typeof fieldKey === "string" ? fieldKey : null);
-    setConfigData(config ? configPayloadFrom(config) : EMPTY_CONFIG);
-    setIsConfigModalOpen(true);
+  const handleParentChange = (key, values) => {
+    setParentDraft((prev) => ({ ...prev, [key]: values }));
   };
 
-  // Correction 43: inventory sync is switched straight from its stat card.
-  // It used to be reachable only through the configuration modal, which this
-  // correction removes from the header.
+  // One Save for the page. Three sections used to carry three buttons —
+  // two of them labelled "Save mappings" — and the parent groups had no
+  // button at all, only an Edit per card into a modal.
+  const anyDirty = parentDirty || rateDirty || adjustmentsDirty;
+  const isSaving =
+    createOrUpdateConfigMutation.isPending || upsertGstRateMappingsMutation.isPending;
+
+  const handleSaveAll = async () => {
+    if (!anyDirty || isSaving) return;
+    try {
+      if (parentDirty || adjustmentsDirty) {
+        await createOrUpdateConfigMutation.mutateAsync({
+          organizationId: selectedOrganization.id,
+          // Only the sections that changed, and never
+          // `tally_product_allow_sync`: the endpoint leaves every key it
+          // is not sent exactly as stored.
+          ...(parentDirty ? parentSavePayload(parentDraft) : {}),
+          ...(adjustmentsDirty ? adjustmentsPayload() : {}),
+        });
+      }
+      if (rateDirty) {
+        await upsertGstRateMappingsMutation.mutateAsync({
+          organizationId: selectedOrganization.id,
+          mappings: rateMappingsPayload(),
+        });
+      }
+      globalToast.success("Configuration saved");
+      setAutoSelectedAdjustments({});
+      markAutoPickDone(selectedOrganization.id);
+      refetch();
+      refetchGstRateMappings();
+    } catch (err) {
+      globalToast.error(extractErrorMessage(err, "Failed to save configuration"));
+    }
+  };
+
+  // First-time setup is one button: the backend seeds a new configuration
+  // with the standard Tally groups (Duties & Taxes, Sundry Creditors,
+  // Sundry Debtors …), so the operator lands on a filled page to correct
+  // rather than an empty form of eleven dropdowns to invent.
+  const handleCreateConfig = async () => {
+    try {
+      await createOrUpdateConfigMutation.mutateAsync({
+        organizationId: selectedOrganization.id,
+      });
+      globalToast.success("Configuration created");
+      refetch();
+    } catch (err) {
+      globalToast.error(extractErrorMessage(err, "Failed to create configuration"));
+    }
+  };
+
   const handleToggleInventorySync = async () => {
     if (!config || createOrUpdateConfigMutation.isPending) return;
     const next = !config.tally_product_allow_sync;
     try {
       await createOrUpdateConfigMutation.mutateAsync({
         organizationId: selectedOrganization.id,
-        ...configPayloadFrom(config),
+        // Only the flag: the endpoint leaves every group it is not sent
+        // untouched, so this cannot disturb the ledger mappings.
         tally_product_allow_sync: next,
       });
       globalToast.success(`Inventory sync turned ${next ? "on" : "off"}`);
@@ -623,140 +708,65 @@ const TallySetup = () => {
     }
   };
 
-  const handleCloseModal = () => {
-    setFocusFieldKey(null);
-    setIsConfigModalOpen(false);
-    setConfigData(EMPTY_CONFIG);
-  };
-
-  const handleInputChange = (field, value) => {
-    setConfigData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      await createOrUpdateConfigMutation.mutateAsync({
-        organizationId: selectedOrganization.id,
-        ...configData,
-      });
-      globalToast.success(`Configuration ${config ? "updated" : "created"} successfully!`);
-      handleCloseModal();
-      refetch();
-    } catch (err) {
-      // `data.errors` used to sit in this chain. The save endpoint never
-      // sends that key, and where anything does send it it is an array of
-      // objects, so a toast rendered "[object Object]". The helper's own
-      // order covers the shapes this endpoint really returns.
-      globalToast.error(extractErrorMessage(err, "Failed to save configuration"));
-    }
-  };
-
   /* ----- Renderers ----- */
 
-  const renderLedgerList = (names = [], title, icon, fieldKey = null) => (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col">
-      <div className="flex items-center gap-2.5 mb-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-        <span className="w-8 h-8 inline-flex items-center justify-center rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60">
-          <Icon icon={icon} className="text-sm" />
-        </span>
-        <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold text-slate-900 dark:text-white leading-tight">
-            {title}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {names.length} {names.length === 1 ? "ledger" : "ledgers"} configured
-          </div>
-        </div>
-        {/* Correction 43: edit this one mapping without going through the
-            whole-configuration modal. */}
-        {fieldKey && config && (
-          <button
-            type="button"
-            onClick={() => handleOpenModal(fieldKey)}
-            title={`Edit ${title}`}
-            aria-label={`Edit ${title}`}
-            className="shrink-0 inline-flex items-center gap-1 h-7 px-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-          >
-            <Icon icon="heroicons:pencil-square" className="text-xs" />
-            Edit
-          </button>
-        )}
-      </div>
-      {names.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center py-4 text-center">
-          <Icon icon="heroicons:minus-circle" className="text-xl text-slate-300 dark:text-slate-600 mb-1" />
-          <span className="text-xs italic text-slate-400 dark:text-slate-500">Not configured</span>
-        </div>
-      ) : (
-        <div className="space-y-1.5">
-          {names.map((name, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800"
-            >
-              <Icon icon="heroicons:check-circle" className="text-emerald-500 text-sm shrink-0" />
-              <span className="text-[13px] font-medium text-slate-700 dark:text-slate-300 truncate">
-                {name}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  const renderMultiSelect = (field) => {
-    const value = configData[field.key] || [];
-    if (isLoadingParentLedgers) {
-      return (
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-            {field.label}
-          </label>
-          <div className="h-11 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
-        </div>
-      );
-    }
-    if (parentLedgerOptions.length === 0) {
-      return (
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-            {field.label}
-          </label>
-          <div className="h-11 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center px-3 text-xs italic text-slate-500 dark:text-slate-400">
-            No parent ledgers available — sync from Tally first
-          </div>
-        </div>
-      );
-    }
+  const renderGroupCard = (field) => {
+    const value = parentDraft[field.key] || [];
     return (
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-            <Icon icon={field.icon} className="text-blue-600 dark:text-blue-400 text-sm" />
-            {field.label}
+      <div
+        key={field.key}
+        data-group={field.key}
+        className={`rounded-lg border bg-white dark:bg-slate-900 p-2.5 ${
+          field.essential && !value.length
+            ? "border-amber-300 dark:border-amber-900/70"
+            : "border-slate-200 dark:border-slate-800"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <label
+            htmlFor={`sel-${field.key}`}
+            className="text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5 min-w-0"
+          >
+            <Icon icon={field.icon} className="text-blue-600 dark:text-blue-400 text-sm shrink-0" />
+            <span className="truncate">{field.label}</span>
           </label>
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60 text-[10px] font-bold">
-            {value.length} selected
+          <span
+            className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold ring-1 ${
+              value.length
+                ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-blue-100 dark:ring-blue-900/60"
+                : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700"
+            }`}
+          >
+            {value.length}
           </span>
         </div>
-        <ReactSelect
-          isMulti
-          options={parentLedgerOptions}
-          value={parentLedgerOptions.filter((o) => value.includes(o.value))}
-          onChange={(selected) => {
-            const vals = Array.isArray(selected) ? selected.map((s) => s.value) : [];
-            handleInputChange(field.key, vals);
-          }}
-          placeholder={`Select ${field.label.toLowerCase()}…`}
-          isSearchable
-          closeMenuOnSelect={false}
-          hideSelectedOptions={false}
-          styles={selectStyles}
-          menuPlacement="auto"
-          menuPosition="fixed"
-        />
+        {isLoadingParentLedgers ? (
+          <div className="h-10 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+        ) : parentLedgerOptions.length === 0 ? (
+          <div className="h-10 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center px-3 text-xs italic text-slate-500 dark:text-slate-400">
+            Sync ledgers from Tally first
+          </div>
+        ) : (
+          <ReactSelect
+            isMulti
+            inputId={`sel-${field.key}`}
+            options={parentLedgerOptions}
+            value={parentLedgerOptions.filter((o) => value.includes(o.value))}
+            onChange={(selected) =>
+              handleParentChange(
+                field.key,
+                Array.isArray(selected) ? selected.map((s) => s.value) : [],
+              )
+            }
+            placeholder="Select…"
+            isSearchable
+            closeMenuOnSelect={false}
+            hideSelectedOptions={false}
+            styles={multiSelectStyles}
+            menuPlacement="auto"
+            menuPosition="fixed"
+          />
+        )}
       </div>
     );
   };
@@ -791,7 +801,31 @@ const TallySetup = () => {
             Map Tally parent ledgers to Billmunshi categories so vouchers post correctly.
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2.5">
+          {config && (
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              {ESSENTIAL_FIELDS.length - missingEssential.length} of{" "}
+              {ESSENTIAL_FIELDS.length} essential groups mapped
+            </span>
+          )}
+          {config && (
+            <label
+              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 ${
+                createOrUpdateConfigMutation.isPending ? "cursor-wait opacity-60" : "cursor-pointer"
+              }`}
+              title="Capture inventory details when posting to Tally"
+            >
+              <input
+                type="checkbox"
+                checked={!!config.tally_product_allow_sync}
+                onChange={handleToggleInventorySync}
+                disabled={createOrUpdateConfigMutation.isPending}
+                className="sr-only peer"
+              />
+              <span className="relative inline-block w-8 h-4.5 bg-slate-200 dark:bg-slate-700 rounded-full peer-checked:bg-blue-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all" />
+              Inventory sync
+            </label>
+          )}
           <button
             type="button"
             onClick={() => refetch()}
@@ -801,109 +835,22 @@ const TallySetup = () => {
             <Icon icon="heroicons:arrow-path" className={`text-sm ${isLoading ? "animate-spin" : ""}`} />
             Refresh
           </button>
-          {/* Correction 43: the whole-configuration "Edit" entry point is gone
-              — each card carries its own Edit, and inventory sync is switched
-              from its stat card. The button stays only for first-time setup,
-              since an organisation with no config has nothing to edit yet. */}
-          {!config && (
+          {config && (
             <button
               type="button"
-              onClick={handleOpenModal}
-              disabled={isLoading}
-              className={btnPrimary}
+              onClick={handleSaveAll}
+              disabled={!anyDirty || isSaving}
+              className={anyDirty && !isSaving ? btnPrimary : btnDisabled}
+              title={anyDirty ? "Save every change on this page" : "No unsaved changes"}
             >
-              <Icon icon="heroicons:plus" className="text-sm" />
-              Create configuration
+              <Icon
+                icon={isSaving ? "heroicons:arrow-path" : "heroicons:check"}
+                className={`text-sm ${isSaving ? "animate-spin" : ""}`}
+              />
+              {isSaving ? "Saving…" : "Save changes"}
             </button>
           )}
         </div>
-      </div>
-
-      {/* Correction 34: when the chart of accounts last came over.
-          Nothing on this page said, so an operator mapping ledgers had
-          no way to tell whether the list in front of them was current.
-          Derived from the newest ledger row, which is stamped as it is
-          written, so it needs no tracking of its own. */}
-      {allLedgersData?.last_ledger_sync && (
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]">
-          <span className="text-slate-500 dark:text-slate-400">
-            Ledgers last synced from Tally
-          </span>
-          <span className="font-semibold text-slate-900 dark:text-white">
-            {new Date(allLedgersData.last_ledger_sync).toLocaleString()}
-          </span>
-          <span className="text-slate-500 dark:text-slate-400">
-            · Map ledgers only after a sync, or the list here will be out
-            of date with Tally.
-          </span>
-        </div>
-      )}
-
-      {/* Compact stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        {[
-          {
-            label: "Total mapped",
-            value: totalConfigured,
-            icon: "heroicons:check-badge",
-          },
-          {
-            label: "Tax ledgers",
-            value: taxConfigured,
-            icon: "heroicons:receipt-percent",
-          },
-          {
-            label: "Account ledgers",
-            value: accountConfigured,
-            icon: "heroicons:book-open",
-          },
-          {
-            label: "Inventory sync",
-            value: config?.tally_product_allow_sync ? "On" : "Off",
-            icon: "heroicons:cube",
-            toggle: true,
-          },
-        ].map((s, i) => (
-          <div
-            key={i}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2"
-          >
-            <span className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60">
-              <Icon icon={s.icon} className="text-xs" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                {s.label}
-              </div>
-              <div className="text-sm font-bold tracking-tight text-slate-900 dark:text-white leading-none mt-0.5">
-                {isLoading ? "—" : s.value}
-              </div>
-            </div>
-            {s.toggle && config && (
-              <label
-                className={`relative inline-flex items-center shrink-0 ${
-                  createOrUpdateConfigMutation.isPending
-                    ? "cursor-wait opacity-60"
-                    : "cursor-pointer"
-                }`}
-                title={
-                  config.tally_product_allow_sync
-                    ? "Turn inventory sync off"
-                    : "Turn inventory sync on"
-                }
-              >
-                <input
-                  type="checkbox"
-                  checked={!!config.tally_product_allow_sync}
-                  onChange={handleToggleInventorySync}
-                  disabled={createOrUpdateConfigMutation.isPending}
-                  className="sr-only peer"
-                />
-                <div className="w-8 h-4.5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-blue-600 peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-focus:ring-2 peer-focus:ring-blue-500/20" />
-              </label>
-            )}
-          </div>
-        ))}
       </div>
 
       {/* Body */}
@@ -933,72 +880,98 @@ const TallySetup = () => {
             <Icon icon="heroicons:cog-6-tooth" className="text-xl" />
           </div>
           <p className="text-sm font-bold text-slate-900 dark:text-white">No configuration yet</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 mb-3.5 max-w-md mx-auto">
-            Set up Tally ledger mappings so purchase vouchers, journal entries, and taxes post to the right ledgers automatically.
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 mb-3.5">
+            Start with the standard Tally groups, then adjust.
           </p>
           <button
             type="button"
-            onClick={handleOpenModal}
+            onClick={handleCreateConfig}
+            disabled={createOrUpdateConfigMutation.isPending}
             className={btnPrimary}
           >
-            <Icon icon="heroicons:plus" className="text-sm" />
+            <Icon
+              icon={createOrUpdateConfigMutation.isPending ? "heroicons:arrow-path" : "heroicons:plus"}
+              className={`text-sm ${createOrUpdateConfigMutation.isPending ? "animate-spin" : ""}`}
+            />
             Create configuration
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {/* Tax Ledger Mapping section.
-
-              The per-slab mapping below picks a concrete ledger per rate.
-              The tax parent groups in the grid further down are a different
-              thing: the fallback when a slab has no mapping, and what scopes
-              the GST and TDS ledger pickers on the voucher pages. */}
-          <section>
-            <div className="flex items-center justify-between mb-2 px-0.5">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
-                  Tax Ledger Mapping
-                </h2>
-                <Tooltip
-                  content="For mixed-rate bills, map each GST slab (5/18/40) to its specific CGST/SGST/IGST ledger. Required for line-item level tax assignment."
-                  placement="right"
-                  arrow
-                >
-                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-help">
-                    <Icon icon="heroicons:question-mark-circle" className="text-xs" />
-                  </span>
-                </Tooltip>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {rateMappingsConfigured} mapped
+        <div className="space-y-2.5">
+          {/* Named only when something is missing — the header already
+              carries the count and each section its own state chip. */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            {missingEssential.length > 0 && (
+              <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
+                <Icon icon="heroicons:exclamation-circle" className="text-sm" />
+                Not mapped: {missingEssential.map((f) => f.label).join(", ")}
+              </span>
+            )}
+            {allLedgersData?.last_ledger_sync && (
+              <span className="text-slate-500 dark:text-slate-400">
+                Ledgers synced{" "}
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {new Date(allLedgersData.last_ledger_sync).toLocaleString()}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleSaveRateMappings}
-                  disabled={
-                    upsertGstRateMappingsMutation.isPending || isLoadingGstRateMappings
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 h-7 text-[11px] font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-md shadow-sm shadow-blue-600/20 ring-1 ring-blue-700/20 transition-all cursor-pointer"
-                >
-                  {upsertGstRateMappingsMutation.isPending ? (
-                    <>
-                      <Icon icon="heroicons:arrow-path" className="text-xs animate-spin" />
-                      Saving…
-                    </>
-                  ) : (
-                    <>
-                      <Icon icon="heroicons:check" className="text-xs" />
-                      Save mappings
-                    </>
-                  )}
-                </button>
-              </div>
+              </span>
+            )}
+          </div>
+
+          {/* 1. Ledger groups — the only section a first sync needs. */}
+          <Section
+            title="Ledger groups"
+            meta={`${totalConfigured} mapped`}
+            tone={missingEssential.length ? "attention" : "done"}
+            chip={
+              missingEssential.length
+                ? `${missingEssential.length} to map`
+                : "Done"
+            }
+            chipTitle={
+              missingEssential.length
+                ? `Still to map: ${missingEssential.map((f) => f.label).join(", ")}`
+                : "Every essential group is mapped"
+            }
+            open={isOpen("groups")}
+            onToggle={() => toggleSection("groups")}
+          >
+            <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+              {ESSENTIAL_FIELDS.map(renderGroupCard)}
             </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-              {/* Six columns now, so the header only draws where there
-                  is room for it; narrower screens get the labels on the
-                  selects themselves. */}
+            <button
+              type="button"
+              onClick={() => setShowOptionalGroups((v) => !v)}
+              aria-expanded={showOptionalGroups}
+              className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 cursor-pointer"
+            >
+              <Icon
+                icon={showOptionalGroups ? "heroicons:chevron-down" : "heroicons:chevron-right"}
+                className="text-xs"
+              />
+              {showOptionalGroups ? "Hide" : "Show"} {OPTIONAL_FIELDS.length} more groups
+            </button>
+            {showOptionalGroups && (
+              <div className="mt-2.5 grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+                {OPTIONAL_FIELDS.map(renderGroupCard)}
+              </div>
+            )}
+          </Section>
+
+          {/* 2. Per-slab tax ledgers. A refinement, not a requirement:
+              with no mapping `rate_mapped_tax_ledger` returns nothing and
+              the voucher falls back to a ledger under the GST group. */}
+          <Section
+            title="Tax ledger mapping"
+            meta={`${rateMappingsConfigured} of ${GST_RATES.length * GST_MAPPING_COLUMNS.length} mapped`}
+            tone="optional"
+            chip="Optional"
+            chipTitle="Not needed to sync — unmapped slabs use a ledger under the GST parent group"
+            open={isOpen("rates")}
+            onToggle={() => toggleSection("rates")}
+          >
+            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              {/* Six columns, so the header only draws where there is room
+                  for it; narrower screens get the labels on the selects. */}
               <div className="hidden xl:grid grid-cols-[70px_repeat(6,minmax(0,1fr))] gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                   Rate
@@ -1031,6 +1004,7 @@ const TallySetup = () => {
                             {col.label}
                           </span>
                           <ReactSelect
+                            inputId={`rate-${rate}-${col.key}`}
                             options={options}
                             value={
                               options.find(
@@ -1058,122 +1032,25 @@ const TallySetup = () => {
                 ))}
               </div>
             </div>
-          </section>
+          </Section>
 
-          {/* Account ledgers section */}
-          <section>
-            <div className="flex items-center justify-between mb-2 px-0.5">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
-                  Select Parent Ledgers
-                </h2>
-                <Tooltip
-                  content="Select parent ledgers per group. Tax covers the IGST, CGST, SGST and TDS groups; Purchase covers vendors, purchase and expense accounts, payments and RCM; Sales covers customers, sales accounts and receipts."
-                  placement="right"
-                  arrow
-                >
-                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-help">
-                    <Icon icon="heroicons:question-mark-circle" className="text-xs" />
-                  </span>
-                </Tooltip>
-              </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                {totalConfigured} mapped
-              </span>
-            </div>
-            {/* Purchase and sales, apart.
-                These were one flat run of eight cards, and the two
-                sides of the books read as one list: a customer group
-                sat beside a vendor group with nothing saying which was
-                which. Splitting them is also what makes it obvious
-                when one side has been configured and the other has
-                not — which is exactly the state that sends a sales
-                line to a purchase ledger. */}
-            {PARENT_GROUPS.map(({ key, title, icon, fields }) => {
-              const mapped = fields.reduce(
-                (sum, f) => sum + (config[f.display]?.length || 0),
-                0,
-              );
-              return (
-                <div key={key} className="mb-4 last:mb-0">
-                  <div className="flex items-center gap-2 mb-2 px-1">
-                    <Icon icon={icon} className="text-sm text-slate-400 dark:text-slate-500" />
-                    <h3 className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-600 dark:text-slate-400">
-                      {title}
-                    </h3>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {mapped} mapped
-                    </span>
-                  </div>
-                  {/* Auto-fill, not a fixed four. Purchase carries five
-                      groups and Sales three, so a hard four-column grid
-                      left the fifth card stranded on a row of its own
-                      with three columns of white space beside it. The
-                      track is wide enough for the longest group name
-                      beside its Edit button — at 215px "TDS parent
-                      ledger" was clipped to "TDS parent…". */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]">
-                    {fields.map((f) => (
-                      <React.Fragment key={f.key}>
-                        {renderLedgerList(config[f.display] || [], f.label, f.icon, f.key)}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-
-          {/* Additional Adjustments Mapping section */}
-          <section>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
-                  Additional Mapping
-                </h2>
-                <Tooltip
-                  content="Pick the specific Tally ledger to use whenever a bill has a Cess, Discount, Freight, Round Off or TDS adjustment. Options list every ledger in this org's Chart of Accounts."
-                  placement="right"
-                  arrow
-                >
-                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-help">
-                    <Icon icon="heroicons:question-mark-circle" className="text-xs" />
-                  </span>
-                </Tooltip>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {hasUnsavedAutoSelections && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                    <Icon icon="heroicons:sparkles" className="text-xs" />
-                    Auto-selected — review &amp; save
-                  </span>
-                )}
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {additionalAdjustmentsConfigured} mapped
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSaveAdditionalAdjustments}
-                  disabled={createOrUpdateConfigMutation.isPending || isLoadingAllLedgers}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-md shadow-sm shadow-blue-600/20 ring-1 ring-blue-700/20 transition-all cursor-pointer"
-                >
-                  {createOrUpdateConfigMutation.isPending ? (
-                    <>
-                      <Icon icon="heroicons:arrow-path" className="text-sm animate-spin" />
-                      Saving…
-                    </>
-                  ) : (
-                    <>
-                      <Icon icon="heroicons:check" className="text-sm" />
-                      Save mappings
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-              <div className="hidden md:grid grid-cols-[240px_1fr] gap-4 px-5 py-2.5 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
+          {/* 3. Adjustment ledgers: used only when a bill carries that
+              adjustment line, so an empty slot is not a deficiency. */}
+          <Section
+            title="Adjustment ledgers"
+            meta={
+              hasUnsavedAutoSelections
+                ? `${additionalAdjustmentsConfigured} mapped · auto-selected, review`
+                : `${additionalAdjustmentsConfigured} of ${ADJUSTMENT_SLOT_KEYS.length} mapped`
+            }
+            tone="optional"
+            chip="Optional"
+            chipTitle="Used only when a bill carries that adjustment"
+            open={isOpen("adjustments")}
+            onToggle={() => toggleSection("adjustments")}
+          >
+            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              <div className="hidden md:grid grid-cols-[200px_1fr_1fr] gap-3 px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800">
                 <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                   Adjustment
                 </span>
@@ -1186,9 +1063,6 @@ const TallySetup = () => {
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {ADDITIONAL_ADJUSTMENT_FIELDS.map((f) => {
-                  const chipCls =
-                    ADJUSTMENT_COLOR_CLASSES[f.color] ||
-                    ADJUSTMENT_COLOR_CLASSES.blue;
                   // One row, two ledgers. A discount a supplier gives
                   // us is income and a discount we give a customer is an
                   // expense; a single slot could only ever be right for
@@ -1197,31 +1071,32 @@ const TallySetup = () => {
                     { key: f.key, side: "purchase" },
                     { key: f.salesKey, side: "sales" },
                   ];
+                  const auto =
+                    autoSelectedAdjustments[f.key] || autoSelectedAdjustments[f.salesKey];
                   return (
                     <div
                       key={f.key}
-                      className="grid grid-cols-1 md:grid-cols-[240px_1fr_1fr] gap-4 px-5 py-4 items-start md:items-center hover:bg-slate-50/60 dark:hover:bg-slate-900/40 transition-colors"
+                      className="grid grid-cols-1 md:grid-cols-[200px_1fr_1fr] gap-3 px-3 py-2 items-start md:items-center"
                     >
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon
+                          icon={f.icon}
+                          className="text-sm text-blue-600 dark:text-blue-400 shrink-0"
+                        />
                         <span
-                          className={`inline-flex w-9 h-9 items-center justify-center rounded-lg ring-1 shrink-0 ${chipCls}`}
+                          className="text-[13px] font-semibold text-slate-900 dark:text-white truncate"
+                          title={f.hint}
                         >
-                          <Icon icon={f.icon} className="text-base" />
+                          {f.label}
                         </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap text-[13px] font-semibold text-slate-900 dark:text-white">
-                            {f.label}
-                            {(autoSelectedAdjustments[f.key] ||
-                              autoSelectedAdjustments[f.salesKey]) && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-1 ring-amber-100 dark:ring-amber-900/60">
-                                Auto-selected
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                            {f.hint}
-                          </div>
-                        </div>
+                        {auto && (
+                          <span
+                            className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 ring-1 ring-amber-100 dark:ring-amber-900/60"
+                            title="Pre-selected by name — save to keep"
+                          >
+                            Auto
+                          </span>
+                        )}
                       </div>
                       {isLoadingAllLedgers ? (
                         <>
@@ -1242,6 +1117,7 @@ const TallySetup = () => {
                                 {slot.side} ledger
                               </span>
                               <ReactSelect
+                                inputId={`sel-${slot.key}`}
                                 options={allLedgerOptions}
                                 value={currentOption}
                                 onChange={(selected) =>
@@ -1268,9 +1144,7 @@ const TallySetup = () => {
                                     )}
                                   </div>
                                 )}
-                                noOptionsMessage={() =>
-                                  "No ledgers in this org yet. Import from Tally or create one under Ledgers."
-                                }
+                                noOptionsMessage={() => "No ledgers in this org yet"}
                               />
                             </div>
                           );
@@ -1281,110 +1155,9 @@ const TallySetup = () => {
                 })}
               </div>
             </div>
-          </section>
+          </Section>
         </div>
       )}
-
-      {/* Configuration Modal */}
-      <Modal
-        title={
-          focusedField
-            ? `Edit ${focusedField.label}`
-            : `${config ? "Edit" : "Create"} Tally configuration`
-        }
-        labelclassName="btn-outline-dark"
-        activeModal={isConfigModalOpen}
-        onClose={handleCloseModal}
-        className="max-w-3xl"
-      >
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {/* Inventory toggle */}
-          {!focusedField && (
-          <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-7 h-7 inline-flex items-center justify-center rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/60">
-                <Icon icon="heroicons:cube" className="text-sm" />
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
-                  Inventory accounting
-                </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Capture inventory details when posting to Tally.
-                </div>
-              </div>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={configData.tally_product_allow_sync}
-                onChange={(e) => handleInputChange("tally_product_allow_sync", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-9 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-blue-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-focus:ring-2 peer-focus:ring-blue-500/20" />
-            </label>
-          </div>
-          )}
-
-          {/* Tax section */}
-          {showTaxBlock && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
-              <Icon icon="heroicons:receipt-percent" className="text-blue-600 dark:text-blue-400 text-sm" />
-              <h3 className={CARD_TITLE}>
-                Tax configuration
-              </h3>
-            </div>
-            <div className="p-3 space-y-3">
-              {TAX_FIELDS.filter(visibleInModal).map((f) => (
-                <React.Fragment key={f.key}>{renderMultiSelect(f)}</React.Fragment>
-              ))}
-            </div>
-          </div>
-          )}
-
-          {/* Account section */}
-          {showAccountBlock && (
-          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
-              <Icon icon="heroicons:book-open" className="text-blue-600 dark:text-blue-400 text-sm" />
-              <h3 className={CARD_TITLE}>
-                Account configuration
-              </h3>
-            </div>
-            <div className="p-3 space-y-3">
-              {ACCOUNT_FIELDS.filter(visibleInModal).map((f) => (
-                <React.Fragment key={f.key}>{renderMultiSelect(f)}</React.Fragment>
-              ))}
-            </div>
-          </div>
-          )}
-
-          {/* Footer actions */}
-          <div className="flex justify-end gap-2 pt-2.5 border-t border-slate-200 dark:border-slate-800">
-            <button type="button" onClick={handleCloseModal} className={btnNeutral}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createOrUpdateConfigMutation.isPending || isLoadingParentLedgers}
-              className={btnPrimary}
-            >
-              {createOrUpdateConfigMutation.isPending ? (
-                <>
-                  <Icon icon="heroicons:arrow-path" className="text-sm animate-spin" />
-                  {config ? "Updating…" : "Creating…"}
-                </>
-              ) : (
-                <>
-                  <Icon icon={config ? "heroicons:check" : "heroicons:plus"} className="text-sm" />
-                  {config ? "Update configuration" : "Create configuration"}
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 };
