@@ -82,7 +82,7 @@ const ImportGstReport = () => {
         organizationId,
         importId: report.id,
       });
-      globalToast.success(`${result.created} transactions added`);
+      globalToast.success(`${result.rows} transactions listed`);
     } catch (error) {
       globalToast.error(extractErrorMessage(error, "Could not analyze"));
     } finally {
@@ -252,10 +252,7 @@ const ImportGstReport = () => {
                     </button>
                     <button
                       type="button"
-                      disabled={analysed}
-                      title={
-                        analysed ? "An analysed report cannot be deleted" : "Delete report"
-                      }
+                      title="Delete report"
                       className="ml-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg text-rose-600 enabled:hover:bg-rose-50 dark:enabled:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       onClick={() => setDeleteTarget(report)}
                     >
@@ -275,7 +272,7 @@ const ImportGstReport = () => {
         onConfirm={handleDelete}
         isLoading={deleteReport.isPending}
         title="Delete report?"
-        message={`${deleteTarget?.original_name || "The report"} and its rows will be deleted.`}
+        message={`${deleteTarget?.original_name || "The report"} and its rows will be deleted. Rows already posted as vouchers stop the delete.`}
         confirmText="Delete"
       />
     </div>

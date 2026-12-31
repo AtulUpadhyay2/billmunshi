@@ -15,6 +15,7 @@ import MobileMenu from "../components/partials/sidebar/MobileMenu";
 import useMobileMenu from "@/hooks/useMobileMenu";
 import MobileFooter from "@/components/partials/footer/MobileFooter";
 import Loading from "@/components/Loading";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 // NOTE: auth gating lives in <RequireAuth> in App.jsx so that the redirect
 // happens *before* this layout (and its children) ever mount. Doing it here
@@ -128,7 +129,11 @@ const Layout = () => {
                 key={location.pathname}
                 className="h-full route-fade"
               >
-                {<Outlet />}
+                {/* Keeps a crashed page inside the shell: the sidebar and
+                    header stay usable, and the next navigation clears it. */}
+                <ErrorBoundary resetKey={location.pathname}>
+                  <Outlet />
+                </ErrorBoundary>
               </div>
             </Suspense>
           </div>

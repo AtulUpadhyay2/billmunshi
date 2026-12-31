@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { CookieConsentProvider } from "./components/cookies";
 import MaintenanceGate from "./components/MaintenanceGate";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { claimHandoff } from "./utils/impersonation";
+import { startErrorReporting } from "./utils/errorReporting";
 import { addCollection } from "@iconify/react";
 import offlineIcons from "./icons/offline";
 
@@ -21,6 +23,9 @@ import offlineIcons from "./icons/offline";
 // the agent and the screen briefly shows the agent's own (empty)
 // account instead of the client's.
 claimHandoff();
+
+// Before React mounts, so a crash in the first render is reported too.
+startErrorReporting();
 
 // Register every icon the interface uses before React renders one.
 //
@@ -87,7 +92,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
                 full of failed requests. Staff are never blocked by the
                 backend, so for them it stays invisible. */}
             <MaintenanceGate>
-              <App />
+              <ErrorBoundary>
+                <App />
+              </ErrorBoundary>
             </MaintenanceGate>
             <Toaster position="top-right" richColors closeButton />
             {ReactQueryDevtools && (

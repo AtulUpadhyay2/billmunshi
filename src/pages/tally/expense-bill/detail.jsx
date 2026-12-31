@@ -30,12 +30,10 @@ import {
 
   useMoveTallyExpenseBills,} from "@/services/tally/tallyExpenseBillService";
 import {
-  useGetTallyVendorLedgers,
   useGetTallyTdsLedgers,
-  useGetTallyExpenseChartOfAccountsLedgers,
-  useGetTallyCgstLedgers,
-  useGetTallySgstLedgers,
-  useGetTallyIgstLedgers,
+  useGetTallyAdhocLedgers,
+  useGetTallyBalanceSheetLedgers,
+  useGetTallyGstLedgers,
   useGetTallyRcmLedgers,
 } from "@/services/tally/tallyApiService";
 import { useSelector } from "react-redux";
@@ -354,13 +352,13 @@ const TallyExpenseBillDetail = () => {
 
   // Fetch expense chart of accounts ledgers for Chart of Accounts dropdown
   const { data: ledgersData, isLoading: ledgersLoading } =
-    useGetTallyExpenseChartOfAccountsLedgers(selectedOrganization?.id, {
+    useGetTallyAdhocLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch vendor ledgers for vendor selection dropdown
   const { data: vendorLedgersData, isLoading: vendorLedgersLoading } =
-    useGetTallyVendorLedgers(selectedOrganization?.id, {
+    useGetTallyBalanceSheetLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
@@ -380,19 +378,19 @@ const TallyExpenseBillDetail = () => {
 
   // Fetch CGST ledgers for CGST dropdown
   const { data: cgstLedgersData, isLoading: cgstLedgersLoading } =
-    useGetTallyCgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch SGST ledgers for SGST dropdown
   const { data: sgstLedgersData, isLoading: sgstLedgersLoading } =
-    useGetTallySgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch IGST ledgers for IGST dropdown
   const { data: igstLedgersData, isLoading: igstLedgersLoading } =
-    useGetTallyIgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
@@ -3451,7 +3449,7 @@ const TallyExpenseBillDetail = () => {
                       value={billForm.selectedVendor?.id || null}
                       onChange={handleVendorSelect}
                       onClear={handleVendorClear}
-                      placeholder="Search and select vendor..."
+                      placeholder="Search and select party..."
                       searchPlaceholder="Type to search vendors..."
                       optionLabelKey="name"
                       optionValueKey="id"
@@ -3629,7 +3627,7 @@ const TallyExpenseBillDetail = () => {
                           await setBillCurrency({ currency: code });
                           refetch();
                         } catch (err) {
-                          toast.error(
+                          globalToast.error(
                             err?.data?.detail ||
                               err?.message ||
                               `Could not set the currency to ${code}.`,
@@ -4651,7 +4649,7 @@ const TallyExpenseBillDetail = () => {
                             value={billForm.selectedVendor?.id || null}
                             onChange={handleVendorSelect}
                             onClear={handleVendorClear}
-                            placeholder="Search and select vendor…"
+                            placeholder="Search and select party…"
                             searchPlaceholder="Search vendors…"
                             optionLabelKey="name"
                             optionValueKey="id"

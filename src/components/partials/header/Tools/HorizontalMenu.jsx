@@ -1,8 +1,7 @@
 import React from "react";
 import { topMenu } from "@/constants/data";
 import Icon from "@/components/ui/Icon";
-import { Link } from "react-router-dom";
-import { NavLink } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 
 const HorizentalMenu = () => {
   return (
@@ -14,7 +13,7 @@ const HorizentalMenu = () => {
             className={
               item.child
                 ? "menu-item-has-children"
-                : "" || item.megamenu
+                : item.megamenu
                 ? "menu-item-has-children has-megamenu"
                 : ""
             }

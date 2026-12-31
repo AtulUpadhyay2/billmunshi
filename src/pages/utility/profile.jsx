@@ -74,7 +74,7 @@ const BTN_SM =
 const BTN_SM_SOFT = `${BTN_SM} text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800`;
 const BTN_SM_PRIMARY = `${BTN_SM} text-white bg-blue-600 hover:bg-blue-700`;
 
-const profile = () => {
+const Profile = () => {
   const { data: userProfile, error, isLoading, refetch } = useGetProfileQuery();
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] =
     useState(false);
@@ -764,4 +764,4 @@ const profile = () => {
   );
 };
 
-export default profile;
+export default Profile;

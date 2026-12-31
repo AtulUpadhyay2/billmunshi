@@ -53,7 +53,10 @@ const fmtDate = (value) =>
     ? formatDayLabel(value, { day: "2-digit", month: "2-digit", year: "numeric" }, "en-GB")
     : "—";
 
-// Its transactions are in the grid by then, so Analyze and Delete both close.
+// Its transactions are in the grid by then, so Analyze closes: running it
+// again would duplicate every row. Delete stays open — a wrongly analysed
+// statement has to have a way out — and the server refuses it only once a
+// transaction has been posted to Tally.
 const isAnalysed = (statement) => statement.status === "Analysed";
 
 const BankStatements = () => {
@@ -333,12 +336,7 @@ const BankStatements = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={isAnalysed(statement)}
-                    title={
-                      isAnalysed(statement)
-                        ? "An analysed statement cannot be deleted"
-                        : "Delete statement"
-                    }
+                    title="Delete statement"
                     className="ml-1.5 inline-flex items-center justify-center h-8 w-8 rounded-lg text-rose-600 enabled:hover:bg-rose-50 dark:enabled:hover:bg-rose-950/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={() => setDeleteTarget(statement)}
                   >
@@ -491,6 +489,7 @@ const BankStatements = () => {
         <div className="space-y-3 p-1">
           <p className="text-xs text-slate-700 dark:text-slate-300">
             Delete {deleteTarget?.statement_name} and its transactions?
+            Transactions already posted to Tally stop the delete.
           </p>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             <button type="button" className={btnNeutral} onClick={() => setDeleteTarget(null)}>

@@ -40,9 +40,7 @@ import {
   useGetTallyTdsLedgers,
   useGetTallyExpenseChartOfAccountsLedgers,
   useGetTallySalesLedgers,
-  useGetTallyCgstLedgers,
-  useGetTallySgstLedgers,
-  useGetTallyIgstLedgers,
+  useGetTallyGstLedgers,
 } from "@/services/tally/tallyApiService";
 import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
@@ -420,19 +418,19 @@ const TallyReceiptVoucherDetail = () => {
 
   // Fetch CGST ledgers for CGST dropdown
   const { data: cgstLedgersData, isLoading: cgstLedgersLoading } =
-    useGetTallyCgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch SGST ledgers for SGST dropdown
   const { data: sgstLedgersData, isLoading: sgstLedgersLoading } =
-    useGetTallySgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch IGST ledgers for IGST dropdown
   const { data: igstLedgersData, isLoading: igstLedgersLoading } =
-    useGetTallyIgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
@@ -3732,7 +3730,7 @@ const TallyReceiptVoucherDetail = () => {
                       await setBillCurrency({ currency: code });
                       refetch();
                     } catch (err) {
-                      toast.error(
+                      globalToast.error(
                         err?.data?.detail ||
                           err?.message ||
                           `Could not set the currency to ${code}.`,

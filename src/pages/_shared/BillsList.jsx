@@ -96,6 +96,10 @@ const useNoMoveBills = () => ({
   },
 });
 
+// Same reason: pages without a report hook still have to make the same
+// number of hook calls as pages with one.
+const useNoDownloadReport = () => null;
+
 /*
  * Progress of the upload -> analysis pipeline.
  *
@@ -526,7 +530,7 @@ const BillsList = ({
 
   // Download-report hook is optional. When the parent page doesn't
   // pass one, ``downloadReport`` is a no-op and the button stays hidden.
-  const downloadReportMutation = useDownloadReport ? useDownloadReport() : null;
+  const downloadReportMutation = (useDownloadReport || useNoDownloadReport)();
   // Shown wherever exportable rows can be selected. Restricting it to the
   // Analysed tab left Synced bills with no screen to export from at all,
   // even though the backend accepts them. Draft and Trash still hide it.

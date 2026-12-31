@@ -34,15 +34,11 @@ import {
 import {
   useGetTallyLedgers,
   useGetTallyVendorLedgers,
-  useGetTallyTaxLedgers,
-  useGetTallyCgstLedgers,
-  useGetTallySgstLedgers,
-  useGetTallyIgstLedgers,
+  useGetTallyGstLedgers,
+  useGetTallyPurchaseExpenseLedgers,
   useGetTallyRcmLedgers,
   useGetTallyMasters,
   useGetTallyConfig,
-  useGetTallyPurchaseLedgers,
-  useGetTallyExpenseChartOfAccountsLedgers,
   useGetGstRateLedgerMappings,
 } from "@/services/tally/tallyApiService";
 import { useSelector } from "react-redux";
@@ -390,6 +386,10 @@ const TallyVendorBillDetail = () => {
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
 
+  // null = follow the org-wide inventory setting, true/false = this
+  // voucher decides.
+  const [enableInventory, setEnableInventory] = useState(null);
+
   // State for TDS/TCS selection
   const [selectedTdsTcs, setSelectedTdsTcs] = useState(null);
 
@@ -494,25 +494,25 @@ const TallyVendorBillDetail = () => {
 
   // Fetch tax ledgers for product tax selection dropdown
   const { data: taxLedgersData, isLoading: taxLedgersLoading } =
-    useGetTallyTaxLedgers(selectedOrganization?.id, {
+    useGetTallyPurchaseExpenseLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch CGST ledgers for CGST dropdown
   const { data: cgstLedgersData, isLoading: cgstLedgersLoading } =
-    useGetTallyCgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch SGST ledgers for SGST dropdown
   const { data: sgstLedgersData, isLoading: sgstLedgersLoading } =
-    useGetTallySgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch IGST ledgers for IGST dropdown
   const { data: igstLedgersData, isLoading: igstLedgersLoading } =
-    useGetTallyIgstLedgers(selectedOrganization?.id, {
+    useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
@@ -542,13 +542,13 @@ const TallyVendorBillDetail = () => {
 
   // Fetch Purchase ledgers for discount dropdown
   const { data: purchaseLedgersData, isLoading: purchaseLedgersLoading } =
-    useGetTallyPurchaseLedgers(selectedOrganization?.id, {
+    useGetTallyPurchaseExpenseLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
   // Fetch Expense ledgers for discount dropdown
   const { data: expenseLedgersData, isLoading: expenseLedgersLoading } =
-    useGetTallyExpenseChartOfAccountsLedgers(selectedOrganization?.id, {
+    useGetTallyPurchaseExpenseLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
 
@@ -892,6 +892,8 @@ const TallyVendorBillDetail = () => {
     () => configResponse?.data?.tally_product_allow_sync || false,
     [configResponse],
   );
+
+  const inventoryEnabled = enableInventory ?? productSync;
 
   // Disable inputs only when bill is fully posted to Tally (tally_synced is true)
   // Locked, not "verified": a verified bill can be corrected and
@@ -1261,7 +1263,7 @@ const TallyVendorBillDetail = () => {
   // Validation helper functions
   const isVendorRequired = !vendorForm.selectedVendor;
   const getProductsWithoutItemName = () =>
-    productSync ? products.filter((product) => !product.item_id) : [];
+    inventoryEnabled ? products.filter((product) => !product.item_id) : [];
   const getProductsWithoutTaxLedger = () =>
     products.filter((product) => !product.tax_ledger_id);
   const getProductsWithoutGST = () =>
@@ -1340,7 +1342,7 @@ const TallyVendorBillDetail = () => {
   // lost: the arithmetic above already guarantees the identity holds.
   const hasValidationErrors = () =>
     isVendorRequired ||
-    (productSync && getProductsWithoutItemName().length > 0) ||
+    (inventoryEnabled && getProductsWithoutItemName().length > 0) ||
     getProductsWithoutTaxLedger().length > 0 ||
     getProductsWithoutGST().length > 0 ||
     isCgstLedgerRequired() ||
@@ -1355,7 +1357,7 @@ const TallyVendorBillDetail = () => {
   const getValidationErrorMessages = () => {
     const errors = [];
     if (isVendorRequired) errors.push("Please select a vendor");
-    if (productSync && getProductsWithoutItemName().length > 0) {
+    if (inventoryEnabled && getProductsWithoutItemName().length > 0) {
       errors.push(
         `${getProductsWithoutItemName().length} product(s) are missing item names`,
       );
@@ -1797,6 +1799,12 @@ const TallyVendorBillDetail = () => {
       // Initialize consolidate status from analyzed_bill
       const consolidateStatus = tally?.consolidate || false;
       setIsConsolidated(consolidateStatus);
+
+      setEnableInventory(
+        tally?.enable_inventory === null || tally?.enable_inventory === undefined
+          ? null
+          : Boolean(tally.enable_inventory),
+      );
 
       // Initialize products based on consolidate status
       let sourceProducts = [];
@@ -3569,6 +3577,7 @@ const TallyVendorBillDetail = () => {
         due_date: (vendorForm.dueDate || "").slice(0, 10),
         total_amount: parseFloat(billSummaryForm.total) || 0,
         consolidate: isConsolidated,
+        enable_inventory: inventoryEnabled,
         // Notes were silently dropped before — backend reads
         // ``analyzed_data.note`` but frontend never included it.
         note: notes || "",
@@ -4411,7 +4420,7 @@ const TallyVendorBillDetail = () => {
                       value={vendorForm.selectedVendor?.id || null}
                       onChange={handleVendorSelect}
                       onClear={handleVendorClear}
-                      placeholder="Search and select vendor..."
+                      placeholder="Search and select party..."
                       searchPlaceholder="Type to search vendors..."
                       optionLabelKey="name"
                       optionValueKey="id"
@@ -4704,7 +4713,7 @@ const TallyVendorBillDetail = () => {
                       </h3>
                     </div>
                     <div className="flex items-center gap-3">
-                      {/* Three switches, and all three decide how the
+                      {/* These switches all decide how the
                           lines below post rather than what the invoice
                           says — which is why they sit together here and
                           not among the invoice references.
@@ -4774,6 +4783,21 @@ const TallyVendorBillDetail = () => {
                           activeClass="bg-blue-600"
                         />
                       </div>
+
+                      <div className="flex items-center gap-2 h-8 px-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800">
+                        <span
+                          className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                          title="On: post the lines as stock items. Off: post them as plain ledger lines."
+                        >
+                          Inventory
+                        </span>
+                        <Switch
+                          value={inventoryEnabled}
+                          onChange={() => setEnableInventory(!inventoryEnabled)}
+                          disabled={isLocked}
+                          activeClass="bg-blue-600"
+                        />
+                      </div>
                       <button
                         onClick={addProduct}
                         disabled={isLocked}
@@ -4821,7 +4845,7 @@ const TallyVendorBillDetail = () => {
                       <table className="w-full min-w-[1270px]">
                         <thead className="bg-slate-50 dark:bg-slate-900/60 sticky top-0 z-10">
                           <tr>
-                            {productSync && (
+                            {inventoryEnabled && (
                               <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[260px]">
                                 Item Name{" "}
                                 <span className="text-red-500">*</span>
@@ -4896,8 +4920,8 @@ const TallyVendorBillDetail = () => {
                                  on different lines. */
                               className="hover:bg-slate-50 dark:bg-slate-900/60 transition-colors duration-150 [&>td]:align-top"
                             >
-                              {/* Item Name - Only show if productSync is true */}
-                              {productSync && (
+                              {/* Item Name - Only shown when this voucher posts inventory */}
+                              {inventoryEnabled && (
                                 <td className="px-3 py-2">
                                   <QuickAddGroup
                                     kind="item"

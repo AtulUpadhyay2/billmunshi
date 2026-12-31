@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npx vite build
+
+      # Two runners on purpose. tests/*.test.mjs is pure-logic and has no
+      # DOM; it predates vitest and stays on node --test. The glob is
+      # spelled out because `node --test tests/` fails to resolve the
+      # modules on Node 24.
+      - name: Tests (logic)
+        run: node --test tests/*.test.mjs
+
+      - name: Tests (components)
+        run: npx vitest run
+
+      # Enforced, because each of these is a crash or a silently wrong
+      # result, not a style note. Three live ReferenceErrors were found
+      # this way: `toast` was never imported in the currency handler of
+      # the Tally expense-bill, payment-voucher and receipt-voucher
+      # pages, so the error path of "set currency" threw instead of
+      # telling the operator anything.
+      - name: Lint (crashes)
+        run: npm run lint
+
+      # Reported, not enforced: the codebase predates the linter by 88k
+      # lines and a red tick on day one teaches everyone to ignore the
+      # tick.
+      - name: Lint (advisory)
+        continue-on-error: true
+        run: npm run lint:advisory

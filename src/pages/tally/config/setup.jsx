@@ -58,28 +58,32 @@ const btnPrimary =
 /* ------------------------------------------------------------------ */
 /*  Field labels & metadata                                           */
 /* ------------------------------------------------------------------ */
+// One GST card in place of IGST/CGST/SGST: all three were always set to
+// the same group and the operator had to say it three times. RCM sits
+// here too — it is a tax group, not a purchase one. The three old groups
+// are still saved and still read as a fallback; they just have no card.
 const TAX_FIELDS = [
-  { key: "igst_parents", display: "igst_parent_names", label: "IGST parent ledger", icon: "heroicons:receipt-percent" },
-  { key: "cgst_parents", display: "cgst_parent_names", label: "CGST parent ledger", icon: "heroicons:receipt-percent" },
-  { key: "sgst_parents", display: "sgst_parent_names", label: "SGST parent ledger", icon: "heroicons:receipt-percent" },
+  { key: "gst_parents", display: "gst_parent_names", label: "GST parent ledger", icon: "heroicons:receipt-percent" },
+  { key: "rcm_parents", display: "rcm_parent_names", label: "RCM payable ledgers", icon: "heroicons:arrows-right-left" },
   { key: "tds_parents", display: "tds_parent_names", label: "TDS parent ledger", icon: "heroicons:document-currency-rupee" },
 ];
 
 const ACCOUNT_FIELDS = [
   { side: "purchase", key: "vendor_parents", display: "vendor_parent_names", label: "Vendor ledgers", icon: "heroicons:building-storefront" },
-  { side: "purchase", key: "chart_of_accounts_parents", display: "coa_parent_names", label: "Purchase parent ledger", icon: "heroicons:shopping-cart" },
-  { side: "purchase", key: "chart_of_accounts_expense_parents", display: "expense_coa_parent_names", label: "Expense parent ledger", icon: "heroicons:credit-card" },
+  // Purchase and Expense in one card: the purchase bill and the payment
+  // voucher both offer this group on their line ledgers.
+  { side: "purchase", key: "purchase_expense_parents", display: "purchase_expense_parent_names", label: "Purchase & Expense parent ledger", icon: "heroicons:shopping-cart" },
   { side: "purchase", key: "payment_parents", display: "payment_parent_names", label: "Payment ledgers", icon: "heroicons:banknotes" },
   // Sales side. Deliberately separate from the purchase groups: a
   // customer offered as a vendor, or a purchase account offered on a
   // sales line, posts revenue to the wrong side of the books.
   { side: "sales", key: "customer_parents", display: "customer_parent_names", label: "Customer ledgers", icon: "heroicons:user-group" },
-  { side: "sales", key: "sales_coa_parents", display: "sales_coa_parent_names", label: "Sales parent ledger", icon: "heroicons:currency-rupee" },
+  { side: "sales", key: "sales_coa_parents", display: "sales_coa_parent_names", label: "Sales & Income parent ledger", icon: "heroicons:currency-rupee" },
   { side: "sales", key: "receipt_parents", display: "receipt_parent_names", label: "Receipt ledgers", icon: "heroicons:arrow-down-tray" },
-  // Where the reverse-charge liability sits. Its own group because the
-  // input-credit ledger and the payable ledger are different accounts
-  // even though both live under Duties & Taxes.
-  { side: "purchase", key: "rcm_parents", display: "rcm_parent_names", label: "RCM payable ledgers", icon: "heroicons:arrows-right-left" },
+  // The Journal entry's own two dropdowns: what its line items may post
+  // to, and what its Paid/Payable row may post to.
+  { side: "journal", key: "adhoc_parents", display: "adhoc_parent_names", label: "Adhoc items parent ledgers", icon: "heroicons:squares-2x2" },
+  { side: "journal", key: "balance_sheet_parents", display: "balance_sheet_parent_names", label: "Balance sheet items parent ledgers", icon: "heroicons:scale" },
 ];
 
 // The groups of the parent-ledger grid, in order. Tax was dropped from the
@@ -100,6 +104,12 @@ const PARENT_GROUPS = [
     icon: "heroicons:currency-rupee",
     fields: ACCOUNT_FIELDS.filter((f) => f.side === "sales"),
   },
+  {
+    key: "journal",
+    title: "Journal",
+    icon: "heroicons:squares-2x2",
+    fields: ACCOUNT_FIELDS.filter((f) => f.side === "journal"),
+  },
 ];
 
 // Every `*_parents` group the config endpoint round-trips. One list, so a
@@ -108,6 +118,15 @@ const PARENT_GROUPS = [
 const PARENT_FIELD_KEYS = [
   ...TAX_FIELDS.map((f) => f.key),
   ...ACCOUNT_FIELDS.map((f) => f.key),
+  // Still saved, still read as the fallback behind the combined groups
+  // above, but no longer shown: an operator who set them keeps them, and
+  // a save from this page round-trips them untouched rather than
+  // clearing what the vouchers still fall back to.
+  "igst_parents",
+  "cgst_parents",
+  "sgst_parents",
+  "chart_of_accounts_parents",
+  "chart_of_accounts_expense_parents",
   // Scoped from the Additional Mapping rows, not from a card.
   "round_off_parents",
   "cess_parents",

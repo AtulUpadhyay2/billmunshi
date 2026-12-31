@@ -186,15 +186,19 @@ export const downloadStatementTemplate = (organizationId) =>
 // ===========================
 
 export const useGetBankTransactions = (
-  { organizationId, statementId, status } = {},
+  { organizationId, statementId, status, search } = {},
   options = {},
 ) =>
   useQuery({
-    queryKey: ["bankTransactions", organizationId, statementId || "", status || ""],
+    queryKey: [
+      "bankTransactions", organizationId, statementId || "", status || "",
+      search || "",
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       if (statementId) params.set("statement", statementId);
       if (status) params.set("status", status);
+      if (search) params.set("search", search);
       const query = params.toString();
       return apiFetch(
         `banking/org/${organizationId}/transactions/${query ? `?${query}` : ""}`,

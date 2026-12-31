@@ -591,6 +591,47 @@ export const useGetTallyIgstLedgers = (organizationId, options = {}) => {
 };
 
 /**
+ * A ledger dropdown is this request with a different parent group. The
+ * hooks above each carry their own copy; these are written through one
+ * factory so the groups added from here on stay one line each. Query
+ * keys keep the same shape, which is what the cache invalidation in this
+ * file matches on.
+ */
+const parentGroupLedgers = (queryKey, parentType) =>
+  (organizationId, options = {}) =>
+    useQuery({
+      queryKey: [queryKey, organizationId],
+      queryFn: () =>
+        apiFetch(
+          `tally/org/${organizationId}/configs/ledgers/?parent_type=${parentType}`,
+          { method: 'GET', headers: { 'Content-Type': 'application/json' } },
+        ),
+      enabled: !!organizationId,
+      ...options,
+    });
+
+// The combined groups the client asked for in December 2026: one GST
+// group in place of IGST/CGST/SGST, one Purchase & Expense group in
+// place of two, and the Journal entry's own two. The server falls back
+// to the groups each replaced, so these answer for a workspace that has
+// not re-saved its Tally settings yet.
+export const useGetTallyGstLedgers = parentGroupLedgers(
+  'tallyGstLedgers', 'gst_parents',
+);
+
+export const useGetTallyPurchaseExpenseLedgers = parentGroupLedgers(
+  'tallyPurchaseExpenseLedgers', 'purchase_expense_parents',
+);
+
+export const useGetTallyAdhocLedgers = parentGroupLedgers(
+  'tallyAdhocLedgers', 'adhoc_parents',
+);
+
+export const useGetTallyBalanceSheetLedgers = parentGroupLedgers(
+  'tallyBalanceSheetLedgers', 'balance_sheet_parents',
+);
+
+/**
  * Get all Tally masters for an organization
  */
 export const useGetTallyMasters = (organizationId, options = {}) => {

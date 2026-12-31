@@ -48,6 +48,9 @@ const thBase =
   "px-2 py-1.5 ltr:text-left rtl:text-right text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400 whitespace-nowrap";
 const tdBase = "px-2 py-1 text-xs text-slate-700 dark:text-slate-300 align-top";
 
+// The statuses a row can hold, matching the chip in the grid.
+const STATUSES = ["Draft", "Synced"].map((state) => ({ id: state, name: state }));
+
 const VOUCHER_TYPES = [
   { id: "Receipt", name: "Receipt" },
   { id: "Payment", name: "Payment" },
@@ -137,6 +140,8 @@ const BankTransactions = () => {
   const orgId = selectedOrganization?.id;
 
   const [statementFilter, setStatementFilter] = useState(null);
+  const [statusFilter, setStatusFilter] = useState(null);
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(new Set());
   const [rows, setRows] = useState([]);
 
@@ -144,6 +149,8 @@ const BankTransactions = () => {
   const { data: transactionsData, isLoading } = useGetBankTransactions({
     organizationId: orgId,
     statementId: statementFilter,
+    status: statusFilter,
+    search,
   });
 
   // Ledger column: the chart of accounts, plus the parties and the org's
@@ -326,6 +333,31 @@ const BankTransactions = () => {
           </p>
         </div>
         <div className="flex items-center gap-1.5">
+          <div className="relative">
+            <Icon
+              icon="heroicons:magnifying-glass"
+              className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-slate-400"
+            />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Description or ledger"
+              className="h-8 w-52 pl-7 pr-2 text-xs rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <div className="w-32">
+            <SearchableDropdown
+              options={STATUSES}
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value || null)}
+              onClear={() => setStatusFilter(null)}
+              placeholder="All status"
+              searchPlaceholder="Search…"
+              optionLabelKey="name"
+              optionValueKey="id"
+              size="sm"
+            />
+          </div>
           <div className="w-56">
             <SearchableDropdown
               options={statementOptions}
