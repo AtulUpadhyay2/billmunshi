@@ -38,7 +38,7 @@ const CreateZohoAccountDialog = ({
   open,
   onClose,
   organizationId,
-  /** Prefill, normally the line description off the bill. */
+  /** Prefill, normally the party's name off the bill. */
   initialName = "",
   /** Sensible default for the feed: expense on a bill, income on a sale. */
   defaultAccountType = "expense",
@@ -111,18 +111,6 @@ const CreateZohoAccountDialog = ({
       <div className="space-y-3 p-1">
         {!candidates && (
           <>
-            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/60 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/60">
-              <Icon
-                icon="heroicons:information-circle"
-                className="text-blue-600 dark:text-blue-400 text-base shrink-0 mt-0.5"
-              />
-              <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                This creates the head in the client's Zoho Books, where it
-                stays and appears in their reports. Bank and control accounts
-                cannot be created here.
-              </div>
-            </div>
-
             <div>
               <label className={LABEL}>
                 Account name<span className="text-rose-600"> *</span>

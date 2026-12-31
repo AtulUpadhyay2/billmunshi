@@ -88,9 +88,9 @@ export const getFilteredMenuItems = (enabledModules = [], isAdmin = true) => {
         return enabledModuleNames.includes("zoho");
       }
 
-      // Handle Zoho Config with children (Credentials, Chart of account, etc.)
+      // Handle Zoho Settings with children (Credentials, Chart of account, etc.)
       if (
-        item.title === "Config" &&
+        item.title === "Zoho Settings" &&
         item.child &&
         item.child.some(
           (child) => child.childlink && child.childlink.startsWith("/zoho/"),

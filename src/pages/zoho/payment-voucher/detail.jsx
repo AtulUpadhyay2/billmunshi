@@ -9,12 +9,16 @@ import {
   FLAT_FIELD,
   FieldCell,
   FieldGrid,
-  PARTY_TITLE_SKIN,
   TotalLine,
   TOTALS_AMOUNT,
-  SwitchPill,
 } from "@/components/bills/VoucherFields";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
+import VoucherNotices from "@/components/bills/VoucherNotices";
+import { useBillWarnings } from "@/components/bills/BillWarnings";
+import {
+  ZohoPartyPicker,
+  ZohoVoucherTitle,
+} from "@/components/zoho/ZohoVoucherParts";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
@@ -34,7 +38,12 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, BADGE, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import {
+  BACKDROP_VIEWER,
+  CONTROL,
+  CONTROL_NUM,
+  CONTROL_TEXTAREA,
+} from "@/constants/ui";
 
 // Mirrors ZOHO_PAYMENT_MODE_CHOICES on the backend. Zoho rejects a mode it
 // does not know, so the list is fixed rather than free text.
@@ -148,6 +157,13 @@ const ZohoPaymentVoucherDetail = () => {
   const isLocked = isSynced; // Only truly locked after sync
 
   // Validation — the same three things the sync payload builder refuses on.
+  // Duplicate, or somebody else's bill: said on opening, before Verify.
+  const {
+    blocked: warningBlocked,
+    warningGate,
+    warningChips,
+  } = useBillWarnings(paymentData);
+
   const isPartyRequired = !paymentForm.selectedParty;
   const isAccountRequired = !paymentForm.selectedAccount;
   const isAmountInvalid =
@@ -476,7 +492,7 @@ const ZohoPaymentVoucherDetail = () => {
         selectBill: billId,
         vendor:
           typeof paymentForm.selectedParty === "object"
-            ? paymentForm.selectedParty.id
+            ? paymentForm.selectedParty?.id
             : paymentForm.selectedParty,
         paid_through_account: paymentForm.selectedAccount,
         bill_no: paymentForm.referenceNumber,
@@ -641,6 +657,7 @@ const ZohoPaymentVoucherDetail = () => {
 
   return (
     <div className="space-y-4">
+      {warningGate}
       {/* Verification Status Messages */}
       {verificationStatus === "error" && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -670,7 +687,7 @@ const ZohoPaymentVoucherDetail = () => {
 
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
             onClick={handleBackClick}
@@ -679,16 +696,13 @@ const ZohoPaymentVoucherDetail = () => {
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
-              {paymentData?.bill_munshi_name || paymentData?.billmunshiName || "Payment"}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {paymentData?.status ? `Status: ${paymentData.status}` : "Payment detail"}
-            </p>
-          </div>
+          <ZohoVoucherTitle
+            type="Payment voucher"
+            bill={paymentData}
+            warningChips={warningChips}
+          />
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
             onClick={() => navigate(`/zoho/payment-voucher/${paymentData?.previous_bill}`)}
@@ -731,11 +745,13 @@ const ZohoPaymentVoucherDetail = () => {
           <button
             type="button"
             onClick={handleVerification}
-            disabled={isVerifying || isSynced || hasValidationErrors()}
+            disabled={warningBlocked || isVerifying || isSynced || hasValidationErrors()}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 ring-1 ring-blue-100 dark:ring-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-950/60 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={
               isVerifying
                 ? "Verifying…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isSynced
                   ? "Payment already synced"
                   : hasValidationErrors()
@@ -751,11 +767,13 @@ const ZohoPaymentVoucherDetail = () => {
           <button
             type="button"
             onClick={handleSync}
-            disabled={isSyncing || isSynced || paymentData?.status !== "Verified"}
+            disabled={warningBlocked || isSyncing || isSynced || paymentData?.status !== "Verified"}
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-md shadow-blue-600/20 hover:shadow-lg hover:shadow-blue-600/25 ring-1 ring-blue-700/20 transition-all cursor-pointer"
             title={
               isSyncing
                 ? "Syncing…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isSynced
                   ? "Payment already synced"
                   : paymentData?.status !== "Verified"
@@ -881,83 +899,17 @@ const ZohoPaymentVoucherDetail = () => {
               <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
-                    Paid to
+                    Paid to <span className="text-rose-500">*</span>
                   </div>
-                  <div className="space-y-2">
-                    <div
-                      className={`${
-                        isPartyRequired && !isLocked
-                          ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                          : ""
-                      }`}
-                    >
-                      <SearchableDropdown
-                        options={
-                          partiesData?.results?.map((party) => ({
-                            value: party.id,
-                            label: party.companyName,
-                            gstNo: party.gstNo,
-                          })) || []
-                        }
-                        value={
-                          typeof paymentForm.selectedParty === "object" &&
-                          paymentForm.selectedParty !== null
-                            ? paymentForm.selectedParty.id
-                            : paymentForm.selectedParty || ""
-                        }
-                        onChange={(value) => {
-                          if (value === null || value === "") {
-                            handlePartySelect(null);
-                          } else {
-                            const party = partiesData?.results?.find(
-                              (p) => p.id === value,
-                            );
-                            if (party) handlePartySelect(party);
-                          }
-                        }}
-                        onClear={() => handlePartySelect(null)}
-                        placeholder="Select a vendor..."
-                        searchPlaceholder="Search vendors..."
-                        loading={partiesLoading}
-                        loadingMessage="Loading vendors..."
-                        disabled={isLocked}
-                        noOptionsMessage="No vendors found"
-                        renderOption={(option) => (
-                          <div>
-                            <div className="font-medium">{option.label}</div>
-                            {option.gstNo && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400">
-                                GST: {option.gstNo}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      />
-                    </div>
-
-                    {/* The vendor this payment is for may not exist in
-                        Zoho at all. Offered whenever none is picked,
-                        not only when the list is empty: a workspace
-                        with 200 vendors and not this one is the common
-                        case. */}
-                    {!isLocked && !paymentForm.selectedParty && (
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                        <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                          {partiesData?.results?.length === 0 && !partiesLoading
-                            ? "No vendors synced from Zoho yet."
-                            : "Not in the list?"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsCreateVendorOpen(true)}
-                          className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                        >
-                          <Icon icon="heroicons:plus-circle" className="text-xs" />
-                          Create vendor in Zoho
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <ZohoPartyPicker
+                    kind="vendor"
+                    parties={partiesData?.results}
+                    value={paymentForm.selectedParty}
+                    onSelect={handlePartySelect}
+                    onAdd={() => setIsCreateVendorOpen(true)}
+                    loading={partiesLoading}
+                    disabled={isLocked}
+                  />
                 </div>
                 <div className="text-left sm:text-right shrink-0">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
@@ -981,7 +933,7 @@ const ZohoPaymentVoucherDetail = () => {
                 </div>
 
                 <FieldGrid>
-                  <FieldCell label="Paid through account">
+                  <FieldCell label="Paid through account" required>
                     <div
                       className={
                         isAccountRequired && !isLocked
@@ -1079,114 +1031,77 @@ const ZohoPaymentVoucherDetail = () => {
                 </FieldGrid>
               </div>
 
-              {/* Amount section */}
+              {/* What was paid */}
               <div className="p-5 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-3">
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
-                    Amount Paid
-                  </h3>
-                </div>
-
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Bank Charges:
-                        </span>
-                        <div className="flex items-center">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                          <input
-                            type="number"
-                            name="bankCharges"
-                            value={paymentForm.bankCharges}
-                            onChange={(e) =>
-                              handleFormChange("bankCharges", e.target.value)
-                            }
-                            placeholder="0.00"
-                            className="w-32 px-2 py-1 text-right border-0 border-b border-slate-200 dark:border-slate-700 bg-transparent focus:border-blue-500 focus:outline-none text-sm font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            disabled={isLocked}
-                          />
-                        </div>
-                      </div>
-                      <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          TDS:
-                        </span>
-                        <div className="flex items-center">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                          <input
-                            type="number"
-                            name="tds"
-                            value={paymentForm.tds}
-                            onChange={(e) =>
-                              handleFormChange("tds", e.target.value)
-                            }
-                            placeholder="0.00"
-                            className="w-32 px-2 py-1 text-right border-0 border-b border-slate-200 dark:border-slate-700 bg-transparent focus:border-blue-500 focus:outline-none text-sm font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            disabled={isLocked}
-                          />
-                        </div>
-                      </div>
-                      {/* Zoho only accepts withheld tax per settled
-                          document, so this is kept for reporting. */}
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        TDS is recorded for reporting; Zoho applies it per
-                        settled invoice.
-                      </p>
-                    </div>
-
-                    <div className="rounded-lg bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60 p-4 w-full">
-                      <div className="text-center">
-                        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-400 mb-1.5">
-                          Amount <span className="text-rose-500">*</span>
-                        </div>
-                        <div className="flex items-center justify-center">
-                          <span className="text-lg font-bold text-blue-700 dark:text-blue-400 mr-1">
-                            ₹
-                          </span>
-                          <input
-                            type="number"
-                            name="amount"
-                            value={paymentForm.amount}
-                            onChange={(e) =>
-                              handleFormChange("amount", e.target.value)
-                            }
-                            placeholder="0.00"
-                            className="w-32 px-2 py-1 text-center text-base font-bold font-mono text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/60 rounded-md bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            disabled={isLocked}
-                          />
-                        </div>
-                        <div className="text-[10px] text-blue-700/80 dark:text-blue-400/80 mt-1">
-                          Total paid
-                        </div>
-                      </div>
-                    </div>
+                <div className="flex flex-wrap items-start justify-end gap-4">
+                  <div className="min-w-0 flex-1 basis-64 empty:hidden">
+                    <VoucherNotices
+                      billGst={analysedData?.from?.gst_number}
+                      tallyGst={paymentForm.selectedParty?.gstNo}
+                      partyLabel="vendor"
+                      source="document"
+                      books="Zoho"
+                    />
                   </div>
-
-                  {documentMatch.hasDocumentValue && (
-                    <div className="mt-3">
+                  <div className="min-w-0 grow-[3] basis-[430px] max-w-[480px]">
+                    {[
+                      ["bankCharges", "Bank charges"],
+                      ["tds", "TDS"],
+                      ["amount", "Amount"],
+                    ].map(([name, label]) => (
                       <TotalLine
-                        compare
-                        label="Printed on the document"
-                        cur={cur}
-                        value={documentMatch.stated.toFixed(2)}
-                      />
-                      <TotalLine
-                        compare
-                        label="Difference"
-                        cur={documentMatch.isMatch ? "" : cur}
-                        tone={documentMatch.isMatch ? "ok" : "bad"}
-                        value={
-                          documentMatch.isMatch
-                            ? "none — matches the document"
-                            : `${documentMatch.diff > 0 ? "+" : "−"}${Math.abs(
-                                documentMatch.diff,
-                              ).toFixed(2)}`
+                        key={name}
+                        grand={name === "amount"}
+                        label={
+                          name === "amount" ? (
+                            <>
+                              {label} <span className="text-rose-500">*</span>
+                            </>
+                          ) : (
+                            label
+                          )
+                        }
+                        amount={
+                          <input
+                            type="number"
+                            name={name}
+                            value={paymentForm[name]}
+                            onChange={(e) =>
+                              handleFormChange(name, e.target.value)
+                            }
+                            placeholder="0.00"
+                            disabled={isLocked}
+                            aria-label={label}
+                            className={TOTALS_AMOUNT}
+                          />
                         }
                       />
-                    </div>
-                  )}
+                    ))}
+
+                    {documentMatch.hasDocumentValue && (
+                      <>
+                        <TotalLine
+                          compare
+                          label="Printed on the document"
+                          cur={cur}
+                          value={documentMatch.stated.toFixed(2)}
+                        />
+                        <TotalLine
+                          compare
+                          label="Difference"
+                          cur={documentMatch.isMatch ? "" : cur}
+                          tone={documentMatch.isMatch ? "ok" : "bad"}
+                          value={
+                            documentMatch.isMatch
+                              ? "none — matches the document"
+                              : `${documentMatch.diff > 0 ? "+" : "−"}${Math.abs(
+                                  documentMatch.diff,
+                                ).toFixed(2)}`
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
 

@@ -6,16 +6,24 @@ import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
 import CreateZohoAccountDialog from "@/components/zoho/CreateZohoAccountDialog";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
+import { linesWithGst, linesWithoutGst } from "@/utils/journalGst";
 import {
   FLAT_FIELD,
   FieldCell,
   FieldGrid,
-  PARTY_TITLE_SKIN,
   TotalLine,
   TOTALS_AMOUNT,
   SwitchPill,
 } from "@/components/bills/VoucherFields";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
+import VoucherNotices from "@/components/bills/VoucherNotices";
+import { useBillWarnings } from "@/components/bills/BillWarnings";
+import {
+  LinesIncludeGstSwitch,
+  ZohoAddGroup,
+  ZohoPartyPicker,
+  ZohoVoucherTitle,
+} from "@/components/zoho/ZohoVoucherParts";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
@@ -39,11 +47,25 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_READONLY, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import {
+  BACKDROP_VIEWER,
+  CONTROL,
+  CONTROL_NUM,
+  CONTROL_READONLY,
+  CONTROL_TEXTAREA,
+  CONTROL_SELECT,
+  CONTROL_SELECT_ARROW,
+} from "@/constants/ui";
 
 // One shared "nothing here yet" object. A fresh `{}` on every render looks
 // like new data to the effect that fills the form.
 const EMPTY_DATA = {};
+
+const TAX_ROWS = [
+  { key: "cgst", label: "CGST" },
+  { key: "sgst", label: "SGST" },
+  { key: "igst", label: "IGST" },
+];
 
 const ZohoJournalEntryDetail = () => {
   const [mobileMenu, setMobileMenu] = useMobileMenu();
@@ -74,6 +96,9 @@ const ZohoJournalEntryDetail = () => {
 
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
+
+  // The amounts on the bill already contain the GST.
+  const [linesIncludeGst, setLinesIncludeGst] = useState(false);
 
   // State for TDS/TCS selection
   const [selectedTdsTcs, setSelectedTdsTcs] = useState(null);
@@ -130,6 +155,8 @@ const ZohoJournalEntryDetail = () => {
 
   // State to track if user manually cleared vendor selection
   const [isVendorManuallyCleared, setIsVendorManuallyCleared] = useState(false);
+  // An account cleared by hand is not filled in again.
+  const [isPayableCleared, setIsPayableCleared] = useState(false);
 
   // State for sync operation
   const [isSyncing, setIsSyncing] = useState(false);
@@ -205,6 +232,13 @@ const ZohoJournalEntryDetail = () => {
   // verified again. What closes the voucher for editing is it having
   // been posted, because after that the figures are history.
   const isLocked = isSynced; // Only truly locked after sync
+
+  // Duplicate, or somebody else's bill: said on opening, before Verify.
+  const {
+    blocked: warningBlocked,
+    warningGate,
+    warningChips,
+  } = useBillWarnings(journalEntryData);
 
   // Validation helper functions
   const isVendorRequired = !journalEntryForm.selectedVendor;
@@ -410,11 +444,15 @@ const ZohoJournalEntryDetail = () => {
     setIsVendorManuallyCleared(false);
   };
 
+  const accountDialogTax = TAX_ROWS.find((row) => row.key === accountDialogFor);
+
   // The created head goes to whichever line opened the dialog, and to no
   // other. ``useCreateZohoAccount`` has already put it in the lists.
   const handleAccountCreated = (account) => {
     const target = accountDialogFor;
-    if (target != null) {
+    if (TAX_ROWS.some((row) => row.key === target)) {
+      handleTaxAndOtherItemsChange(`${target}AccountId`, account.id);
+    } else if (target != null) {
       setJournalLineItems((prev) =>
         prev.map((item) =>
           item.id === target
@@ -464,12 +502,20 @@ const ZohoJournalEntryDetail = () => {
     setIsConsolidated(newConsolidateStatus);
 
     const zoho = zohoJournalData;
+    // Saved rows come back the way they were saved.
+    const inThisBasis = (rows) => {
+      if (linesIncludeGst === (zoho?.lines_include_gst === true)) return rows;
+      return (linesIncludeGst ? linesWithoutGst : linesWithGst)(
+        rows,
+        gstOf(taxSummary),
+      );
+    };
 
     // When toggling to consolidated, use consolidate_prod if available
     if (newConsolidateStatus) {
       if (zoho?.consolidate_prod && zoho.consolidate_prod.length > 0) {
         setJournalLineItems(
-          zoho.consolidate_prod.map((item, index) => ({
+          inThisBasis(zoho.consolidate_prod.map((item, index) => ({
             id: item.id || index,
             item_id: item.id || null,
             zohoBill: item.zohoBill || null,
@@ -483,14 +529,14 @@ const ZohoJournalEntryDetail = () => {
             amount: item.amount || "",
             debit_or_credit: item.debit_or_credit || "debit",
             created_at: item.created_at || null,
-          })),
+          }))),
         );
       }
     } else {
       // When toggling to non-consolidated, use products if available
       if (zoho?.products && zoho.products.length > 0) {
         setJournalLineItems(
-          zoho.products.map((item, index) => ({
+          inThisBasis(zoho.products.map((item, index) => ({
             id: item.id || index,
             item_id: item.id || null,
             zohoBill: item.zohoBill || null,
@@ -504,15 +550,37 @@ const ZohoJournalEntryDetail = () => {
             amount: item.amount || "",
             debit_or_credit: item.debit_or_credit || "debit",
             created_at: item.created_at || null,
-          })),
+          }))),
         );
       }
     }
   };
 
+  const gstOf = (summary) =>
+    TAX_ROWS.reduce(
+      (sum, { key }) => sum + (parseFloat(summary[key]) || 0),
+      0,
+    );
+
+  const handleLinesIncludeGstToggle = () => {
+    const next = !linesIncludeGst;
+    setLinesIncludeGst(next);
+    setJournalLineItems((rows) =>
+      (next ? linesWithoutGst : linesWithGst)(rows, gstOf(taxSummary)),
+    );
+  };
+
   // Handle tax summary changes
   const handleTaxSummaryChange = (field, value) => {
-    setTaxSummary((prev) => ({ ...prev, [field]: value }));
+    const next = { ...taxSummary, [field]: value };
+    setTaxSummary(next);
+    // The tax was taken out of the lines, so a corrected figure has to be
+    // taken out again from the printed amounts.
+    if (linesIncludeGst) {
+      setJournalLineItems((rows) =>
+        linesWithoutGst(linesWithGst(rows, gstOf(taxSummary)), gstOf(next)),
+      );
+    }
   };
 
   // Handle tax and other items changes
@@ -520,37 +588,13 @@ const ZohoJournalEntryDetail = () => {
     setTaxAndOtherItems((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Handle chart of accounts selection for taxes
-  const handleCgstAccountSelect = (accountId) => {
-    setTaxAndOtherItems((prev) => ({ ...prev, cgstAccountId: accountId }));
-  };
-
-  const handleSgstAccountSelect = (accountId) => {
-    setTaxAndOtherItems((prev) => ({ ...prev, sgstAccountId: accountId }));
-  };
-
-  const handleIgstAccountSelect = (accountId) => {
-    setTaxAndOtherItems((prev) => ({ ...prev, igstAccountId: accountId }));
-  };
-
   const handleVendorAccountSelect = (accountId) => {
     setTaxAndOtherItems((prev) => ({ ...prev, vendorAccountId: accountId }));
   };
 
   // Handle clear functions
-  const handleCgstAccountClear = () => {
-    setTaxAndOtherItems((prev) => ({ ...prev, cgstAccountId: null }));
-  };
-
-  const handleSgstAccountClear = () => {
-    setTaxAndOtherItems((prev) => ({ ...prev, sgstAccountId: null }));
-  };
-
-  const handleIgstAccountClear = () => {
-    setTaxAndOtherItems((prev) => ({ ...prev, igstAccountId: null }));
-  };
-
   const handleVendorAccountClear = () => {
+    setIsPayableCleared(true);
     setTaxAndOtherItems((prev) => ({ ...prev, vendorAccountId: null }));
   };
 
@@ -632,6 +676,8 @@ const ZohoJournalEntryDetail = () => {
       // Initialize consolidate status from zoho_bill
       const consolidateStatus = zoho?.consolidate || false;
       setIsConsolidated(consolidateStatus);
+      setLinesIncludeGst(zoho?.lines_include_gst === true);
+      setIsPayableCleared(false);
 
       // Initialize journal entry line items from zoho_bill.products or consolidate_prod based on consolidate status
       const sourceProducts =
@@ -736,6 +782,35 @@ const ZohoJournalEntryDetail = () => {
     isVendorManuallyCleared,
   ]);
 
+  // The party's own row posts to a payable account. Zoho refuses the entry
+  // without one, and it is nearly always the same one: what was picked for
+  // this party before, or Accounts Payable.
+  const suggestedPayable = suggestions.vendor_coa?.value;
+  useEffect(() => {
+    if (
+      isLocked ||
+      isPayableCleared ||
+      !journalEntryForm.selectedVendor ||
+      taxAndOtherItems.vendorAccountId
+    )
+      return;
+    const accounts = chartOfAccountsData?.results || [];
+    const account =
+      accounts.find((a) => suggestedPayable && a.id === suggestedPayable) ||
+      accounts.find((a) => a.accountType === "accounts_payable") ||
+      accounts.find((a) => /^accounts payable$/i.test(a.accountName || ""));
+    if (account) {
+      setTaxAndOtherItems((prev) => ({ ...prev, vendorAccountId: account.id }));
+    }
+  }, [
+    isLocked,
+    isPayableCleared,
+    journalEntryForm.selectedVendor,
+    taxAndOtherItems.vendorAccountId,
+    chartOfAccountsData,
+    suggestedPayable,
+  ]);
+
   // What Verify sends. ``now`` stands in for a creation time the server has
   // not given us yet.
   const buildVerificationPayload = (items, now) => ({
@@ -767,6 +842,7 @@ const ZohoJournalEntryDetail = () => {
           journalEntryForm.selectedVendor?.companyName || "vendor"
         } entered via Billmunshi`,
       consolidate: isConsolidated,
+      lines_include_gst: linesIncludeGst,
       created_at: zohoJournalData?.created_at || now,
       // Send items to the appropriate key based on consolidate status
       ...(isConsolidated
@@ -794,6 +870,27 @@ const ZohoJournalEntryDetail = () => {
           }),
     },
   });
+
+  const sidesDiffer = (() => {
+    const signed = (amount, side) =>
+      (parseFloat(amount) || 0) * (side === "credit" ? -1 : 1);
+    return (
+      journalLineItems.reduce(
+        (sum, item) => sum + signed(item.amount, item.debit_or_credit),
+        0,
+      ) +
+      TAX_ROWS.reduce(
+        (sum, { key }) =>
+          sum + signed(taxSummary[key], taxAndOtherItems[`${key}DebitCredit`]),
+        0,
+      ) +
+      signed(
+        journalEntryForm.totalAmount,
+        taxAndOtherItems.vendorDebitCredit || "credit",
+      )
+    );
+  })();
+  const isBalanced = Math.abs(sidesDiffer) <= 0.01;
 
   // Resolves to whether it saved.
   const handleSave = async () => {
@@ -897,7 +994,10 @@ const ZohoJournalEntryDetail = () => {
       // Sync posts what is saved, not what is on screen. Save edits made
       // since the last Verify first, or Zoho gets the old values and the
       // reload after it wipes the new ones.
-      if (hasEdits()) {
+      // An account filled in for the operator counts as one.
+      const payableUnsaved =
+        !!taxAndOtherItems.vendorAccountId && !zohoJournalData?.vendor_coa;
+      if (hasEdits() || payableUnsaved) {
         if (hasValidationErrors()) {
           globalToast.error(getValidationErrorMessages().join(" · "));
           return;
@@ -985,9 +1085,10 @@ const ZohoJournalEntryDetail = () => {
 
   return (
     <div className="space-y-3">
+      {warningGate}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
             onClick={handleBackClick}
@@ -996,16 +1097,13 @@ const ZohoJournalEntryDetail = () => {
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
-              {journalInfo?.bill_munshi_name || journalInfo?.billmunshiName || "Journal entry"}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {journalInfo?.status ? `Status: ${journalInfo.status}` : "Journal entry detail"}
-            </p>
-          </div>
+          <ZohoVoucherTitle
+            type="Journal voucher"
+            bill={journalInfo}
+            warningChips={warningChips}
+          />
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
             onClick={() => navigate(`/zoho/journal-entry/${journalEntryData?.previous_bill}`)}
@@ -1048,11 +1146,13 @@ const ZohoJournalEntryDetail = () => {
           <button
             type="button"
             onClick={handleSave}
-            disabled={isVerifying || isLocked || hasValidationErrors()}
+            disabled={warningBlocked || isVerifying || isLocked || hasValidationErrors()}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 ring-1 ring-blue-100 dark:ring-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-950/60 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={
               isVerifying
                 ? "Verifying…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isSynced
                   ? "Entry already synced"
                   : hasValidationErrors()
@@ -1068,11 +1168,13 @@ const ZohoJournalEntryDetail = () => {
           <button
             type="button"
             onClick={handleSync}
-            disabled={isSyncing || isLocked || journalInfo?.status !== "Verified"}
+            disabled={warningBlocked || isSyncing || isLocked || journalInfo?.status !== "Verified"}
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-md shadow-blue-600/20 hover:shadow-lg hover:shadow-blue-600/25 ring-1 ring-blue-700/20 transition-all cursor-pointer"
             title={
               isSyncing
                 ? "Syncing…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isLocked
                   ? "Entry already synced"
                   : journalInfo?.status !== "Verified"
@@ -1320,63 +1422,16 @@ const ZohoJournalEntryDetail = () => {
               <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
-                    Party
+                    Party <span className="text-rose-500">*</span>
                   </div>
-                  <div
-                    className={`${
-                      isVendorRequired && !isLocked
-                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                        : ""
-                    }`}
-                  >
-                    <SearchableDropdown
-                      options={vendorsData?.results || []}
-                      value={journalEntryForm.selectedVendor?.id || null}
-                      onChange={handleVendorSelect}
-                      onClear={handleVendorClear}
-                      placeholder="Search and select vendor..."
-                      searchPlaceholder="Type to search vendors..."
-                      optionLabelKey="companyName"
-                      optionValueKey="id"
-                      loading={vendorsLoading}
-                      disabled={isLocked}
-                      renderOption={(vendor) => (
-                        <div className="flex flex-col py-1">
-                          <div className="font-medium text-slate-900 dark:text-white text-sm">
-                            {vendor.companyName}
-                          </div>
-                          {vendor.gstNo && (
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
-                              GST: {vendor.gstNo}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      className="mb-2"
-                    />
-                  </div>
-
-                  {/* The party this entry needs may not exist in Zoho
-                      at all. Offered whenever none is picked, not only
-                      when the list is empty: a workspace with 200
-                      vendors and not this one is the common case. */}
-                  {!isLocked && !journalEntryForm.selectedVendor && (
-                    <div className="mt-2 flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                        {vendorsData?.results?.length === 0 && !vendorsLoading
-                          ? "No vendors synced from Zoho yet."
-                          : "Not in the list?"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsCreateVendorOpen(true)}
-                        className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                      >
-                        <Icon icon="heroicons:plus-circle" className="text-xs" />
-                        Create vendor in Zoho
-                      </button>
-                    </div>
-                  )}
+                  <ZohoPartyPicker
+                    parties={vendorsData?.results}
+                    value={journalEntryForm.selectedVendor}
+                    onSelect={(vendor) => handleVendorSelect(vendor?.id || null)}
+                    onAdd={() => setIsCreateVendorOpen(true)}
+                    loading={vendorsLoading}
+                    disabled={isLocked}
+                  />
 
                   {/* Organization mismatch — only when the vendor
                       really carries another organisation.
@@ -1441,9 +1496,9 @@ const ZohoJournalEntryDetail = () => {
                   <FieldCell label="Bill number">
                     <input
                       type="text"
-                      value={journalEntryForm.billNumber}
+                      value={journalEntryForm.referenceNumber}
                       onChange={(e) =>
-                        handleFormChange("billNumber", e.target.value)
+                        handleFormChange("referenceNumber", e.target.value)
                       }
                       placeholder="not on the bill"
                       disabled={isLocked}
@@ -1484,25 +1539,27 @@ const ZohoJournalEntryDetail = () => {
               {/* Line items Section */}
               <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                       <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
                         Line items
                       </h3>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <LinesIncludeGstSwitch
+                        value={linesIncludeGst}
+                        onChange={handleLinesIncludeGstToggle}
+                        disabled={isLocked}
+                      />
                       {/* Consolidate Toggle Switch */}
-                      <div className="flex items-center gap-2 px-2.5 py-1 bg-slate-50 dark:bg-slate-900/60 rounded-md border border-slate-200 dark:border-slate-800">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Consolidate items
-                        </span>
+                      <SwitchPill label="Consolidate items">
                         <Switch
                           value={isConsolidated}
                           onChange={handleConsolidateToggle}
                           disabled={isLocked}
                           activeClass="bg-blue-600"
                         />
-                      </div>
+                      </SwitchPill>
                       <button
                         onClick={addJournalLineItem}
                         disabled={isLocked}
@@ -1531,12 +1588,12 @@ const ZohoJournalEntryDetail = () => {
                   </div>
 
                   {/* Enhanced Line items Table - Scrollable */}
-                  <div className="bg-white rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[400px]">
-                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto min-h-[350px]">
-                      <table className="w-full min-w-[1000px]">
+                  <div className="bg-white rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                      <table className="w-full min-w-[720px]">
                         <thead className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-800/60 sticky top-0 z-10">
                           <tr>
-                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[300px]">
+                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[190px]">
                               Item Details
                             </th>
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
@@ -1596,14 +1653,14 @@ const ZohoJournalEntryDetail = () => {
                               </td>
 
                               <td className="px-3 py-2">
-                                <div
-                                  className={`${
-                                    !item.chart_of_accounts_id && !isLocked
-                                      ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                      : ""
-                                  }`}
+                                <ZohoAddGroup
+                                  onAdd={() => setAccountDialogFor(item.id)}
+                                  addTitle="Create account in Zoho"
+                                  disabled={isLocked}
+                                  missing={!item.chart_of_accounts_id && !isLocked}
                                 >
                                   <SearchableDropdown
+                                    triggerClassName="rounded-r-none"
                                     options={chartOfAccountsData?.results || []}
                                     value={item.chart_of_accounts_id || null}
                                     onChange={(accountId) => {
@@ -1637,17 +1694,7 @@ const ZohoJournalEntryDetail = () => {
                                     )}
                                     className="coa-dropdown"
                                   />
-                                </div>
-                                {!isLocked && !item.chart_of_accounts_id && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setAccountDialogFor(item.id)}
-                                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                                  >
-                                    <Icon icon="heroicons:plus-circle" className="text-xs" />
-                                    New account
-                                  </button>
-                                )}
+                                </ZohoAddGroup>
                               </td>
 
                               {/* Amount */}
@@ -1660,6 +1707,7 @@ const ZohoJournalEntryDetail = () => {
                                     newItems[index] = {
                                       ...item,
                                       amount: e.target.value,
+                                      amount_gross: undefined,
                                     };
                                     setJournalLineItems(newItems);
                                   }}
@@ -1673,6 +1721,12 @@ const ZohoJournalEntryDetail = () => {
                                   min="0"
                                   step="0.01"
                                 />
+                                {item.amount_gross !== undefined &&
+                                  item.amount_gross !== item.amount && (
+                                  <p className="mt-1 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                    {`Gross ${cur}${(parseFloat(item.amount_gross) || 0).toFixed(2)}`}
+                                  </p>
+                                )}
                               </td>
 
                               {/* Debit/Credit Type */}
@@ -1746,271 +1800,179 @@ const ZohoJournalEntryDetail = () => {
                 </div>
               </div>
 
-              {/* Tax and Other Items Section */}
+              {/* GST and the party's own row */}
               <div className="p-5 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-3">
-                </div>
-
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
-                  <div className="space-y-3">
-                    {/* CGST Row */}
-                    <div className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-200 dark:border-slate-800">
-                      <div className="col-span-2">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          CGST:
-                        </span>
-                      </div>
-                      <div className="col-span-5">
-                        <SearchableDropdown
-                          options={chartOfAccountsData?.results || []}
-                          value={taxAndOtherItems.cgstAccountId || null}
-                          onChange={handleCgstAccountSelect}
-                          onClear={handleCgstAccountClear}
-                          placeholder="Select chart of accounts..."
-                          searchPlaceholder="Type to search accounts..."
-                          optionLabelKey="accountName"
-                          optionValueKey="id"
-                          loading={chartOfAccountsLoading}
-                          disabled={isLocked}
-                          renderOption={(account) => (
-                            <div className="flex flex-col py-1">
-                              <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                {account.accountName}
-                              </div>
-                            </div>
-                          )}
-                          className="text-xs"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <select
-                          value={taxAndOtherItems.cgstDebitCredit || "debit"}
-                          onChange={(e) =>
-                            handleTaxAndOtherItemsChange(
-                              "cgstDebitCredit",
-                              e.target.value,
-                            )
-                          }
-                          disabled={isLocked}
-                          className={`${CONTROL} text-center ${
-                            isLocked
-                              ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                              : ""
-                          }`}
-                        >
-                          <option value="debit">Debit</option>
-                          <option value="credit">Credit</option>
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <div className="flex items-center">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                          <input
-                            type="number"
-                            name="cgst"
-                            value={taxSummary.cgst}
-                            onChange={(e) =>
-                              handleTaxSummaryChange("cgst", e.target.value)
-                            }
-                            placeholder="0.00"
+                <div className="flex flex-wrap items-start justify-end gap-4">
+                  <div className="min-w-0 flex-1 basis-56 empty:hidden">
+                    <VoucherNotices
+                      billGst={analysedData?.from?.gst_number}
+                      tallyGst={journalEntryForm.selectedVendor?.gstNo}
+                      partyLabel="vendor"
+                      books="Zoho"
+                    />
+                  </div>
+                  <div className="min-w-0 grow-[3] basis-[500px] max-w-[600px]">
+                    {TAX_ROWS.map(({ key, label }) => (
+                      <TotalLine
+                        stack
+                        key={key}
+                        label={label}
+                        control={
+                          <ZohoAddGroup
+                            onAdd={() => setAccountDialogFor(key)}
+                            addTitle="Create account in Zoho"
                             disabled={isLocked}
-                            className={`${CONTROL_NUM} ${
-                              isLocked
-                                ? "opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800"
-                                : ""
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* SGST Row */}
-                    <div className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-200 dark:border-slate-800">
-                      <div className="col-span-2">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          SGST:
-                        </span>
-                      </div>
-                      <div className="col-span-5">
-                        <SearchableDropdown
-                          options={chartOfAccountsData?.results || []}
-                          value={taxAndOtherItems.sgstAccountId || null}
-                          onChange={handleSgstAccountSelect}
-                          onClear={handleSgstAccountClear}
-                          placeholder="Select chart of accounts..."
-                          searchPlaceholder="Type to search accounts..."
-                          optionLabelKey="accountName"
-                          optionValueKey="id"
-                          loading={chartOfAccountsLoading}
-                          disabled={isLocked}
-                          renderOption={(account) => (
-                            <div className="flex flex-col py-1">
-                              <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                {account.accountName}
-                              </div>
-                            </div>
-                          )}
-                          className="text-xs"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <select
-                          value={taxAndOtherItems.sgstDebitCredit || "debit"}
-                          onChange={(e) =>
-                            handleTaxAndOtherItemsChange(
-                              "sgstDebitCredit",
-                              e.target.value,
-                            )
-                          }
-                          disabled={isLocked}
-                          className={`${CONTROL} text-center ${
-                            isLocked
-                              ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                              : ""
-                          }`}
-                        >
-                          <option value="debit">Debit</option>
-                          <option value="credit">Credit</option>
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <div className="flex items-center">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                          <input
-                            type="number"
-                            name="sgst"
-                            value={taxSummary.sgst}
-                            onChange={(e) =>
-                              handleTaxSummaryChange("sgst", e.target.value)
+                            // A tax row without its account is left out of
+                            // the entry, which then does not balance.
+                            missing={
+                              parseFloat(taxSummary[key]) > 0 &&
+                              !taxAndOtherItems[`${key}AccountId`] &&
+                              !isLocked
                             }
-                            placeholder="0.00"
-                            disabled={isLocked}
-                            className={`${CONTROL_NUM} ${
-                              isLocked
-                                ? "opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800"
-                                : ""
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* IGST Row */}
-                    <div className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-200 dark:border-slate-800">
-                      <div className="col-span-2">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          IGST:
-                        </span>
-                      </div>
-                      <div className="col-span-5">
-                        <SearchableDropdown
-                          options={chartOfAccountsData?.results || []}
-                          value={taxAndOtherItems.igstAccountId || null}
-                          onChange={handleIgstAccountSelect}
-                          onClear={handleIgstAccountClear}
-                          placeholder="Select chart of accounts..."
-                          searchPlaceholder="Type to search accounts..."
-                          optionLabelKey="accountName"
-                          optionValueKey="id"
-                          loading={chartOfAccountsLoading}
-                          disabled={isLocked}
-                          renderOption={(account) => (
-                            <div className="flex flex-col py-1">
-                              <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                {account.accountName}
-                              </div>
-                            </div>
-                          )}
-                          className="text-xs"
-                        />
-                      </div>
-                      <div className="col-span-2">
-                        <select
-                          value={taxAndOtherItems.igstDebitCredit || "debit"}
-                          onChange={(e) =>
-                            handleTaxAndOtherItemsChange(
-                              "igstDebitCredit",
-                              e.target.value,
-                            )
-                          }
-                          disabled={isLocked}
-                          className={`${CONTROL} text-center ${
-                            isLocked
-                              ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                              : ""
-                          }`}
-                        >
-                          <option value="debit">Debit</option>
-                          <option value="credit">Credit</option>
-                        </select>
-                      </div>
-                      <div className="col-span-3">
-                        <div className="flex items-center">
-                          <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                          <input
-                            type="number"
-                            name="igst"
-                            value={taxSummary.igst}
-                            onChange={(e) =>
-                              handleTaxSummaryChange("igst", e.target.value)
-                            }
-                            placeholder="0.00"
-                            disabled={isLocked}
-                            className={`${CONTROL_NUM} ${
-                              isLocked
-                                ? "opacity-60 cursor-not-allowed bg-slate-100 dark:bg-slate-800"
-                                : ""
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Vendor Summary Section */}
-                    <div className="col-span-12 pt-2">
-                      <div className="grid grid-cols-12 gap-3 items-center py-2">
-                        <div className="col-span-2">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Payable to Vendor:
-                          </span>
-                        </div>
-                        <div className="col-span-5">
-                          <div className="space-y-2">
-                            {/* Display Selected Vendor Name */}
-                            {/* <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md text-sm">
-                                                            {journalEntryForm.selectedVendor ? (
-                                                                <div className="flex items-center gap-2">
-                                                                    <svg className="w-4 h-4 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                                                                    </svg>
-                                                                    <div className="font-medium text-blue-900">{journalEntryForm.selectedVendor.companyName}</div>
-                                                                </div>
-                                                            ) : (
-                                                                <span className="text-slate-500 dark:text-slate-400 italic">No vendor selected</span>
-                                                            )}
-                                                        </div> */}
-
-                            {/* Chart of Accounts Dropdown */}
+                          >
                             <SearchableDropdown
+                              triggerClassName="rounded-r-none"
                               options={chartOfAccountsData?.results || []}
-                              value={taxAndOtherItems.vendorAccountId || null}
-                              onChange={handleVendorAccountSelect}
-                              onClear={handleVendorAccountClear}
-                              placeholder="Select chart of accounts..."
+                              value={taxAndOtherItems[`${key}AccountId`] || null}
+                              onChange={(accountId) =>
+                                handleTaxAndOtherItemsChange(
+                                  `${key}AccountId`,
+                                  accountId,
+                                )
+                              }
+                              onClear={() =>
+                                handleTaxAndOtherItemsChange(
+                                  `${key}AccountId`,
+                                  null,
+                                )
+                              }
+                              placeholder={`${label} account`}
                               searchPlaceholder="Type to search accounts..."
                               optionLabelKey="accountName"
                               optionValueKey="id"
                               loading={chartOfAccountsLoading}
                               disabled={isLocked}
-                              renderOption={(account) => (
-                                <div className="flex flex-col py-1">
-                                  <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                    {account.accountName}
-                                  </div>
-                                </div>
-                              )}
-                              className="text-xs"
                             />
+                          </ZohoAddGroup>
+                        }
+                        extra={
+                        <select
+                          value={taxAndOtherItems[`${key}DebitCredit`] || "debit"}
+                          onChange={(e) =>
+                            handleTaxAndOtherItemsChange(
+                              `${key}DebitCredit`,
+                              e.target.value,
+                            )
+                          }
+                          disabled={isLocked}
+                          aria-label={`${label} debit or credit`}
+                          className={`${CONTROL_SELECT} w-[84px]`}
+                          style={CONTROL_SELECT_ARROW}
+                        >
+                          <option value="debit">Debit</option>
+                          <option value="credit">Credit</option>
+                        </select>
+                        }
+                        amount={
+                          <input
+                            type="number"
+                            name={key}
+                            value={taxSummary[key]}
+                            onChange={(e) =>
+                              handleTaxSummaryChange(key, e.target.value)
+                            }
+                            placeholder="0.00"
+                            disabled={isLocked}
+                            aria-label={label}
+                            className={TOTALS_AMOUNT}
+                          />
+                        }
+                      />
+                    ))}
+
+                    <div className="border-t border-slate-200 dark:border-slate-800 mt-1.5 pt-1.5">
+                      {/* The party picked at the top, on the row that
+                          posts to it. One pick, shown in both places. */}
+                      <TotalLine
+                        stack
+                        label="Paid or Payable"
+                        control={
+                          <ZohoAddGroup
+                            onAdd={() => setIsCreateVendorOpen(true)}
+                            addTitle="Create vendor in Zoho"
+                            disabled={isLocked}
+                            missing={isVendorRequired && !isLocked}
+                          >
+                            <SearchableDropdown
+                              triggerClassName="rounded-r-none"
+                              options={vendorsData?.results || []}
+                              value={journalEntryForm.selectedVendor?.id || null}
+                              onChange={handleVendorSelect}
+                              onClear={handleVendorClear}
+                              placeholder="Same party as above"
+                              searchPlaceholder="Type to search vendors..."
+                              optionLabelKey="companyName"
+                              optionValueKey="id"
+                              loading={vendorsLoading}
+                              disabled={isLocked}
+                            />
+                          </ZohoAddGroup>
+                        }
+                        extra={
+                        <select
+                          value={taxAndOtherItems.vendorDebitCredit || "credit"}
+                          onChange={(e) =>
+                            handleTaxAndOtherItemsChange(
+                              "vendorDebitCredit",
+                              e.target.value,
+                            )
+                          }
+                          disabled={isLocked}
+                          aria-label={"Party debit or credit"}
+                          className={`${CONTROL_SELECT} w-[84px]`}
+                          style={CONTROL_SELECT_ARROW}
+                        >
+                          <option value="debit">Debit</option>
+                          <option value="credit">Credit</option>
+                        </select>
+                        }
+                        amount={
+                          <div
+                            className={`${CONTROL_READONLY} flex items-center justify-end font-mono tabular-nums`}
+                          >
+                            {(
+                              parseFloat(journalEntryForm.totalAmount) || 0
+                            ).toLocaleString("en-IN", {
+                              minimumFractionDigits: 2,
+                            })}
+                          </div>
+                        }
+                      />
+                      <TotalLine
+                        stack
+                        label="Account"
+                        control={
+                          <>
+                            <div
+                              className={`rounded-md ${
+                                !taxAndOtherItems.vendorAccountId && !isLocked
+                                  ? "ring-2 ring-rose-300 dark:ring-rose-800"
+                                  : ""
+                              }`}
+                            >
+                              <SearchableDropdown
+                                options={chartOfAccountsData?.results || []}
+                                value={taxAndOtherItems.vendorAccountId || null}
+                                onChange={handleVendorAccountSelect}
+                                onClear={handleVendorAccountClear}
+                                placeholder="e.g. Accounts Payable"
+                                searchPlaceholder="Type to search accounts..."
+                                optionLabelKey="accountName"
+                                optionValueKey="id"
+                                loading={chartOfAccountsLoading}
+                                disabled={isLocked}
+                              />
+                            </div>
                             <SuggestionChip
                               suggestion={suggestions.vendor_coa}
                               filled={!!taxAndOtherItems.vendorAccountId}
@@ -2019,48 +1981,19 @@ const ZohoJournalEntryDetail = () => {
                                 handleVendorAccountSelect(hit.value)
                               }
                             />
-                          </div>
-                        </div>
-                        <div className="col-span-2">
-                          <select
-                            value={
-                              taxAndOtherItems.vendorDebitCredit || "credit"
-                            }
-                            onChange={(e) =>
-                              handleTaxAndOtherItemsChange(
-                                "vendorDebitCredit",
-                                e.target.value,
-                              )
-                            }
-                            disabled={isLocked}
-                            className={`${CONTROL} text-center ${
-                              isLocked
-                                ? "bg-slate-100 dark:bg-slate-800 cursor-not-allowed opacity-60"
-                                : ""
-                            }`}
-                          >
-                            <option value="debit">Debit</option>
-                            <option value="credit">Credit</option>
-                          </select>
-                        </div>
-                        <div className="col-span-3">
-                          <div className="flex items-center">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">
-                              ₹
-                            </span>
-                            <div className={`${CONTROL_READONLY} font-mono tabular-nums text-right`}>
-                              {journalEntryForm.totalAmount
-                                ? parseFloat(
-                                    journalEntryForm.totalAmount,
-                                  ).toLocaleString("en-IN", {
-                                    minimumFractionDigits: 2,
-                                  })
-                                : "0.00"}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                          </>
+                        }
+                      />
                     </div>
+
+                    {/* Verify refuses an entry whose sides differ. */}
+                    <TotalLine
+                      compare
+                      label="Debit less credit"
+                      cur={isBalanced ? "" : cur}
+                      tone={isBalanced ? "ok" : "bad"}
+                      value={isBalanced ? "balanced" : sidesDiffer.toFixed(2)}
+                    />
                   </div>
                 </div>
               </div>
@@ -2111,7 +2044,7 @@ const ZohoJournalEntryDetail = () => {
         organizationId={selectedOrganization?.id}
         contactType="vendor"
         initialName={journalEntryForm.vendorName || analysedData?.from?.name || ""}
-        initialGstNo={journalEntryForm.vendorGST || analysedData?.from?.gstin || ""}
+        initialGstNo={journalEntryForm.vendorGST || analysedData?.from?.gst_number || ""}
         billModule="journal"
         billId={journalEntryId}
         onCreated={handleVendorCreated}
@@ -2121,18 +2054,23 @@ const ZohoJournalEntryDetail = () => {
         open={accountDialogFor !== null}
         onClose={() => setAccountDialogFor(null)}
         organizationId={selectedOrganization?.id}
+        // The party's own name off the bill, not the line's description. A
+        // tax account is named after the tax.
         initialName={
-          journalLineItems.find((item) => item.id === accountDialogFor)
-            ?.item_details || ""
+          accountDialogTax
+            ? `Input ${accountDialogTax.label}`
+            : journalEntryForm.vendorName || analysedData?.from?.name || ""
         }
         /* A debit line on a journal is normally an expense and a credit
            line normally income. Only the dialog's default, which the
            operator can change. */
         defaultAccountType={
-          journalLineItems.find((item) => item.id === accountDialogFor)
+          accountDialogTax
+            ? "other_current_asset"
+            : journalLineItems.find((item) => item.id === accountDialogFor)
             ?.debit_or_credit === "credit"
-            ? "income"
-            : "expense"
+              ? "income"
+              : "expense"
         }
         billModule="journal"
         billId={journalEntryId}

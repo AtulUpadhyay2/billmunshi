@@ -95,7 +95,7 @@ export const menuItems = [
     link: "/zoho/journal-entry",
   },
   {
-    title: "Config",
+    title: "Zoho Settings",
     icon: "heroicons-outline:cog",
     link: "#",
     isHide: true,
@@ -123,13 +123,6 @@ export const menuItems = [
       {
         childtitle: "Customer List",
         childlink: "/zoho/customers",
-      },
-      {
-        // Hidden until 2026-11-15 because the page called an endpoint
-        // nobody had written, so it only ever showed a 404. The endpoint
-        // exists now (zoho/org/<id>/vendor-credits/) and the page works.
-        childtitle: "Vendors Credits",
-        childlink: "/zoho/vendors-credits",
       },
     ],
   },

@@ -171,9 +171,13 @@ export const TotalLine = ({
   // and an operator who added one by mistake had to reload the page.
   onRemove,
   removeTitle,
+  // On a phone, put the label and the picker on lines of their own.
+  stack,
 }) => (
   <div
     className={`flex items-center gap-3 ${
+      stack ? "max-sm:flex-wrap max-sm:justify-end" : ""
+    } ${
       grand
         ? "border-t-2 border-slate-300 dark:border-slate-600 mt-1.5 pt-2"
         : compare
@@ -186,7 +190,9 @@ export const TotalLine = ({
         grand
           ? "text-[13px] font-semibold text-slate-900 dark:text-white"
           : "text-[13px] text-slate-600 dark:text-slate-400"
-      } ${control ? "w-[132px]" : ""}`}
+      } ${control ? "w-[132px]" : ""} ${
+        stack && control ? "max-sm:w-full" : ""
+      }`}
     >
       {label}
       {/* What the tax was worked out on, beside the tax itself. An
@@ -205,7 +211,15 @@ export const TotalLine = ({
       )}
     </span>
 
-    {control && <span className="flex-1 min-w-0">{control}</span>}
+    {control && (
+      <span
+        className={`flex-1 min-w-0 ${
+          stack && extra ? "max-sm:basis-full" : ""
+        }`}
+      >
+        {control}
+      </span>
+    )}
     {extra && <span className="shrink-0">{extra}</span>}
     {!control && <span className="flex-1" />}
 

@@ -6,16 +6,24 @@ import CreateZohoContactDialog from "@/components/zoho/CreateZohoContactDialog";
 import CreateZohoAccountDialog from "@/components/zoho/CreateZohoAccountDialog";
 import BillRecordLayout from "@/components/bills/BillRecordLayout";
 import { currencySymbol } from "@/utils/currency";
+import { compareBillTotal } from "@/utils/taxBase";
 import {
   FLAT_FIELD,
   FieldCell,
   FieldGrid,
-  PARTY_TITLE_SKIN,
-  TotalLine,
   TOTALS_AMOUNT,
   SwitchPill,
 } from "@/components/bills/VoucherFields";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
+import VoucherNotices from "@/components/bills/VoucherNotices";
+import { useBillWarnings } from "@/components/bills/BillWarnings";
+import {
+  LinesIncludeGstSwitch,
+  ZohoAddGroup,
+  ZohoPartyPicker,
+  ZohoTotals,
+  ZohoVoucherTitle,
+} from "@/components/zoho/ZohoVoucherParts";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "@iconify/react";
 import SearchableDropdown from "@/components/ui/SearchableDropdown";
@@ -39,7 +47,11 @@ import { useSelector } from "react-redux";
 import Loading from "@/components/Loading";
 import { globalToast } from "@/utils/toast";
 import { extractErrorData, extractErrorMessage } from "@/utils/apiErrorHandler";
-import { BACKDROP_VIEWER, CONTROL, CONTROL_NUM, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import {
+  BACKDROP_VIEWER,
+  CONTROL_NUM,
+  CONTROL_TEXTAREA,
+} from "@/constants/ui";
 
 // One shared "nothing here yet" object. A fresh `{}` on every render looks
 // like new data to the effect that fills the form.
@@ -75,6 +87,9 @@ const ZohoExpenseBillDetail = () => {
 
   // State for consolidate toggle
   const [isConsolidated, setIsConsolidated] = useState(false);
+
+  // The amounts on the bill already contain the GST.
+  const [linesIncludeGst, setLinesIncludeGst] = useState(false);
 
   // State for TDS/TCS selection
   const [selectedTdsTcs, setSelectedTdsTcs] = useState(null);
@@ -194,6 +209,13 @@ const ZohoExpenseBillDetail = () => {
   // verified again. What closes the voucher for editing is it having
   // been posted, because after that the figures are history.
   const isLocked = isSynced; // Only truly locked after sync
+
+  // Duplicate, or somebody else's bill: said on opening, before Verify.
+  const {
+    blocked: warningBlocked,
+    warningGate,
+    warningChips,
+  } = useBillWarnings(expenseBillData);
 
   // Validation helper functions
   const isVendorRequired = !billForm.selectedVendor;
@@ -494,6 +516,22 @@ const ZohoExpenseBillDetail = () => {
     }
   };
 
+  const handleLinesIncludeGstToggle = () => setLinesIncludeGst((on) => !on);
+
+  // What the lines come to, against the total typed beside them. It
+  // blocks nothing; Zoho works its own total out from the lines.
+  const linesTotal = expenseItems.reduce(
+    (sum, item) => sum + (parseFloat(item.amount) || 0),
+    0,
+  );
+  const computedTotal = linesIncludeGst
+    ? linesTotal
+    : linesTotal +
+      (parseFloat(taxSummaryForm.cgst) || 0) +
+      (parseFloat(taxSummaryForm.sgst) || 0) +
+      (parseFloat(taxSummaryForm.igst) || 0);
+  const totalMatch = compareBillTotal(billForm.totalAmount, computedTotal);
+
   // Handle tax summary changes
   const handleTaxSummaryChange = (field, value) => {
     setTaxSummaryForm((prev) => ({ ...prev, [field]: value }));
@@ -565,6 +603,7 @@ const ZohoExpenseBillDetail = () => {
       // Initialize consolidate status from zoho_bill
       const consolidateStatus = zoho?.consolidate || false;
       setIsConsolidated(consolidateStatus);
+      setLinesIncludeGst(zoho?.lines_include_gst === true);
 
       // Initialize expense items from zoho_bill.products or consolidate_prod based on consolidate status
       const sourceProducts =
@@ -678,6 +717,7 @@ const ZohoExpenseBillDetail = () => {
           billForm.selectedVendor?.companyName || "vendor"
         }.`,
       consolidate: isConsolidated,
+      lines_include_gst: linesIncludeGst,
       created_at: zohoBillData?.created_at || now,
       // Send items to the appropriate key based on consolidate status
       ...(isConsolidated
@@ -894,9 +934,10 @@ const ZohoExpenseBillDetail = () => {
 
   return (
     <div className="space-y-3">
+      {warningGate}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
             onClick={handleBackClick}
@@ -905,16 +946,13 @@ const ZohoExpenseBillDetail = () => {
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
-              {billInfo?.bill_munshi_name || billInfo?.billmunshiName || "Expense bill"}
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {billInfo?.status ? `Status: ${billInfo.status}` : "Expense bill detail"}
-            </p>
-          </div>
+          <ZohoVoucherTitle
+            type="Expense"
+            bill={billInfo}
+            warningChips={warningChips}
+          />
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
             onClick={() => navigate(`/zoho/expense-bill/${expenseBillData?.previous_bill}`)}
@@ -957,11 +995,13 @@ const ZohoExpenseBillDetail = () => {
           <button
             type="button"
             onClick={handleSave}
-            disabled={isVerifying || isLocked || hasValidationErrors()}
+            disabled={warningBlocked || isVerifying || isLocked || hasValidationErrors()}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 ring-1 ring-blue-100 dark:ring-blue-900/60 hover:bg-blue-100 dark:hover:bg-blue-950/60 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={
               isVerifying
                 ? "Verifying…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isSynced
                   ? "Bill already synced"
                   : hasValidationErrors()
@@ -977,11 +1017,13 @@ const ZohoExpenseBillDetail = () => {
           <button
             type="button"
             onClick={handleSync}
-            disabled={isSyncing || isLocked || billInfo?.status !== "Verified"}
+            disabled={warningBlocked || isSyncing || isLocked || billInfo?.status !== "Verified"}
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-md shadow-blue-600/20 hover:shadow-lg hover:shadow-blue-600/25 ring-1 ring-blue-700/20 transition-all cursor-pointer"
             title={
               isSyncing
                 ? "Syncing…"
+                : warningBlocked
+                  ? "Proceed with the warning first"
                 : isLocked
                   ? "Bill already synced"
                   : billInfo?.status !== "Verified"
@@ -1229,63 +1271,16 @@ const ZohoExpenseBillDetail = () => {
               <div className="px-5 pt-4 pb-3 flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1">
-                    Paid to
+                    Paid to <span className="text-rose-500">*</span>
                   </div>
-                  <div
-                    className={`${
-                      isVendorRequired && !isLocked
-                        ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                        : ""
-                    }`}
-                  >
-                    <SearchableDropdown
-                      options={vendorsData?.results || []}
-                      value={billForm.selectedVendor?.id || null}
-                      onChange={handleVendorSelect}
-                      onClear={handleVendorClear}
-                      placeholder="Search and select vendor..."
-                      searchPlaceholder="Type to search vendors..."
-                      optionLabelKey="companyName"
-                      optionValueKey="id"
-                      loading={vendorsLoading}
-                      disabled={isLocked}
-                      renderOption={(vendor) => (
-                        <div className="flex flex-col py-1">
-                          <div className="font-medium text-slate-900 dark:text-white text-sm">
-                            {vendor.companyName}
-                          </div>
-                          {vendor.gstNo && (
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
-                              GST: {vendor.gstNo}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      className="mb-2"
-                    />
-                  </div>
-
-                  {/* The vendor this bill needs may not exist in Zoho
-                      at all. Offered whenever none is picked, not only
-                      when the list is empty: a workspace with 200
-                      vendors and not this one is the common case. */}
-                  {!isLocked && !billForm.selectedVendor && (
-                    <div className="mt-2 flex items-center justify-between gap-2 p-2 rounded-md bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                        {vendorsData?.results?.length === 0 && !vendorsLoading
-                          ? "No vendors synced from Zoho yet."
-                          : "Not in the list?"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsCreateVendorOpen(true)}
-                        className="inline-flex items-center gap-1 shrink-0 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                      >
-                        <Icon icon="heroicons:plus-circle" className="text-xs" />
-                        Create vendor in Zoho
-                      </button>
-                    </div>
-                  )}
+                  <ZohoPartyPicker
+                    parties={vendorsData?.results}
+                    value={billForm.selectedVendor}
+                    onSelect={(vendor) => handleVendorSelect(vendor?.id || null)}
+                    onAdd={() => setIsCreateVendorOpen(true)}
+                    loading={vendorsLoading}
+                    disabled={isLocked}
+                  />
 
                   {/* Organization mismatch — only when the vendor
                       really carries another organisation.
@@ -1346,7 +1341,7 @@ const ZohoExpenseBillDetail = () => {
                 </div>
 
                 <FieldGrid>
-                  <FieldCell label="Paid through account">
+                  <FieldCell label="Paid through account" required>
                     <div
                       className={
                         isAccountRequired && !isLocked
@@ -1440,25 +1435,27 @@ const ZohoExpenseBillDetail = () => {
               {/* Expense Items Section */}
               <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                       <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-700 dark:text-slate-300">
                         Expense Items
                       </h3>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <LinesIncludeGstSwitch
+                        value={linesIncludeGst}
+                        onChange={handleLinesIncludeGstToggle}
+                        disabled={isLocked}
+                      />
                       {/* Consolidate Toggle Switch */}
-                      <div className="flex items-center gap-2 px-2.5 py-1 bg-slate-50 dark:bg-slate-900/60 rounded-md border border-slate-200 dark:border-slate-800">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Consolidate items
-                        </span>
+                      <SwitchPill label="Consolidate items">
                         <Switch
                           value={isConsolidated}
                           onChange={handleConsolidateToggle}
                           disabled={isLocked}
                           activeClass="bg-blue-600"
                         />
-                      </div>
+                      </SwitchPill>
                       <button
                         onClick={addExpenseItem}
                         disabled={isLocked}
@@ -1487,12 +1484,12 @@ const ZohoExpenseBillDetail = () => {
                   </div>
 
                   {/* Enhanced Expense Items Table - Scrollable */}
-                  <div className="bg-white rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm min-h-[400px]">
-                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto min-h-[350px]">
-                      <table className="w-full min-w-[1000px]">
+                  <div className="bg-white rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                      <table className="w-full min-w-[720px]">
                         <thead className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-800/60 sticky top-0 z-10">
                           <tr>
-                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[300px]">
+                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[190px]">
                               Notes
                             </th>
                             <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[200px]">
@@ -1511,7 +1508,7 @@ const ZohoExpenseBillDetail = () => {
                                 searchPlaceholder="Type to search accounts..."
                               />
                             </th>
-                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[150px]">
+                            <th className="px-3 py-2 text-left text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[125px]">
                               Taxes <span className="text-red-500">*</span>
                             </th>
                             <th className="px-3 py-2 text-right text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-[0.12em] border-b border-slate-200 dark:border-slate-800 min-w-[120px]">
@@ -1553,14 +1550,14 @@ const ZohoExpenseBillDetail = () => {
 
                               {/* Chart of Accounts */}
                               <td className="px-3 py-2">
-                                <div
-                                  className={`${
-                                    !item.chart_of_accounts_id && !isLocked
-                                      ? "ring-2 ring-rose-300 dark:ring-rose-800 rounded-md"
-                                      : ""
-                                  }`}
+                                <ZohoAddGroup
+                                  onAdd={() => setAccountDialogFor(item.id)}
+                                  addTitle="Create account in Zoho"
+                                  disabled={isLocked}
+                                  missing={!item.chart_of_accounts_id && !isLocked}
                                 >
                                   <SearchableDropdown
+                                    triggerClassName="rounded-r-none"
                                     options={billLineAccounts(chartOfAccountsData?.results)}
                                     value={item.chart_of_accounts_id || null}
                                     onChange={(accountId) => {
@@ -1594,17 +1591,7 @@ const ZohoExpenseBillDetail = () => {
                                     )}
                                     className="coa-dropdown"
                                   />
-                                </div>
-                                {!isLocked && !item.chart_of_accounts_id && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setAccountDialogFor(item.id)}
-                                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                                  >
-                                    <Icon icon="heroicons:plus-circle" className="text-xs" />
-                                    New account
-                                  </button>
-                                )}
+                                </ZohoAddGroup>
                               </td>
 
                               {/* Taxes */}
@@ -1720,112 +1707,43 @@ const ZohoExpenseBillDetail = () => {
                 </div>
               </div>
 
-              {/* Tax Summary Section */}
-              <div className="p-5 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2 mb-3">
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Left Column - Tax Details */}
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        CGST:
-                      </span>
-                      <div className="flex items-center">
-                        <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                        <input
-                          type="number"
-                          name="cgst"
-                          value={taxSummaryForm.cgst}
-                          onChange={(e) =>
-                            handleTaxSummaryChange("cgst", e.target.value)
-                          }
-                          placeholder="0.00"
-                          disabled={isLocked}
-                          className={`w-24 px-2 py-1 text-right border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-mono font-semibold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                            isLocked ? "opacity-60 cursor-not-allowed" : ""
-                          }`}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        SGST:
-                      </span>
-                      <div className="flex items-center">
-                        <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                        <input
-                          type="number"
-                          name="sgst"
-                          value={taxSummaryForm.sgst}
-                          onChange={(e) =>
-                            handleTaxSummaryChange("sgst", e.target.value)
-                          }
-                          placeholder="0.00"
-                          disabled={isLocked}
-                          className={`w-24 px-2 py-1 text-right border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-mono font-semibold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                            isLocked ? "opacity-60 cursor-not-allowed" : ""
-                          }`}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        IGST:
-                      </span>
-                      <div className="flex items-center">
-                        <span className="text-xs text-slate-500 dark:text-slate-400 mr-1.5">₹</span>
-                        <input
-                          type="number"
-                          name="igst"
-                          value={taxSummaryForm.igst}
-                          onChange={(e) =>
-                            handleTaxSummaryChange("igst", e.target.value)
-                          }
-                          placeholder="0.00"
-                          disabled={isLocked}
-                          className={`w-24 px-2 py-1 text-right border border-slate-200 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 text-sm font-mono font-semibold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                            isLocked ? "opacity-60 cursor-not-allowed" : ""
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Column - Total */}
-                  <div className="flex items-center justify-center">
-                    <div className="rounded-lg bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60 p-4 w-full">
-                      <div className="text-center">
-                        <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-400 mb-1.5">
-                          Total Amount
-                        </div>
-                        <div className="flex items-center justify-center">
-                          <span className="text-lg font-bold text-blue-700 dark:text-blue-400 mr-1">
-                            ₹
-                          </span>
-                          <input
-                            type="number"
-                            name="totalAmount"
-                            value={billForm.totalAmount}
-                            onChange={(e) =>
-                              handleFormChange("totalAmount", e.target.value)
-                            }
-                            placeholder="0.00"
-                            disabled={isLocked}
-                            className={`w-32 px-2 py-1 text-center text-base font-bold font-mono text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900/60 rounded-md bg-white dark:bg-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
-                              isLocked ? "opacity-60 cursor-not-allowed" : ""
-                            }`}
-                          />
-                        </div>
-                        <div className="text-[10px] text-blue-700/80 dark:text-blue-400/80 mt-1">
-                          Including all taxes
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              {/* Totals */}
+              <ZohoTotals
+                cur={cur}
+                locked={isLocked}
+                notices={
+                  <VoucherNotices
+                    billGst={analysedData?.from?.gst_number}
+                    tallyGst={billForm.selectedVendor?.gstNo}
+                    partyLabel="vendor"
+                    books="Zoho"
+                  />
+                }
+                linesTotal={linesTotal}
+                includeGst={linesIncludeGst}
+                taxes={taxSummaryForm}
+                onTaxChange={handleTaxSummaryChange}
+                total={billForm.totalAmount}
+                totalInput={
+                  <input
+                    type="number"
+                    name="totalAmount"
+                    value={billForm.totalAmount}
+                    onChange={(e) =>
+                      handleFormChange("totalAmount", e.target.value)
+                    }
+                    placeholder="0.00"
+                    disabled={isLocked}
+                    aria-label="Total amount"
+                    className={TOTALS_AMOUNT}
+                  />
+                }
+                match={totalMatch}
+                matchLabel={
+                  linesIncludeGst ? "Lines come to" : "Lines and GST come to"
+                }
+                matchValue={computedTotal}
+              />
 
               {/* Notes Section */}
               <div className="p-5">
@@ -1873,7 +1791,7 @@ const ZohoExpenseBillDetail = () => {
         organizationId={selectedOrganization?.id}
         contactType="vendor"
         initialName={billForm.vendorName || analysedData?.from?.name || ""}
-        initialGstNo={billForm.vendorGST || analysedData?.from?.gstin || ""}
+        initialGstNo={billForm.vendorGST || analysedData?.from?.gst_number || ""}
         billModule="expense"
         billId={billId}
         onCreated={handleVendorCreated}
@@ -1883,10 +1801,8 @@ const ZohoExpenseBillDetail = () => {
         open={accountDialogFor !== null}
         onClose={() => setAccountDialogFor(null)}
         organizationId={selectedOrganization?.id}
-        initialName={
-          expenseItems.find((item) => item.id === accountDialogFor)
-            ?.item_details || ""
-        }
+        // The party's own name off the bill, not the line's description.
+        initialName={billForm.vendorName || analysedData?.from?.name || ""}
         defaultAccountType="expense"
         billModule="expense"
         billId={billId}

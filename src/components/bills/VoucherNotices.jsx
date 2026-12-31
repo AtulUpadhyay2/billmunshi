@@ -25,7 +25,7 @@ import Icon from "@/components/ui/Icon";
  * not something they can act on. The mismatch itself is, so only that
  * is said.
  */
-const VoucherNotices = ({ billGst, tallyGst, partyLabel = "party", source = "invoice" }) => {
+const VoucherNotices = ({ billGst, tallyGst, partyLabel = "party", source = "invoice", books = "Tally" }) => {
   const read = (billGst || "").trim();
   const onFile = (tallyGst || "").trim();
   if (!read || !onFile) return null;
@@ -39,13 +39,13 @@ const VoucherNotices = ({ billGst, tallyGst, partyLabel = "party", source = "inv
       />
       <div className="min-w-0">
         <div className="font-semibold">
-          {`GSTIN from the ${source} doesn't match Tally`}
+          {`GSTIN from the ${source} doesn't match ${books}`}
         </div>
         {/* One above the other, so the differing characters line up. */}
         <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
           <dt>Read from {source}</dt>
           <dd className="font-mono whitespace-nowrap">{read}</dd>
-          <dt>Tally {partyLabel} GST</dt>
+          <dt>{books} {partyLabel} GST</dt>
           <dd className="font-mono whitespace-nowrap">{onFile}</dd>
         </dl>
       </div>
