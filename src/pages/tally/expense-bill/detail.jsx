@@ -264,9 +264,10 @@ const TallyExpenseBillDetail = () => {
     // auto-computed ``tds`` amount (subtotal × rate / 100). Not persisted
     // as its own backend field; re-derived on load from tds / subtotal.
     tdsRate: 0,
-    // "TDS" or "TCS". A voucher has one of the two; the amount, rate,
-    // ledger and side of either sit in the ``tds*`` keys.
-    tdsType: "TDS",
+    // "TDS", "TCS", or null while neither box is ticked. A voucher has one
+    // of the two; the amount, rate, ledger and side of either sit in the
+    // ``tds*`` keys.
+    tdsType: null,
     igstLedgerId: null,
     cgstLedgerId: null,
     sgstLedgerId: null,
@@ -661,10 +662,15 @@ const TallyExpenseBillDetail = () => {
   const isIgstLedgerRequired = () =>
     gstLinesOfTypeWithoutLedger("IGST").length > 0;
 
-  const isTdsLedgerRequired = () => {
-    const tdsAmount = parseFloat(taxSummaryForm.tds || 0);
-    return tdsAmount > 0 && !taxSummaryForm.tdsLedgerId;
-  };
+  // Ticking TDS or TCS makes its rate and ledger mandatory. A bill can carry
+  // a TDS amount at a rate the list does not have; that amount stands.
+  const isTdsRateRequired = () =>
+    !!taxSummaryForm.tdsType &&
+    !parseFloat(taxSummaryForm.tdsRate) &&
+    !parseFloat(taxSummaryForm.tds);
+
+  const isTdsLedgerRequired = () =>
+    !!taxSummaryForm.tdsType && !taxSummaryForm.tdsLedgerId;
 
   const isOtherAdjustmentLedgerRequired = () => {
     const otherAdjustmentAmount = parseFloat(
@@ -744,6 +750,7 @@ const TallyExpenseBillDetail = () => {
     isCgstLedgerRequired() ||
     isSgstLedgerRequired() ||
     isIgstLedgerRequired() ||
+    isTdsRateRequired() ||
     isTdsLedgerRequired() ||
     isOtherAdjustmentLedgerRequired() ||
     isRoundOffLedgerRequired() ||
@@ -780,10 +787,9 @@ const TallyExpenseBillDetail = () => {
     if (isCgstLedgerRequired()) errors.push(missingGstLedgerMessage("CGST"));
     if (isSgstLedgerRequired()) errors.push(missingGstLedgerMessage("SGST"));
     if (isIgstLedgerRequired()) errors.push(missingGstLedgerMessage("IGST"));
+    if (isTdsRateRequired()) errors.push(`Select a ${taxSummaryForm.tdsType} rate`);
     if (isTdsLedgerRequired())
-      errors.push(
-        `${taxSummaryForm.tdsType} ledger is required when ${taxSummaryForm.tdsType} amount > 0`,
-      );
+      errors.push(`Select a ${taxSummaryForm.tdsType} ledger`);
     if (isOtherAdjustmentLedgerRequired())
       errors.push(
         "Other adjustment ledger is required when adjustment amount > 0",
@@ -1120,6 +1126,11 @@ const TallyExpenseBillDetail = () => {
         vendorGST: "",
       });
 
+      // Neither box is ticked unless the voucher has a TDS or TCS amount.
+      const loadedTdsType = parseFloat(tally?.tds || data?.tds || 0)
+        ? tally?.tds_tcs_type || "TDS"
+        : null;
+
       // Initialize Tax Summary Form
       setTaxSummaryForm({
         igst: tally?.igst || data?.igst || "",
@@ -1129,11 +1140,11 @@ const TallyExpenseBillDetail = () => {
         // Placeholder — replaced below once ``sourceItems`` (and thus the
         // subtotal) is known. Kept here so the key always exists.
         tdsRate: 0,
-        tdsType: tally?.tds_tcs_type || "TDS",
+        tdsType: loadedTdsType,
         igstLedgerId: tally?.igst_taxes || null,
         cgstLedgerId: tally?.cgst_taxes || null,
         sgstLedgerId: tally?.sgst_taxes || null,
-        tdsLedgerId: tally?.tds_taxes || null,
+        tdsLedgerId: (loadedTdsType && tally?.tds_taxes) || null,
         igstDebitCredit: tally?.igst_debit_or_credit || "debit",
         cgstDebitCredit: tally?.cgst_debit_or_credit || "debit",
         sgstDebitCredit: tally?.sgst_debit_or_credit || "debit",
@@ -1475,6 +1486,7 @@ const TallyExpenseBillDetail = () => {
       // Match TDS ledger by ID (if available in future)
       if (
         tallyAnalysedData.tds_taxes &&
+        taxSummaryForm.tdsType &&
         !taxSummaryForm.tdsLedgerId &&
         !cleared.has("tds")
       ) {
@@ -2268,8 +2280,9 @@ const TallyExpenseBillDetail = () => {
 
   // The two have different rates, ledgers and sides, so switching starts
   // clean: TDS is withheld from the vendor, TCS is added to what we owe.
-  const handleTdsTypeChange = (type) => {
-    if (type === taxSummaryForm.tdsType) return;
+  // Ticking the chosen one again leaves neither.
+  const handleTdsTypeChange = (ticked) => {
+    const type = ticked === taxSummaryForm.tdsType ? null : ticked;
     userClearedLedgersRef.current.add("tds");
     setTaxSummaryForm((prev) => ({
       ...prev,
@@ -2641,7 +2654,7 @@ const TallyExpenseBillDetail = () => {
             ledger: tdsLedger?.name || "",
             ledger_id: tdsLedger?.id || null,
             debit_or_credit: taxSummaryForm.tdsDebitCredit || "debit",
-            type: taxSummaryForm.tdsType,
+            type: taxSummaryForm.tdsType || "TDS",
             // Saved for TCS. The TDS rate is worked out again on load
             // from tds / subtotal.
             rate: parseFloat(taxSummaryForm.tdsRate) || 0,
@@ -4295,7 +4308,7 @@ const TallyExpenseBillDetail = () => {
                         : "Total with GST";
                   const tdsRateOptions = [
                     { label: "None", value: 0 },
-                    ...TDS_TCS_RATES[tdsType].map((rate) => ({
+                    ...(TDS_TCS_RATES[tdsType] || []).map((rate) => ({
                       label: `${rate}%`,
                       value: rate,
                     })),
@@ -4384,9 +4397,7 @@ const TallyExpenseBillDetail = () => {
                                 {type}
                               </label>
                             ))}
-                            {parseFloat(taxSummaryForm.tds || 0) > 0 && (
-                              <span className="text-rose-500">*</span>
-                            )}
+                            {tdsType && <span className="text-rose-500">*</span>}
                           </div>
                           <div className="flex items-center gap-1.5">
                             <select
@@ -4394,9 +4405,13 @@ const TallyExpenseBillDetail = () => {
                               onChange={(e) =>
                                 handleTdsRateChange(e.target.value)
                               }
-                              disabled={isLocked}
+                              disabled={isLocked || !tdsType}
                               title={`Amount = ${tdsBaseLabel} × rate`}
-                              className="w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer"
+                              className={`w-14 shrink-0 px-1 py-1.5 text-xs text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 disabled:cursor-not-allowed appearance-none cursor-pointer ${
+                                isTdsRateRequired() && !isLocked
+                                  ? "ring-2 ring-rose-300 dark:ring-rose-800"
+                                  : ""
+                              }`}
                             >
                               {tdsRateOptions.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -4414,7 +4429,7 @@ const TallyExpenseBillDetail = () => {
                           <div className="min-w-0">
                           <QuickAddGroup
                             kind="ledger"
-                            disabled={isLocked}
+                            disabled={isLocked || !tdsType}
                             ledgerDefaultParent="Duties & Taxes"
                             ledgerTitle={`Add New ${tdsType} Ledger`}
                             title="Ledger not in the list? Create one"
@@ -4431,15 +4446,15 @@ const TallyExpenseBillDetail = () => {
                               onChange={handleTdsLedgerSelect}
                               onClear={handleTdsLedgerClear}
                               placeholder={
-                                parseFloat(taxSummaryForm.tds || 0) > 0
+                                tdsType
                                   ? `Select ${tdsType} ledger*`
-                                  : `Select ${tdsType} ledger`
+                                  : "Select ledger"
                               }
                               searchPlaceholder={`Search ${tdsType} ledger…`}
                               optionLabelKey="name"
                               optionValueKey="id"
                               loading={tdsLedgersLoading}
-                              disabled={isLocked}
+                              disabled={isLocked || !tdsType}
                               renderOption={(ledger) => (
                                 <div className="flex flex-col py-1">
                                   <div className="font-medium text-slate-900 dark:text-white text-sm">
@@ -4467,7 +4482,7 @@ const TallyExpenseBillDetail = () => {
                                 e.target.value,
                               )
                             }
-                            disabled={isLocked}
+                            disabled={isLocked || !tdsType}
                             className={selectCls}
                             style={{
                               backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E")`,
