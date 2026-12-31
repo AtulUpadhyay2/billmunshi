@@ -119,7 +119,7 @@ const BillRecordLayout = ({
           <div
             className={
               scan && scanOpen
-                ? "grid gap-0 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,480px)_minmax(0,1fr)]"
+                ? "grid gap-0 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]"
                 : "grid grid-cols-1"
             }
           >

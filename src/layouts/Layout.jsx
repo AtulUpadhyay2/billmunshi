@@ -104,9 +104,14 @@ const Layout = () => {
             region scroll the whole page (header, toolbar and sticky table
             head included) instead of just the table body. */}
         <main className="content-wrapper flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-50 dark:bg-slate-950 px-3.5 md:px-5 py-3.5 md:py-4 pb-24 md:pb-4">
+          {/* 1600px left 200px of the window unused on a 1920 monitor
+              while the bill record's line-items table, which wants
+              1270px, was being clipped in a column that only had 1076.
+              1800 hands that back. Still capped, because a full-bleed
+              line of text across a 2560 monitor is unreadable. */}
           <div
             className={`h-full ${
-              contentWidth === "boxed" ? "container mx-auto" : "max-w-400 mx-auto"
+              contentWidth === "boxed" ? "container mx-auto" : "max-w-450 mx-auto"
             }`}
           >
             <Suspense fallback={<Loading />}>
