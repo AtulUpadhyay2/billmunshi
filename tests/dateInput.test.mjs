@@ -10,7 +10,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDayLabel } from "../src/utils/dateInput.js";
+import { formatDayLabel, validateDateInput } from "../src/utils/dateInput.js";
 
 test("a bare date reads as that day, whatever the viewer's timezone", () => {
   assert.equal(formatDayLabel("2026-12-01"), "Dec 1, 2026");
@@ -59,4 +59,32 @@ test("the caller's locale is kept — dd/mm must not become mm/dd", () => {
       { day: "2-digit", month: "2-digit", year: "numeric" }, "en-GB"),
     "01/12/2026",
   );
+});
+
+test("validateDateInput accepts a real date and refuses an impossible one", () => {
+  assert.equal(validateDateInput("2026-02-28"), true);
+  assert.equal(validateDateInput("2024-02-29"), true, "2024 is a leap year");
+  assert.equal(validateDateInput("2026-02-29"), false, "2026 is not");
+  assert.equal(validateDateInput("2026-04-31"), false, "April has 30 days");
+  assert.equal(validateDateInput("2026-13-01"), false);
+  assert.equal(validateDateInput("2026-00-10"), false);
+});
+
+test("validateDateInput treats an absent date as valid, not as an error", () => {
+  // A bill that carries no due date must still be saveable.
+  assert.equal(validateDateInput(""), true);
+  assert.equal(validateDateInput(null), true);
+  assert.equal(validateDateInput(undefined), true);
+});
+
+test("validateDateInput rejects anything that is not YYYY-MM-DD", () => {
+  assert.equal(validateDateInput("19-05-2026"), false);
+  assert.equal(validateDateInput("2026-5-19"), false);
+  assert.equal(validateDateInput("2026-05-19T00:00:00Z"), false);
+  assert.equal(validateDateInput("not a date"), false);
+});
+
+test("validateDateInput rejects a year that is a typo rather than a date", () => {
+  assert.equal(validateDateInput("0202-05-19"), false);
+  assert.equal(validateDateInput("2026-05-19"), true);
 });

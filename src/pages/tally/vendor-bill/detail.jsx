@@ -73,6 +73,9 @@ import { GST_RATE_PERCENTS, gstRateLabel, gstRateOptionsFor, LEGACY_GST_RATE_PER
 import { useDeleteTallyVendorBill } from "@/services/tally/tallyVendorBillService";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 
+import EditableTaxAmount from "@/components/tally/EditableTaxAmount";
+import { validateDateInput } from "@/utils/dateInput";
+import { isPdfUrl } from "@/utils/fileType";
 import { flattenGroupedLedgers } from "@/utils/tallyLedgerOptions";
 
 // One shared "nothing here yet" object. A fresh `{}` on every render looks
@@ -230,83 +233,6 @@ const computeLineTax = (
     sgst: half.toFixed(2),
     igst: "0.00",
   };
-};
-
-/**
- * Number input that lets the user type freely.
- *
- * The naive ``value={Number(value).toFixed(2)}`` pattern is hostile to
- * typing — every keystroke re-renders, snaps the displayed value back
- * to a 2-dp formatted string, and resets the caret. Intermediate states
- * like ``2.``, ``2.5`` or an empty cell during clear+retype become
- * impossible to land on.
- *
- * This wrapper keeps a local ``draft`` string while focused so the user
- * sees exactly what they typed. ``onCommit`` fires on blur (or Enter),
- * passing the parsed numeric string to the parent. While unfocused,
- * the input reflects the parent ``value`` formatted to 2 decimals.
- *
- * Geometry (``px-2 py-1.5 text-xs``) is deliberately identical to the
- * native selects and the ``size="sm"`` ledger dropdowns it sits beside in
- * the tax tables, so every control in a row is the same height.
- */
-const EditableTaxAmount = ({ value, disabled, onCommit }) => {
-  const formatted = Number(value || 0).toFixed(2);
-  const [draft, setDraft] = useState(formatted);
-  const [focused, setFocused] = useState(false);
-
-  // When the parent-driven value changes (e.g. another cell triggered a
-  // redistribution), sync the draft — but ONLY if the user isn't
-  // currently typing into this input.
-  useEffect(() => {
-    if (!focused) setDraft(formatted);
-  }, [formatted, focused]);
-
-  const commit = () => {
-    setFocused(false);
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      onCommit("0");
-      setDraft("0.00");
-      return;
-    }
-    const parsed = Number(trimmed);
-    if (Number.isNaN(parsed)) {
-      // Revert to last known good value.
-      setDraft(formatted);
-      return;
-    }
-    // Commit the same number the box shows. Previously the full-precision
-    // value went into state while the cell rendered a 2-dp rounding of it,
-    // so typing 100.005 displayed 100.01 but submitted 100.005.
-    const rounded = parsed.toFixed(2);
-    onCommit(rounded);
-    setDraft(rounded);
-  };
-
-  return (
-    <input
-      type="text"
-      inputMode="decimal"
-      value={draft}
-      disabled={disabled}
-      onFocus={(e) => {
-        setFocused(true);
-        e.target.select();
-      }}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          setDraft(formatted);
-          e.currentTarget.blur();
-        }
-      }}
-      className={CONTROL_NUM}
-    />
-  );
 };
 
 const TallyVendorBillDetail = () => {
@@ -1389,29 +1315,6 @@ const TallyVendorBillDetail = () => {
     if (isRoundOffLedgerRequired())
       errors.push("Round-off ledger is required when round-off amount is set");
     return errors;
-  };
-
-  // Date validation helper function
-  const validateDateInput = (dateString) => {
-    if (!dateString) return true; // Allow empty dates
-
-    // Check if the date string is in valid format (YYYY-MM-DD)
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(dateString)) return false;
-
-    const [year, month, day] = dateString.split("-").map(Number);
-
-    // Validate year (between 1900 and 2100)
-    if (year < 1900 || year > 2100) return false;
-
-    // Validate month (1-12)
-    if (month < 1 || month > 12) return false;
-
-    // Validate day based on month
-    const daysInMonth = new Date(year, month, 0).getDate();
-    if (day < 1 || day > daysInMonth) return false;
-
-    return true;
   };
 
   // Handle date input changes.
@@ -3663,15 +3566,6 @@ const TallyVendorBillDetail = () => {
     setIsFullscreen(!isFullscreen);
   };
 
-  // Check if file is PDF
-  const isPDF = (fileUrl) => {
-    return (
-      fileUrl &&
-      (fileUrl.toLowerCase().includes(".pdf") ||
-        fileUrl.toLowerCase().includes("pdf"))
-    );
-  };
-
   // Handle verification success/error
   useEffect(() => {
     if (verificationStatus === "success") {
@@ -3684,7 +3578,7 @@ const TallyVendorBillDetail = () => {
   // Keyboard shortcuts for zoom and fullscreen
   useEffect(() => {
     const handleKeyPress = (e) => {
-      if (!billInfo?.file || isPDF(billInfo.file)) {
+      if (!billInfo?.file || isPdfUrl(billInfo.file)) {
         // For PDF, only handle Escape key for fullscreen
         if (e.key === "Escape" && isFullscreen) {
           e.preventDefault();
@@ -4043,7 +3937,7 @@ const TallyVendorBillDetail = () => {
                     </h3>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       {/* Keyboard Shortcuts Info */}
-                      {!isPDF(billInfo.file) && (
+                      {!isPdfUrl(billInfo.file) && (
                         <div className="relative group">
                           <button className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-gray-200 transition-colors">
                             <svg
@@ -4074,7 +3968,7 @@ const TallyVendorBillDetail = () => {
                       )}
 
                       {/* Zoom Controls - only for images */}
-                      {!isPDF(billInfo.file) && (
+                      {!isPdfUrl(billInfo.file) && (
                         <>
                           <button
                             onClick={handleZoomOut}
@@ -4166,7 +4060,7 @@ const TallyVendorBillDetail = () => {
 
                   {/* Scrollable Content Area */}
                   <div className="flex-1 overflow-auto bg-white">
-                    {isPDF(billInfo.file) ? (
+                    {isPdfUrl(billInfo.file) ? (
                       // PDF Viewer
                       <iframe
                         src={billInfo.file}
@@ -5946,7 +5840,7 @@ const TallyVendorBillDetail = () => {
                     analysedData.invoiceNumber ||
                     "Unknown"}
                 </h3>
-                {!isPDF(billInfo.file) && (
+                {!isPdfUrl(billInfo.file) && (
                   <div className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-2 backdrop-blur-sm">
                     <button
                       onClick={handleZoomOut}
@@ -6040,7 +5934,7 @@ const TallyVendorBillDetail = () => {
               className="flex-1 overflow-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              {isPDF(billInfo.file) ? (
+              {isPdfUrl(billInfo.file) ? (
                 <iframe
                   src={billInfo.file}
                   className="w-full h-full border-0"

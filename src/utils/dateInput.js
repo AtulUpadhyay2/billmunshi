@@ -66,3 +66,29 @@ export const formatDayLabel = (raw, options, locale) => {
   if (Number.isNaN(parsed.getTime())) return "";
   return parsed.toLocaleDateString(locale, opts);
 };
+
+/**
+ * Is this a real calendar date in YYYY-MM-DD form?
+ *
+ * An empty value counts as valid — the detail pages use this to decide whether
+ * to block a save, and a date the bill genuinely does not carry is not an
+ * error. Rejects impossible days (31 April, 29 February in a common year) by
+ * asking the calendar, not by a table.
+ *
+ * Years outside 1900-2100 are rejected: in practice they are a typo in the
+ * year field, not a voucher from the last century.
+ */
+export const validateDateInput = (dateString) => {
+  if (!dateString) return true;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) return false;
+
+  const [year, month, day] = dateString.split("-").map(Number);
+  if (year < 1900 || year > 2100) return false;
+  if (month < 1 || month > 12) return false;
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+  if (day < 1 || day > daysInMonth) return false;
+
+  return true;
+};
