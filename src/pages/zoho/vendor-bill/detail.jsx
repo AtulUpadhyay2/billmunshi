@@ -1,4 +1,5 @@
 import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
+import HorizontalScrollArea from "@/components/HorizontalScrollArea";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -1360,6 +1361,20 @@ const ZohoVendorBillDetail = () => {
             <Icon icon={isVerifying ? "heroicons:arrow-path" : "heroicons:check-badge"} className={`text-sm ${isVerifying ? "animate-spin" : ""}`} />
             {isVerifying ? "Verifying…" : vendorBillData?.status === "Verified" ? "Re-verify" : "Verify"}
           </button>
+          {/* The reason a greyed-out Verify is greyed out. It was
+              only ever in the button's title, which needs a hover on a
+              disabled control — nothing at all on a touch screen. The
+              first blocker only: the rest are already ringed in red on
+              the fields themselves. */}
+          {!isSynced && !isVerifying && hasValidationErrors() && (
+            <span
+              data-blocking-reason
+              className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
+              title={getValidationErrorMessages().join(" · ")}
+            >
+              {getValidationErrorMessages()[0]}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleSync}
@@ -1763,7 +1778,10 @@ const ZohoVendorBillDetail = () => {
               </div>
 
               {/* Product Information Section */}
-              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
+              <div
+                data-wide
+                className="relative p-5 border-b border-slate-200 dark:border-slate-800"
+              >
                 {/* Products Section */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1812,7 +1830,7 @@ const ZohoVendorBillDetail = () => {
 
                   {/* Enhanced Products Table - Scrollable */}
                   <div className="bg-white rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                    <HorizontalScrollArea className="overflow-x-auto max-h-[600px] overflow-y-auto">
                       <table className="w-full min-w-[1000px]">
                         <thead className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-800 dark:to-slate-800/60 sticky top-0 z-10">
                           <tr>
@@ -1973,6 +1991,7 @@ const ZohoVendorBillDetail = () => {
                               <td className="px-3 py-2 text-center">
                                 <input
                                   type="checkbox"
+                                  aria-label={`Reverse charge on line ${index + 1}`}
                                   checked={product.reverse_charge_tax_id}
                                   onChange={(e) =>
                                     handleProductChange(
@@ -2094,7 +2113,7 @@ const ZohoVendorBillDetail = () => {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </HorizontalScrollArea>
 
                     {/* Products Summary */}
                     <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">

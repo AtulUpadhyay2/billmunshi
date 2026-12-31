@@ -103,6 +103,30 @@ export default defineConfig({
 
   plugins: [react(), injectCsp()],
 
+  /**
+   * The dev API is proxied rather than called across origins.
+   *
+   * The refresh token is an httpOnly, SameSite=Lax cookie. With the
+   * SPA on localhost:5173 and the API on 127.0.0.1:8000 those are two
+   * different sites, so the browser withheld the cookie from every
+   * refresh POST and the dev session was silently dropped the moment
+   * the 30-minute access token expired. Behind this proxy the API is
+   * same-origin whichever host the dev server is opened on, which is
+   * also how nginx serves it in production.
+   */
+  server: {
+    proxy: {
+      "/api": {
+        target: process.env.VITE_DEV_API_TARGET || "http://127.0.0.1:8000",
+        changeOrigin: false,
+      },
+      "/media": {
+        target: process.env.VITE_DEV_API_TARGET || "http://127.0.0.1:8000",
+        changeOrigin: false,
+      },
+    },
+  },
+
   build: {
     rollupOptions: {
       output: {

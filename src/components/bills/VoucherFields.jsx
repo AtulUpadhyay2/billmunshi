@@ -292,6 +292,12 @@ export const SwitchPill = ({ label, title, children }) => (
     >
       {label}
     </span>
-    {children}
+    {/* The pill holds the switch's name, so the control itself had
+        none: a screen reader read every one of them as a bare
+        checkbox. Hand it down rather than repeating it at each call
+        site, where it would drift from the visible text. */}
+    {React.isValidElement(children) && !children.props.ariaLabel
+      ? React.cloneElement(children, { ariaLabel: label })
+      : children}
   </div>
 );

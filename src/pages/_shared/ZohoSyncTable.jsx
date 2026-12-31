@@ -99,8 +99,12 @@ const ZohoSyncTable = ({
       return;
     }
     try {
-      await syncMutation(orgId);
-      toast.success(`${title} synced successfully`);
+      const res = await syncMutation(orgId);
+      // The server already counts what came back, and says so when
+      // nothing did. Printing a fixed "synced successfully" over a
+      // zero-row pull reads as a success that never happened.
+      const detail = res?.data?.detail || res?.detail;
+      toast.success(detail || `${title} synced successfully`);
       refetch();
     } catch (err) {
       toast.error(

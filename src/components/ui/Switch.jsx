@@ -5,6 +5,7 @@ const Swicth = ({
   prevIcon,
   nextIcon,
   label,
+  ariaLabel,
   id,
   disabled,
   value,
@@ -31,8 +32,12 @@ const Swicth = ({
           className="hidden"
           checked={value}
           onChange={onChange}
-          htmlFor={id}
           disabled={disabled}
+          // Most callers put the switch's name in a sibling <span>
+          // rather than in `label`, which leaves the input with no
+          // accessible name at all. `htmlFor` was on the input, where
+          // it does nothing but warn.
+          aria-label={ariaLabel || label}
         />
         <div
           className={`relative inline-flex h-6 w-[46px] ltr:mr-3 rtl:ml-3 items-center rounded-full transition-all duration-150

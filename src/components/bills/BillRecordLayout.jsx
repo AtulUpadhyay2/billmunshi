@@ -115,28 +115,27 @@ const BillRecordLayout = ({
           hasToolbar ? "" : "border-t rounded-t-xl"
         }`}
       >
-        {(
-          <div
-            className={
-              scan && scanOpen
-                ? "grid gap-0 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,480px)_minmax(0,1fr)]"
-                : "grid grid-cols-1"
-            }
-          >
-            {scan && scanOpen && (
-              /* Sticky, so the document stays put while the voucher
-                 beside it scrolls. Today it scrolls away exactly when
-                 the operator needs to read a figure off it. */
-              <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 lg:sticky lg:top-4 lg:self-start min-w-0 p-2.5">
-                {scan}
-              </aside>
-            )}
-            <div className="min-w-0">
-              {notice && <div className="px-4 md:px-5 pt-3 md:pt-3.5">{notice}</div>}
-              {children}
-            </div>
+        {/* The scan floats rather than sitting in a grid column.
+            Under the grid every section of the voucher was confined to
+            the remaining ~1,030px, and the line-items table needs
+            1,270px: four columns ran off the edge on a 1,512px laptop
+            and the operator had to scroll sideways to reach Amount and
+            Actions. Floated, the header fields still sit beside the
+            document, while anything a page marks `data-wide` — the
+            line-items table — clears the float and gets the full width
+            of the page. Still sticky, so the document stays put while
+            the voucher beside it scrolls. */}
+        <div className="bill-record-body">
+          {scan && scanOpen && (
+            <aside className="border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 lg:sticky lg:top-4 min-w-0 p-2.5 lg:float-left lg:w-[400px] xl:w-[480px]">
+              {scan}
+            </aside>
+          )}
+          <div className="min-w-0">
+            {notice && <div className="px-4 md:px-5 pt-3 md:pt-3.5">{notice}</div>}
+            {children}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

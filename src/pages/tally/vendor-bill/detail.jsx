@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import HorizontalScrollArea from "@/components/HorizontalScrollArea";
 import { useBillWarnings } from "@/components/bills/BillWarnings";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
@@ -4122,6 +4123,20 @@ const TallyVendorBillDetail = () => {
             <Icon icon={isVerifying ? "heroicons:arrow-path" : "heroicons:check-badge"} className={`text-sm ${isVerifying ? "animate-spin" : ""}`} />
             {isVerifying ? "Verifying…" : isLocked ? "Verified" : "Verify"}
           </button>
+          {/* The reason a greyed-out Verify is greyed out. It was
+              only ever in the button's title, which needs a hover on a
+              disabled control — nothing at all on a touch screen. The
+              first blocker only: the rest are already ringed in red on
+              the fields themselves. */}
+          {!isVerifying && hasValidationErrors() && (
+            <span
+              data-blocking-reason
+              className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
+              title={getValidationErrorMessages().join(" · ")}
+            >
+              {getValidationErrorMessages()[0]}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleSync}
@@ -4698,7 +4713,10 @@ const TallyVendorBillDetail = () => {
               </div>
 
               {/* Product Information Section */}
-              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
+              <div
+                data-wide
+                className="relative p-5 border-b border-slate-200 dark:border-slate-800"
+              >
                 {/* Products Section */}
                 <div>
                   <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
@@ -4734,6 +4752,7 @@ const TallyVendorBillDetail = () => {
                           Lines include GST
                         </span>
                         <Switch
+                          ariaLabel="Lines include GST"
                           value={billSummaryForm.linesIncludeGst}
                           onChange={() => {
                             const v = !billSummaryForm.linesIncludeGst;
@@ -4753,7 +4772,7 @@ const TallyVendorBillDetail = () => {
                       <div className="flex items-center gap-2 h-8 px-2.5 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800">
                         <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                           Reverse charge
-                        </span>
+</span>
                         {/* A switch, not the two-segment toggle used on
                             discount and freight. Those are two readings
                             of the same document and neither is a
@@ -4761,6 +4780,7 @@ const TallyVendorBillDetail = () => {
                             off, and it sits beside Consolidate, which
                             is already a switch. */}
                         <Switch
+                          ariaLabel="Reverse charge"
                           value={vendorForm.reverseCharge}
                           // Switch hands its onChange the raw event, not
                           // a boolean, so the new value is derived here
@@ -4777,6 +4797,7 @@ const TallyVendorBillDetail = () => {
                           Consolidate Items
                         </span>
                         <Switch
+                          ariaLabel="Consolidate Items"
                           value={isConsolidated}
                           onChange={handleConsolidateToggle}
                           disabled={isLocked}
@@ -4792,6 +4813,7 @@ const TallyVendorBillDetail = () => {
                           Inventory
                         </span>
                         <Switch
+                          ariaLabel="Inventory"
                           value={inventoryEnabled}
                           onChange={() => setEnableInventory(!inventoryEnabled)}
                           disabled={isLocked}
@@ -4836,7 +4858,7 @@ const TallyVendorBillDetail = () => {
                       fold, which is why it read as missing. The
                       scroller below still caps a long bill. */}
                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                    <HorizontalScrollArea className="overflow-x-auto max-h-[600px] overflow-y-auto">
                       <datalist id="tally-stock-units">
                         {unitSuggestions.map((unit) => (
                           <option key={unit} value={unit} />
@@ -5333,7 +5355,7 @@ const TallyVendorBillDetail = () => {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </HorizontalScrollArea>
 
                     {/* Products Summary */}
                     <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">

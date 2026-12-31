@@ -1224,6 +1224,20 @@ const ZohoSalesBillDetail = () => {
             <Icon icon={isVerifying ? "heroicons:arrow-path" : "heroicons:check-badge"} className={`text-sm ${isVerifying ? "animate-spin" : ""}`} />
             {isVerifying ? "Verifying…" : salesBillData?.status === "Verified" ? "Re-verify" : "Verify"}
           </button>
+          {/* The reason a greyed-out Verify is greyed out. It was
+              only ever in the button's title, which needs a hover on a
+              disabled control — nothing at all on a touch screen. The
+              first blocker only: the rest are already ringed in red on
+              the fields themselves. */}
+          {!isSynced && !isVerifying && hasValidationErrors() && (
+            <span
+              data-blocking-reason
+              className="hidden lg:inline text-[11px] font-medium text-rose-600 dark:text-rose-400 max-w-[18rem] truncate"
+              title={getValidationErrorMessages().join(" · ")}
+            >
+              {getValidationErrorMessages()[0]}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleSync}
@@ -1490,7 +1504,10 @@ const ZohoSalesBillDetail = () => {
               </div>
 
               {/* Product Information Section */}
-              <div className="relative p-5 border-b border-slate-200 dark:border-slate-800">
+              <div
+                data-wide
+                className="relative p-5 border-b border-slate-200 dark:border-slate-800"
+              >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
