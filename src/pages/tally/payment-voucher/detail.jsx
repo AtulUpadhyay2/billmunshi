@@ -51,7 +51,7 @@ import { TDS_TCS_RATES, sidedAmount, tdsTcsBase } from "@/utils/tdsTcs";
 import { QuickAddGroup } from "@/components/tally/QuickAddMaster";
 import { tallySyncWithMastersGuard } from "@/utils/tallySyncGuard";
 import useUnsavedEdits from "@/hooks/useUnsavedEdits";
-import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
+import { BACKDROP_VIEWER, BADGE, BTN_PRIMARY, BTN_SECONDARY, BTN_SOFT, CONTROL, CONTROL_NUM, CONTROL_NUM_COMPACT, CONTROL_SELECT, CONTROL_SELECT_ARROW, CONTROL_TEXTAREA, CONTROL_VALIDATED } from "@/constants/ui";
 import {
   GST_RATE_PERCENTS,
   gstRateLabel,
@@ -4076,6 +4076,7 @@ const TallyPaymentVoucherDetail = () => {
 
                                   {/* Amount — typing-friendly editable */}
                                   <EditableTaxAmount
+                                    className={CONTROL_NUM_COMPACT}
                                     value={line.amount}
                                     disabled={isLocked}
                                     onCommit={(v) =>

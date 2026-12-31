@@ -59,6 +59,21 @@ export const CONTROL_NUM =
   `w-full h-8 px-2 text-xs font-mono tabular-nums text-right ${SKIN} ${NO_SPINNER}`;
 
 /**
+ * Numeric input for the GST-line tables on the journal vouchers.
+ *
+ * Padding-sized rather than `h-8`, because the native selects and the
+ * `size="sm"` ledger dropdowns it sits beside in those tables are padding-sized
+ * too; a fixed 32px box next to them leaves the row's controls mismatched.
+ * Use CONTROL_NUM everywhere else.
+ */
+export const CONTROL_NUM_COMPACT =
+  "w-full px-2 py-1.5 text-xs font-mono text-right bg-white dark:bg-slate-900 " +
+  "border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none " +
+  "focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 hover:border-slate-300 " +
+  "disabled:bg-slate-100 dark:disabled:bg-slate-800 disabled:cursor-not-allowed " +
+  "disabled:opacity-60";
+
+/**
  * Native `<select>`. `appearance-none` plus `CONTROL_SELECT_ARROW` (below)
  * because the platform arrow ignores our font size and sits at a different
  * inset in every browser.

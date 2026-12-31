@@ -15,10 +15,13 @@ import { CONTROL_NUM } from "@/constants/ui";
  * value; Escape reverts. While unfocused the input reflects the parent
  * ``value`` formatted to 2 decimals.
  *
- * One copy, shared by all five Tally detail pages. The three journal pages
- * carried their numeric styling inline, from before the record-page redesign;
- * they now get ``CONTROL_NUM`` like every other numeric input, so a row's
- * controls are all one height again.
+ * One copy, shared by all five Tally detail pages.
+ *
+ * Geometry is the caller's choice and it matters. ``CONTROL_NUM`` (the
+ * default) is a fixed 32px box, right for the summary tables. The GST-line
+ * tables on the journal vouchers need ``CONTROL_NUM_COMPACT`` instead: the
+ * native selects and ``size="sm"`` dropdowns beside it there are
+ * padding-sized, and a 32px box leaves the row mismatched.
  */
 const EditableTaxAmount = ({
   value,
