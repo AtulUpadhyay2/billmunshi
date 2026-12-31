@@ -1,0 +1,375 @@
+{
+  "config": {
+    "success": true,
+    "message": "Tally configuration retrieved successfully",
+    "data": {
+      "id": "44444444-4444-4444-4444-000000000004",
+      "tally_product_allow_sync": false,
+      "gst_parents": [
+        "44444444-4444-4444-4444-000000000003"
+      ],
+      "purchase_expense_parents": [
+        "44444444-4444-4444-4444-000000000008",
+        "44444444-4444-4444-4444-000000000005",
+        "44444444-4444-4444-4444-000000000002"
+      ],
+      "adhoc_parents": [
+        "44444444-4444-4444-4444-000000000008",
+        "44444444-4444-4444-4444-000000000002"
+      ],
+      "balance_sheet_parents": [
+        "44444444-4444-4444-4444-000000000015"
+      ],
+      "igst_parents": [
+        "44444444-4444-4444-4444-000000000003"
+      ],
+      "cgst_parents": [
+        "44444444-4444-4444-4444-000000000003"
+      ],
+      "sgst_parents": [
+        "44444444-4444-4444-4444-000000000003"
+      ],
+      "vendor_parents": [
+        "44444444-4444-4444-4444-000000000015"
+      ],
+      "chart_of_accounts_parents": [
+        "44444444-4444-4444-4444-000000000008",
+        "44444444-4444-4444-4444-000000000005",
+        "44444444-4444-4444-4444-000000000002"
+      ],
+      "chart_of_accounts_expense_parents": [
+        "44444444-4444-4444-4444-000000000008",
+        "44444444-4444-4444-4444-000000000002"
+      ],
+      "tds_parents": [
+        "44444444-4444-4444-4444-000000000003"
+      ],
+      "payment_parents": [
+        "44444444-4444-4444-4444-000000000009",
+        "44444444-4444-4444-4444-000000000000"
+      ],
+      "round_off_parents": [
+        "44444444-4444-4444-4444-000000000008"
+      ],
+      "cess_parents": [
+        "44444444-4444-4444-4444-000000000008"
+      ],
+      "discount_parents": [
+        "44444444-4444-4444-4444-000000000008"
+      ],
+      "freight_parents": [
+        "44444444-4444-4444-4444-000000000008"
+      ],
+      "customer_parents": [
+        "44444444-4444-4444-4444-000000000012"
+      ],
+      "sales_coa_parents": [
+        "44444444-4444-4444-4444-000000000010"
+      ],
+      "receipt_parents": [
+        "44444444-4444-4444-4444-000000000009",
+        "44444444-4444-4444-4444-000000000000"
+      ],
+      "rcm_parents": [
+        "44444444-4444-4444-4444-000000000001"
+      ],
+      "cess_ledger": null,
+      "discount_ledger": "44444444-4444-4444-4444-000000000013",
+      "freight_ledger": "44444444-4444-4444-4444-000000000006",
+      "round_off_ledger": "44444444-4444-4444-4444-000000000011",
+      "tds_ledger": "44444444-4444-4444-4444-000000000014",
+      "discount_ledger_name": "Discount Received",
+      "freight_ledger_name": "Freight & Cartage",
+      "round_off_ledger_name": "Round Off",
+      "tds_ledger_name": "TDS Payable",
+      "cess_ledger_sales": null,
+      "discount_ledger_sales": "44444444-4444-4444-4444-000000000007",
+      "freight_ledger_sales": null,
+      "round_off_ledger_sales": "44444444-4444-4444-4444-000000000011",
+      "tds_ledger_sales": "44444444-4444-4444-4444-000000000014",
+      "discount_ledger_sales_name": "Discount Allowed",
+      "round_off_ledger_sales_name": "Round Off",
+      "tds_ledger_sales_name": "TDS Payable",
+      "gst_parent_names": [
+        "Duties & Taxes"
+      ],
+      "purchase_expense_parent_names": [
+        "Indirect Expenses",
+        "Purchase Accounts",
+        "Direct Expenses"
+      ],
+      "adhoc_parent_names": [
+        "Indirect Expenses",
+        "Direct Expenses"
+      ],
+      "balance_sheet_parent_names": [
+        "Sundry Creditors"
+      ],
+      "igst_parent_names": [
+        "Duties & Taxes"
+      ],
+      "cgst_parent_names": [
+        "Duties & Taxes"
+      ],
+      "sgst_parent_names": [
+        "Duties & Taxes"
+      ],
+      "vendor_parent_names": [
+        "Sundry Creditors"
+      ],
+      "coa_parent_names": [
+        "Indirect Expenses",
+        "Purchase Accounts",
+        "Direct Expenses"
+      ],
+      "expense_coa_parent_names": [
+        "Indirect Expenses",
+        "Direct Expenses"
+      ],
+      "tds_parent_names": [
+        "Duties & Taxes"
+      ],
+      "payment_parent_names": [
+        "Bank Accounts",
+        "Cash-in-Hand"
+      ],
+      "round_off_parent_names": [
+        "Indirect Expenses"
+      ],
+      "cess_parent_names": [
+        "Indirect Expenses"
+      ],
+      "discount_parent_names": [
+        "Indirect Expenses"
+      ],
+      "freight_parent_names": [
+        "Indirect Expenses"
+      ],
+      "customer_parent_names": [
+        "Sundry Debtors"
+      ],
+      "sales_coa_parent_names": [
+        "Sales Accounts"
+      ],
+      "receipt_parent_names": [
+        "Bank Accounts",
+        "Cash-in-Hand"
+      ],
+      "rcm_parent_names": [
+        "Duties & Taxes - RCM"
+      ]
+    }
+  },
+  "masters": {
+    "success": true,
+    "message": "Data retrieved successfully",
+    "organization": {
+      "id": "44444444-4444-4444-4444-000000000000",
+      "name": "Northwind Traders"
+    },
+    "stock_items": [
+      {
+        "id": "44444444-4444-4444-4444-000000000005",
+        "master_id": null,
+        "alter_id": null,
+        "name": "LIZOMED I V",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000007",
+        "master_id": null,
+        "alter_id": null,
+        "name": "CIPRO 100ML IV",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000008",
+        "master_id": null,
+        "alter_id": null,
+        "name": "METROGYL IV INJ",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000004",
+        "master_id": null,
+        "alter_id": null,
+        "name": "A4 COPIER PAPER 75GSM",
+        "parent": "Primary",
+        "unit": "REAM",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000006",
+        "master_id": null,
+        "alter_id": null,
+        "name": "TONER CARTRIDGE",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000002",
+        "master_id": null,
+        "alter_id": null,
+        "name": "ANNUAL MAINTENANCE CONTRACT",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000001",
+        "master_id": null,
+        "alter_id": null,
+        "name": "EXHIBITION STALL SPACE",
+        "parent": "Primary",
+        "unit": "SQM",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000003",
+        "master_id": null,
+        "alter_id": null,
+        "name": "SECURITY SERVICE",
+        "parent": "Primary",
+        "unit": "NOS",
+        "category": null,
+        "gst_applicable": "True",
+        "item_code": null,
+        "alias": null,
+        "company": null
+      }
+    ],
+    "stock_items_count": 8
+  },
+  "gstRateMappings": {
+    "success": true,
+    "data": [
+      {
+        "id": "44444444-4444-4444-4444-000000000002",
+        "rate": "0.00",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-11-14T23:51:24.302076+05:30",
+        "updated_at": "2026-12-31T15:50:27.912161+05:30"
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000005",
+        "rate": "0.25",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-12-31T15:49:00.942549+05:30",
+        "updated_at": "2026-12-31T15:50:27.914681+05:30"
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000003",
+        "rate": "3.00",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-12-31T15:49:00.951981+05:30",
+        "updated_at": "2026-12-31T15:50:27.916450+05:30"
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000004",
+        "rate": "5.00",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-11-14T23:51:24.305048+05:30",
+        "updated_at": "2026-12-31T15:50:27.918108+05:30"
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000000",
+        "rate": "18.00",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-11-14T23:51:24.306745+05:30",
+        "updated_at": "2026-12-31T15:50:27.919578+05:30"
+      },
+      {
+        "id": "44444444-4444-4444-4444-000000000001",
+        "rate": "40.00",
+        "cgst_ledger": null,
+        "sgst_ledger": null,
+        "igst_ledger": null,
+        "cgst_output_ledger": null,
+        "sgst_output_ledger": null,
+        "igst_output_ledger": null,
+        "created_at": "2026-11-14T23:51:24.309036+05:30",
+        "updated_at": "2026-12-31T15:50:27.921245+05:30"
+      }
+    ]
+  },
+  "permissions": {
+    "role": "ADMIN",
+    "permissions": [
+      "analyse_bills",
+      "approve_bills",
+      "delete_bills",
+      "edit_bills",
+      "export_reports",
+      "manage_masters",
+      "manage_members",
+      "manage_settings",
+      "move_bills",
+      "sync_bills",
+      "trash_bills",
+      "upload_bills",
+      "verify_bills",
+      "view_bills"
+    ],
+    "require_bill_approval": false
+  }
+}

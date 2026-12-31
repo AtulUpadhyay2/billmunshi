@@ -1,0 +1,146 @@
+{
+  "id": "22222222-2222-2222-2222-222222222222",
+  "bill_munshi_name": "20261023TP00004",
+  "file": "/media/harness/tallyPaymentVoucher.pdf",
+  "file_type": "Single Invoice/File",
+  "analysed_data": {
+    "to": {
+      "name": "Lata Swarup",
+      "address": "Giridih",
+      "gst_number": ""
+    },
+    "tds": 0,
+    "cgst": 0,
+    "from": {
+      "name": "Kailash Hospital",
+      "address": "Housing Colony, Dhanbad",
+      "gst_number": ""
+    },
+    "igst": 0,
+    "sgst": 0,
+    "total": 500.0,
+    "dueDate": "",
+    "expenses": [
+      {
+        "amount": 500.0,
+        "category": "Test/Diagnostic",
+        "description": "Digital X-Ray"
+      }
+    ],
+    "dateIssued": "2026-08-18",
+    "_ocr_sanity": {
+      "ok": true,
+      "drift": 0.0,
+      "message": "",
+      "drift_pct": 0.0
+    },
+    "invoiceNumber": "IN/26-27/170339",
+    "_extraction_checks": [
+      {
+        "code": "no_items",
+        "message": "No line items were found."
+      }
+    ]
+  },
+  "status": "Verified",
+  "process": true,
+  "uploaded_by": 7,
+  "uploaded_by_username": "harness",
+  "organization_name": "Harness Org",
+  "tally_synced": false,
+  "tally_sync_message": "",
+  "created_at": "2026-10-23T23:44:43.138869+05:30",
+  "updated_at": "2026-10-23T23:44:43.138881+05:30",
+  "analyzed_bill": {
+    "id": "33333333-3333-3333-3333-000000000010",
+    "selected_bill": "33333333-3333-3333-3333-000000000006",
+    "selected_bill_name": "20261023TP00004",
+    "vendor": "33333333-3333-3333-3333-000000000005",
+    "vendor_name": "Western Trade Chamber",
+    "payment_mode": "33333333-3333-3333-3333-000000000004",
+    "payment_mode_name": "HDFC Bank",
+    "voucher": "IN/26-27/170339",
+    "bill_no": "IN/26-27/170339",
+    "bill_date": "2026-08-18",
+    "voucher_date": "2026-12-07",
+    "due_date": "2026-08-18",
+    "total": "500.00",
+    "vendor_amount": "500.00",
+    "vendor_debit_or_credit": "credit",
+    "igst": "90.00",
+    "igst_taxes": "33333333-3333-3333-3333-000000000003",
+    "igst_debit_or_credit": "debit",
+    "cgst": "0.00",
+    "cgst_taxes": null,
+    "cgst_debit_or_credit": "debit",
+    "sgst": "0.00",
+    "sgst_taxes": null,
+    "sgst_debit_or_credit": "debit",
+    "tds": "0.00",
+    "tds_taxes": null,
+    "tds_debit_or_credit": "credit",
+    "other_adjustment": "0.00",
+    "other_adjustment_taxes": null,
+    "other_adjustment_debit_or_credit": "debit",
+    "round_off": "0.00",
+    "round_off_taxes": null,
+    "round_off_debit_or_credit": "debit",
+    "note": "AI Analyzed Payment Bill with Automation",
+    "consolidate": false,
+    "is_reverse_charge": true,
+    "lines_include_gst": false,
+    "input_not_eligible": false,
+    "tds_tcs_type": "TDS",
+    "tcs_rate": null,
+    "products": [
+      {
+        "id": "33333333-3333-3333-3333-000000000008",
+        "item_details": "Digital X-Ray",
+        "chart_of_accounts": "33333333-3333-3333-3333-000000000007",
+        "chart_of_accounts_name": "Office Rent",
+        "amount": "500.00",
+        "debit_or_credit": "debit",
+        "created_at": "2026-10-23T23:47:47.040874+05:30"
+      }
+    ],
+    "created_at": "2026-10-23T23:47:47.039086+05:30",
+    "gst_type": "IGST",
+    "currency": "INR",
+    "exchange_rate": "1.000000",
+    "exchange_rate_source": "base",
+    "exchange_rate_reference": "",
+    "exchange_rate_at": null,
+    "consolidate_prod": [],
+    "gst_lines": [
+      {
+        "id": "33333333-3333-3333-3333-000000000011",
+        "rate": "18%",
+        "tax_type": "IGST",
+        "amount": 90.0,
+        "ledger_id": "33333333-3333-3333-3333-000000000003",
+        "ledger": "33333333-3333-3333-3333-000000000003",
+        "ledger_name": "IGST (Input) @ 18%",
+        "debit_or_credit": "debit"
+      },
+      {
+        "id": "33333333-3333-3333-3333-000000000009",
+        "rate": "RCM 18%",
+        "tax_type": "IGST",
+        "amount": 90.0,
+        "ledger_id": "33333333-3333-3333-3333-000000000002",
+        "ledger": "33333333-3333-3333-3333-000000000002",
+        "ledger_name": "IGST RCM @ 28%",
+        "debit_or_credit": "credit"
+      }
+    ]
+  },
+  "next_bill": "33333333-3333-3333-3333-000000000001",
+  "previous_bill": null,
+  "suggestions": {},
+  "is_duplicate": false,
+  "duplicate_description": "No duplicates found",
+  "duplicate_score": 0.0,
+  "duplicate_matched_bills": [],
+  "bill_belong_your_org": false,
+  "description": "This payment bill is issued to Lata Swarup (GST No: not found), doesn't agree with the organization name or GST no."
+}

@@ -332,9 +332,14 @@ const TallyReceiptVoucherDetail = () => {
   // dropdown offered, so the field rendered blank and outlined red on
   // a bill that was verified and complete.
   //
-  // The expense list is kept as a fallback for an organisation that
-  // has configured expense parents but not sales ones, so nobody loses
-  // the dropdown they have today.
+  // The expense list is NOT a fallback for the line ledger. An
+  // organisation with no sales parents configured sees an empty picker,
+  // not the expense chart under an "Income Ledger" label — offering
+  // expense accounts there posts money received against an expense
+  // account, and nothing on screen says so. Empty is visible, and the
+  // "Ledger not in the list? Create one" link is right beside the field.
+  // The expense list is still read below, for the adjustment rows, which
+  // genuinely span both sides of the chart.
   const { data: incomeLedgersData, isLoading: incomeLedgersLoading } =
     useGetTallySalesLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
@@ -343,9 +348,7 @@ const TallyReceiptVoucherDetail = () => {
     useGetTallyExpenseChartOfAccountsLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
-  const hasIncomeLedgers =
-    Object.keys(incomeLedgersData?.grouped_ledgers || {}).length > 0;
-  const ledgersData = hasIncomeLedgers ? incomeLedgersData : expenseLedgersData;
+  const ledgersData = incomeLedgersData;
   const ledgersLoading = incomeLedgersLoading || expenseLedgersLoading;
 
   // The ADJUSTMENT rows are not line ledgers.

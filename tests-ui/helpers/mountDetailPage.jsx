@@ -114,9 +114,11 @@ function makeStore(organization) {
 export function fakeApi(fixtures) {
   const keys = Object.keys(fixtures).sort((a, b) => b.length - a.length);
   const unmatched = [];
+  const requested = [];
 
   const handler = async (config) => {
     const url = typeof config === "string" ? config : config?.url || "";
+    requested.push(url);
     const key = keys.find((k) => url.includes(k));
     if (key === undefined) {
       unmatched.push(url);
@@ -128,6 +130,9 @@ export function fakeApi(fixtures) {
   };
 
   handler.unmatched = unmatched;
+  // Every URL the page asked for, in order. A page that renders nothing
+  // is usually a page whose first request never went out.
+  handler.requested = requested;
   return handler;
 }
 
@@ -181,6 +186,31 @@ export function captureConsoleErrors() {
     seen.push(args.map(String).join(" "));
   });
   return { seen, restore: () => spy.mockRestore() };
+}
+
+/**
+ * Wait until the page has actually drawn the bill, not merely mounted.
+ *
+ * The first version of this waited for the absence of the word
+ * "loading" and passed instantly, because these pages render a brand
+ * splash while the query is in flight rather than that word. Every
+ * assertion after it then ran against an empty shell: the eleven-page
+ * render table reported green while each page had drawn nothing but
+ * "Billmunshi". A mutation that throws on mount still failed it, which
+ * is what hid the hole.
+ *
+ * ``bill_munshi_name`` is the anchor because all eleven responses carry
+ * it and every page prints it in its header.
+ */
+export async function settled(screen, waitFor, expect, billMunshiName) {
+  await waitFor(
+    () => {
+      expect(
+        screen.getAllByText(new RegExp(billMunshiName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).length,
+      ).toBeGreaterThan(0);
+    },
+    { timeout: 5000 },
+  );
 }
 
 export function expectNoRenderErrors(captured, expect) {
