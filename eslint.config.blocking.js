@@ -63,8 +63,18 @@ const reactCrashes = {
   "react/no-is-mounted": "error",
 };
 
+// This config enables a narrow subset of the rules, so every
+// `eslint-disable` written for the advisory config looks unused from
+// here. Reporting those would mean ~37 warnings on a passing gate,
+// which is how a gate stops being read — and `--fix` would delete
+// directives the advisory run still needs.
+const keepOtherConfigsDirectives = {
+  linterOptions: { reportUnusedDisableDirectives: "off" },
+};
+
 export default [
   { ignores },
+  keepOtherConfigsDirectives,
   { ...browserFiles, rules: { ...crashes, ...reactCrashes } },
   { ...nodeFiles, rules: crashes },
   { ...vitestFiles, rules: { ...crashes, ...reactCrashes } },
