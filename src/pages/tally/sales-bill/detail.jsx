@@ -73,6 +73,8 @@ import { GST_RATE_PERCENTS, gstRateLabel, gstRateOptionsFor, LEGACY_GST_RATE_PER
 import { useDeleteTallySalesBill } from "@/services/tally/tallySalesBillService";
 import ConfirmDialog from "@/components/modals/ConfirmDialog";
 
+import { flattenGroupedLedgers } from "@/utils/tallyLedgerOptions";
+
 // One shared "nothing here yet" object. A fresh `{}` on every render looks
 // like new data to the effect that fills the form, and it refills over
 // whatever the user has picked.
@@ -504,23 +506,20 @@ const TallySalesBillDetail = () => {
       enabled: !!selectedOrganization?.id,
     });
 
-  // Fetch CGST ledgers for CGST dropdown
-  const { data: cgstLedgersData, isLoading: cgstLedgersLoading } =
+  // One GST parent group feeds the CGST, SGST and IGST rows. The client asked
+  // to "combine IGST, CGST & SGST as one - GST parent ledger", so all three
+  // read the same list; the three names are kept because the rows that use
+  // them are still three separate rows.
+  const { data: gstLedgersData, isLoading: gstLedgersLoading } =
     useGetTallyGstLedgers(selectedOrganization?.id, {
       enabled: !!selectedOrganization?.id,
     });
-
-  // Fetch SGST ledgers for SGST dropdown
-  const { data: sgstLedgersData, isLoading: sgstLedgersLoading } =
-    useGetTallyGstLedgers(selectedOrganization?.id, {
-      enabled: !!selectedOrganization?.id,
-    });
-
-  // Fetch IGST ledgers for IGST dropdown
-  const { data: igstLedgersData, isLoading: igstLedgersLoading } =
-    useGetTallyGstLedgers(selectedOrganization?.id, {
-      enabled: !!selectedOrganization?.id,
-    });
+  const cgstLedgersData = gstLedgersData;
+  const sgstLedgersData = gstLedgersData;
+  const igstLedgersData = gstLedgersData;
+  const cgstLedgersLoading = gstLedgersLoading;
+  const sgstLedgersLoading = gstLedgersLoading;
+  const igstLedgersLoading = gstLedgersLoading;
 
   // Fetch Purchase ledgers for discount dropdown
   const { data: purchaseLedgersData, isLoading: purchaseLedgersLoading } =
@@ -1430,179 +1429,34 @@ const TallySalesBillDetail = () => {
 
   // Process customer ledgers data for dropdown - Memoized
   const customerOptions = useMemo(() => {
-    if (!customerLedgersData?.grouped_ledgers) return [];
-
-    const customers = [];
-    Object.values(customerLedgersData.grouped_ledgers).forEach((group) => {
-      if (group.ledgers && Array.isArray(group.ledgers)) {
-        group.ledgers.forEach((ledger) => {
-          customers.push({
-            id: ledger.id,
-            name: ledger.name,
-            gst_in: ledger.gst_in,
-            master_id: ledger.master_id,
-            alter_id: ledger.alter_id,
-            opening_balance: ledger.opening_balance,
-            company: ledger.company,
-            parent_name: group.parent_name,
-          });
-        });
-      }
-    });
-    return customers;
+    return flattenGroupedLedgers(customerLedgersData, { withGstin: true });
   }, [customerLedgersData]);
 
   // Process tax ledgers data for dropdown - Memoized
   const taxLedgerOptions = useMemo(() => {
-    if (!taxLedgersData?.grouped_ledgers) return [];
-
-    const taxLedgers = [];
-    Object.values(taxLedgersData.grouped_ledgers).forEach((group) => {
-      if (group.ledgers && Array.isArray(group.ledgers)) {
-        group.ledgers.forEach((ledger) => {
-          taxLedgers.push({
-            id: ledger.id,
-            name: ledger.name,
-            master_id: ledger.master_id,
-            alter_id: ledger.alter_id,
-            opening_balance: ledger.opening_balance,
-            company: ledger.company,
-            parent_name: group.parent_name,
-          });
-        });
-      }
-    });
-    return taxLedgers;
+    return flattenGroupedLedgers(taxLedgersData);
   }, [taxLedgersData]);
 
-  // Process CGST ledgers data for dropdown - Memoized
-  const cgstLedgerOptions = useMemo(() => {
-    if (!cgstLedgersData?.grouped_ledgers) return [];
-
-    const cgstLedgers = [];
-    Object.values(cgstLedgersData.grouped_ledgers).forEach((group) => {
-      if (group.ledgers && Array.isArray(group.ledgers)) {
-        group.ledgers.forEach((ledger) => {
-          cgstLedgers.push({
-            id: ledger.id,
-            name: ledger.name,
-            master_id: ledger.master_id,
-            alter_id: ledger.alter_id,
-            opening_balance: ledger.opening_balance,
-            company: ledger.company,
-            parent_name: group.parent_name,
-          });
-        });
-      }
-    });
-    return cgstLedgers;
-  }, [cgstLedgersData]);
-
-  // Process SGST ledgers data for dropdown - Memoized
-  const sgstLedgerOptions = useMemo(() => {
-    if (!sgstLedgersData?.grouped_ledgers) return [];
-
-    const sgstLedgers = [];
-    Object.values(sgstLedgersData.grouped_ledgers).forEach((group) => {
-      if (group.ledgers && Array.isArray(group.ledgers)) {
-        group.ledgers.forEach((ledger) => {
-          sgstLedgers.push({
-            id: ledger.id,
-            name: ledger.name,
-            master_id: ledger.master_id,
-            alter_id: ledger.alter_id,
-            opening_balance: ledger.opening_balance,
-            company: ledger.company,
-            parent_name: group.parent_name,
-          });
-        });
-      }
-    });
-    return sgstLedgers;
-  }, [sgstLedgersData]);
-
-  // Process IGST ledgers data for dropdown - Memoized
-  const igstLedgerOptions = useMemo(() => {
-    if (!igstLedgersData?.grouped_ledgers) return [];
-
-    const igstLedgers = [];
-    Object.values(igstLedgersData.grouped_ledgers).forEach((group) => {
-      if (group.ledgers && Array.isArray(group.ledgers)) {
-        group.ledgers.forEach((ledger) => {
-          igstLedgers.push({
-            id: ledger.id,
-            name: ledger.name,
-            master_id: ledger.master_id,
-            alter_id: ledger.alter_id,
-            opening_balance: ledger.opening_balance,
-            company: ledger.company,
-            parent_name: group.parent_name,
-          });
-        });
-      }
-    });
-    return igstLedgers;
-  }, [igstLedgersData]);
+  // All three read the one combined GST parent group, so they are one list.
+  const gstLedgerOptions = useMemo(
+    () => flattenGroupedLedgers(gstLedgersData),
+    [gstLedgersData],
+  );
+  const cgstLedgerOptions = gstLedgerOptions;
+  const sgstLedgerOptions = gstLedgerOptions;
+  const igstLedgerOptions = gstLedgerOptions;
 
   // Process Purchase and Expense ledgers data for discount dropdown - Memoized
   const discountLedgerOptions = useMemo(() => {
-    const options = [];
-    const seenIds = new Set();
+    // Purchase and Expense are one combined parent group since the client
+    // asked to "Combine purchase & expense as one", so both reads return the
+    // same list; the union is kept so a future split needs no change here.
+    const options = flattenGroupedLedgers(null, {
+      sources: [purchaseLedgersData, expenseLedgersData],
+      dedupe: true,
+    });
+    const seenIds = new Set(options.map((option) => option.id));
 
-    // Add Purchase ledgers
-    if (purchaseLedgersData?.grouped_ledgers) {
-      Object.values(purchaseLedgersData.grouped_ledgers).forEach((group) => {
-        if (group.ledgers && Array.isArray(group.ledgers)) {
-          group.ledgers.forEach((ledger) => {
-            // Skip duplicates to avoid key conflicts
-            if (seenIds.has(ledger.id)) {
-              return;
-            }
-            seenIds.add(ledger.id);
-
-            options.push({
-              id: ledger.id,
-              name: ledger.name,
-              master_id: ledger.master_id,
-              alter_id: ledger.alter_id,
-              opening_balance: ledger.opening_balance,
-              company: ledger.company,
-              parent_name: group.parent_name,
-              type: "Purchase",
-            });
-          });
-        }
-      });
-    }
-
-    // Add Expense ledgers
-    if (expenseLedgersData?.grouped_ledgers) {
-      Object.values(expenseLedgersData.grouped_ledgers).forEach((group) => {
-        if (group.ledgers && Array.isArray(group.ledgers)) {
-          group.ledgers.forEach((ledger) => {
-            // Skip duplicates to avoid key conflicts
-            if (seenIds.has(ledger.id)) {
-              return;
-            }
-            seenIds.add(ledger.id);
-
-            options.push({
-              id: ledger.id,
-              name: ledger.name,
-              master_id: ledger.master_id,
-              alter_id: ledger.alter_id,
-              opening_balance: ledger.opening_balance,
-              company: ledger.company,
-              parent_name: group.parent_name,
-              type: "Expense",
-            });
-          });
-        }
-      });
-    }
-
-    // Correction 56: whatever the setup page mapped is selectable here.
-    //
     // This list is scoped to the purchase and expense Chart-of-Accounts
     // parent groups, while Additional Adjustments on the setup page
     // picks from the WHOLE chart. A Round Off ledger sitting under a
