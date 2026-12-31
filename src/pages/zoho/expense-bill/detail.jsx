@@ -962,6 +962,23 @@ const ZohoExpenseBillDetail = () => {
   return (
     <div className="space-y-3">
       {warningGate}
+      {errorAlert.show && (
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/60">
+          <Icon icon="heroicons:exclamation-triangle" className="text-rose-600 dark:text-rose-400 text-base shrink-0 mt-0.5" />
+          <div className="flex-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            <p className="font-semibold text-rose-800 dark:text-rose-300">Verification error</p>
+            <p className="mt-1 text-xs whitespace-pre-line">{errorAlert.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorAlert({ show: false, message: "" })}
+            className="shrink-0 text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+            aria-label="Dismiss alert"
+          >
+            <Icon icon="heroicons:x-mark" className="text-lg" />
+          </button>
+        </div>
+      )}
       {unsavedPrompt}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">

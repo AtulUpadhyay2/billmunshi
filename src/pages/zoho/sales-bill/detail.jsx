@@ -235,6 +235,24 @@ const ZohoSalesBillDetail = () => {
     products.filter((product) => !product.chart_of_accounts);
   const getProductsWithoutTaxes = () =>
     products.filter((product) => !product.taxes);
+  // Verify needs a description, a rate and a quantity on every line. It
+  // used to drop the lines that had none and, if that left nothing,
+  // refuse with a message naming only the rate and quantity.
+  const getIncompleteProducts = () =>
+    products.filter(
+      (product) =>
+        !String(product.item_details || "").trim() ||
+        !(parseFloat(product.rate) > 0) ||
+        !(parseFloat(product.quantity) > 0),
+    );
+  // Zoho takes a two-letter state code here and refuses the whole
+  // invoice with "Please provide a valid state code" if it is anything
+  // else — at sync time, long after the value was typed.
+  const placeOfSupplyProblem = () => {
+    const value = String(customerForm.placeOfSupply || "").trim();
+    if (!value || /^[A-Za-z]{2}$/.test(value)) return null;
+    return "Two-letter state code, e.g. DL";
+  };
   const isDiscountAccountRequired = () => {
     // If user has entered a discount value, discount account is required
     return (
@@ -247,6 +265,8 @@ const ZohoSalesBillDetail = () => {
     isCustomerRequired ||
     getProductsWithoutCOA().length > 0 ||
     getProductsWithoutTaxes().length > 0 ||
+    getIncompleteProducts().length > 0 ||
+    !!placeOfSupplyProblem() ||
     products.length === 0 ||
     isDiscountAccountRequired();
 
@@ -261,10 +281,18 @@ const ZohoSalesBillDetail = () => {
         `Select chart of accounts for ${getProductsWithoutCOA().length} product${getProductsWithoutCOA().length > 1 ? "s" : ""}`,
       );
     }
+    if (getIncompleteProducts().length > 0) {
+      errors.push(
+        `Add a description, rate and quantity to ${getIncompleteProducts().length} product${getIncompleteProducts().length > 1 ? "s" : ""}`,
+      );
+    }
     if (getProductsWithoutTaxes().length > 0) {
       errors.push(
         `Select taxes for ${getProductsWithoutTaxes().length} product${getProductsWithoutTaxes().length > 1 ? "s" : ""}`,
       );
+    }
+    if (placeOfSupplyProblem()) {
+      errors.push("Place of supply must be a two-letter state code");
     }
     if (isDiscountAccountRequired()) {
       errors.push(
@@ -978,12 +1006,12 @@ const ZohoSalesBillDetail = () => {
       }
 
       // Check if at least one product exists with valid data
-      const validProducts = products.filter(
-        (p) => p.item_details.trim() && p.rate && p.quantity,
-      );
-      if (validProducts.length === 0) {
+      // Every line goes. Dropping the incomplete ones here saved the
+      // bill short of what the page showed.
+      const validProducts = products;
+      if (products.length === 0 || getIncompleteProducts().length > 0) {
         return fail(
-          "Add at least one product with a rate and quantity",
+          "Every product needs a description, a rate and a quantity",
         );
       }
 
@@ -1508,9 +1536,15 @@ const ZohoSalesBillDetail = () => {
                         handleFormChange("placeOfSupply", e.target.value)
                       }
                       placeholder="as printed"
+                      aria-label="Place of supply"
                       disabled={isLocked}
                       className={FLAT_FIELD}
                     />
+                    {placeOfSupplyProblem() && (
+                      <span className="block mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                        {placeOfSupplyProblem()}
+                      </span>
+                    )}
                   </FieldCell>
                 </FieldGrid>
               </div>

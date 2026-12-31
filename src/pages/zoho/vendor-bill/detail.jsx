@@ -1,5 +1,7 @@
 import { accountOptionLabel, billLineAccounts } from "@/utils/zohoAccounts";
 import HorizontalScrollArea from "@/components/HorizontalScrollArea";
+import useUnsavedEdits from "@/hooks/useUnsavedEdits";
+import useUnsavedGuard from "@/components/bills/UnsavedGuard";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import SuggestionChip from "@/components/bills/SuggestionChip";
@@ -157,6 +159,10 @@ const ZohoVendorBillDetail = () => {
   // Goes up by one after each successful save, to refill the form with what
   // the server stored even when the saved bill came back unchanged.
   const [savedCount, setSavedCount] = useState(0);
+  // Back and Next used to navigate away from unsaved work in silence.
+  const { hasEdits, reset: resetEdits } = useUnsavedEdits(() =>
+    buildVerificationPayload(products),
+  );
 
   // Fetch vendor bill data
   const {
@@ -250,6 +256,16 @@ const ZohoVendorBillDetail = () => {
     products.filter((product) => !product.chart_of_accounts);
   const getProductsWithoutTaxes = () =>
     products.filter((product) => !product.taxes);
+  // Verify needs a description, a rate and a quantity on every line. It
+  // used to drop the lines that had none and, if that left nothing,
+  // refuse with a message naming only the rate and quantity.
+  const getIncompleteProducts = () =>
+    products.filter(
+      (product) =>
+        !String(product.item_details || "").trim() ||
+        !(parseFloat(product.rate) > 0) ||
+        !(parseFloat(product.quantity) > 0),
+    );
   const isDiscountAccountRequired = () => {
     // If user has entered a discount value, discount account is required
     return (
@@ -262,6 +278,7 @@ const ZohoVendorBillDetail = () => {
     isVendorRequired ||
     getProductsWithoutCOA().length > 0 ||
     getProductsWithoutTaxes().length > 0 ||
+    getIncompleteProducts().length > 0 ||
     products.length === 0 ||
     isDiscountAccountRequired();
 
@@ -274,6 +291,11 @@ const ZohoVendorBillDetail = () => {
     if (getProductsWithoutCOA().length > 0) {
       errors.push(
         `Select chart of accounts for ${getProductsWithoutCOA().length} product${getProductsWithoutCOA().length > 1 ? "s" : ""}`,
+      );
+    }
+    if (getIncompleteProducts().length > 0) {
+      errors.push(
+        `Add a description, rate and quantity to ${getIncompleteProducts().length} product${getIncompleteProducts().length > 1 ? "s" : ""}`,
       );
     }
     if (getProductsWithoutTaxes().length > 0) {
@@ -954,6 +976,8 @@ const ZohoVendorBillDetail = () => {
   }, [verifySuccess, verifyError]);
 
   // Handle back button click
+  const { guard, unsavedPrompt } = useUnsavedGuard(hasEdits);
+
   const handleBackClick = () => {
     // Open sidebar if it's collapsed
     if (collapsed) {
@@ -964,6 +988,68 @@ const ZohoVendorBillDetail = () => {
   };
 
   // Handle verification
+  // What Verify sends. Pulled out of handleVerification so the page can
+  // tell whether anything changed since the bill was last saved.
+  const buildVerificationPayload = (validProducts) => ({
+      bill_id: billId,
+      zoho_bill: {
+        id: zohoData?.id || undefined,
+        selectBill: billId,
+        vendor:
+          typeof vendorForm.selectedVendor === "object"
+            ? vendorForm.selectedVendor?.id || null
+            : vendorForm.selectedVendor || null,
+        bill_no: vendorForm.invoiceNumber,
+        bill_date: vendorForm.dateIssued,
+        due_date: vendorForm.dueDate || null,
+        total: billSummaryForm.total,
+        igst: billSummaryForm.igst || "0",
+        cgst: billSummaryForm.cgst || "0",
+        sgst: billSummaryForm.sgst || "0",
+        adjustment_amount: billSummaryForm.adjustment_amount || "0",
+        adjustment_description: billSummaryForm.adjustment_description || "",
+        tds_tcs_id: selectedTdsTcs,
+        is_tax: vendorForm.is_tax,
+        discount_type: discountForm.discount_type || null,
+        discount: discountForm.discount || "0",
+        discount_amount: discountValue ? discountValue.toFixed(2) : "0",
+        discount_account: discountForm.discount_account || null,
+        note: notes,
+        consolidate: isConsolidated,
+        lines_include_gst: linesIncludeGst,
+        // Send products to the appropriate key based on consolidate status
+        ...(isConsolidated
+          ? {
+              consolidate_prod: validProducts.map((product) => ({
+                id: product.id, // Include product ID for proper backend updates
+                item_name: product.item_details.substring(0, 100),
+                item_details: product.item_details,
+                chart_of_accounts: product.chart_of_accounts,
+                taxes: product.taxes,
+                reverse_charge_tax_id: product.reverse_charge_tax_id,
+                itc_eligibility: product.itc_eligibility,
+                rate: product.rate,
+                quantity: product.quantity,
+                amount: product.amount,
+              })),
+            }
+          : {
+              products: validProducts.map((product) => ({
+                id: product.id, // Include product ID for proper backend updates
+                item_name: product.item_details.substring(0, 100),
+                item_details: product.item_details,
+                chart_of_accounts: product.chart_of_accounts,
+                taxes: product.taxes,
+                reverse_charge_tax_id: product.reverse_charge_tax_id,
+                itc_eligibility: product.itc_eligibility,
+                rate: product.rate,
+                quantity: product.quantity,
+                amount: product.amount,
+              })),
+            }),
+      },
+  });
+
   const handleVerification = async (options = {}) => {
     // Sync calls this first so line edits are saved before posting.
     const silent = options?.silent === true;
@@ -1001,16 +1087,16 @@ const ZohoVendorBillDetail = () => {
       }
 
       // Check if at least one product exists with valid data
-      const validProducts = products.filter(
-        (p) => p.item_details.trim() && p.rate && p.quantity,
-      );
-      if (validProducts.length === 0) {
+      // Every line goes. Dropping the incomplete ones here saved the
+      // bill short of what the page showed.
+      const validProducts = products;
+      if (products.length === 0 || getIncompleteProducts().length > 0) {
         globalToast.error(
-          "Add at least one product with a rate and quantity",
+          "Every product needs a description, a rate and a quantity",
         );
         setVerificationStatus("error");
         setVerificationMessage(
-          "Add at least one product with a rate and quantity",
+          "Every product needs a description, a rate and a quantity",
         );
         return false;
       }
@@ -1054,65 +1140,7 @@ const ZohoVendorBillDetail = () => {
       }
 
       // Prepare the verification data based on the structure you provided
-      const verificationData = {
-        bill_id: billId,
-        zoho_bill: {
-          id: zohoData?.id || undefined,
-          selectBill: billId,
-          vendor:
-            typeof vendorForm.selectedVendor === "object"
-              ? vendorForm.selectedVendor?.id || null
-              : vendorForm.selectedVendor || null,
-          bill_no: vendorForm.invoiceNumber,
-          bill_date: vendorForm.dateIssued,
-          due_date: vendorForm.dueDate || null,
-          total: billSummaryForm.total,
-          igst: billSummaryForm.igst || "0",
-          cgst: billSummaryForm.cgst || "0",
-          sgst: billSummaryForm.sgst || "0",
-          adjustment_amount: billSummaryForm.adjustment_amount || "0",
-          adjustment_description: billSummaryForm.adjustment_description || "",
-          tds_tcs_id: selectedTdsTcs,
-          is_tax: vendorForm.is_tax,
-          discount_type: discountForm.discount_type || null,
-          discount: discountForm.discount || "0",
-          discount_amount: discountValue ? discountValue.toFixed(2) : "0",
-          discount_account: discountForm.discount_account || null,
-          note: notes,
-          consolidate: isConsolidated,
-          lines_include_gst: linesIncludeGst,
-          // Send products to the appropriate key based on consolidate status
-          ...(isConsolidated
-            ? {
-                consolidate_prod: validProducts.map((product) => ({
-                  id: product.id, // Include product ID for proper backend updates
-                  item_name: product.item_details.substring(0, 100),
-                  item_details: product.item_details,
-                  chart_of_accounts: product.chart_of_accounts,
-                  taxes: product.taxes,
-                  reverse_charge_tax_id: product.reverse_charge_tax_id,
-                  itc_eligibility: product.itc_eligibility,
-                  rate: product.rate,
-                  quantity: product.quantity,
-                  amount: product.amount,
-                })),
-              }
-            : {
-                products: validProducts.map((product) => ({
-                  id: product.id, // Include product ID for proper backend updates
-                  item_name: product.item_details.substring(0, 100),
-                  item_details: product.item_details,
-                  chart_of_accounts: product.chart_of_accounts,
-                  taxes: product.taxes,
-                  reverse_charge_tax_id: product.reverse_charge_tax_id,
-                  itc_eligibility: product.itc_eligibility,
-                  rate: product.rate,
-                  quantity: product.quantity,
-                  amount: product.amount,
-                })),
-              }),
-        },
-      };
+      const verificationData = buildVerificationPayload(validProducts);
       const result = await verifyVendorBill({
         organizationId: selectedOrganization?.id,
         billId,
@@ -1125,7 +1153,10 @@ const ZohoVendorBillDetail = () => {
 
       // Refill the form from the saved bill.
       const { isError } = await refetch();
-      if (!isError) setSavedCount((n) => n + 1);
+      if (!isError) {
+        setSavedCount((n) => n + 1);
+        resetEdits();
+      }
       return true;
 
       // setVerificationStatus('success');
@@ -1203,7 +1234,7 @@ const ZohoVendorBillDetail = () => {
         <div className="flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
           >
             <Icon icon="heroicons:arrow-left" className="text-sm" />
@@ -1242,6 +1273,7 @@ const ZohoVendorBillDetail = () => {
   return (
     <div className="space-y-4">
       {warningGate}
+      {unsavedPrompt}
       {/* Verification Status Messages */}
       {verificationStatus === "error" && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -1295,7 +1327,7 @@ const ZohoVendorBillDetail = () => {
         <div className="flex items-center gap-3 min-w-0 md:flex-1 md:basis-0 md:min-w-[13rem]">
           <button
             type="button"
-            onClick={handleBackClick}
+            onClick={() => guard(handleBackClick)}
             className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
             title="Back to vendor bills"
           >
@@ -1310,7 +1342,7 @@ const ZohoVendorBillDetail = () => {
         <div className="flex items-center gap-2 flex-wrap md:justify-end">
           <button
             type="button"
-            onClick={() => navigate(`/zoho/vendor-bill/${vendorBillData?.previous_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/vendor-bill/${vendorBillData?.previous_bill}`))}
             disabled={!vendorBillData?.previous_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={vendorBillData?.previous_bill ? "Go to previous bill" : "No previous bill"}
@@ -1329,7 +1361,7 @@ const ZohoVendorBillDetail = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate(`/zoho/vendor-bill/${vendorBillData?.next_bill}`)}
+            onClick={() => guard(() => navigate(`/zoho/vendor-bill/${vendorBillData?.next_bill}`))}
             disabled={!vendorBillData?.next_bill}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer"
             title={vendorBillData?.next_bill ? "Go to next bill" : "No next bill"}

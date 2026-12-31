@@ -37,12 +37,9 @@ export const billLineAccounts = (accounts) =>
  * the field existed, so a filter would empty the list. Money heads come
  * first and a wrong pick says so.
  */
-const MONEY_HEADS = new Set([
-  "bank",
-  "cash",
-  "credit_card",
-  "other_current_asset",
-]);
+// Not other_current_asset: that is where Zoho files Input CGST, Advance
+// Tax and the like, which would sit above the actual banks.
+const MONEY_HEADS = new Set(["bank", "cash", "credit_card"]);
 
 const NEVER_MONEY = new Set([
   "expense",
@@ -68,5 +65,7 @@ export const moneyAccountMismatch = (accounts, selectedId) => {
   if (!selectedId) return null;
   const picked = (accounts || []).find((a) => a?.id === selectedId);
   if (!picked || !NEVER_MONEY.has(picked.accountType)) return null;
-  return `${picked.accountName} is a ${picked.accountType.replace(/_/g, " ")} head; Zoho will refuse it here`;
+  const kind = picked.accountType.replace(/_/g, " ");
+  const article = /^[aeiou]/.test(kind) ? "an" : "a";
+  return `${picked.accountName} is ${article} ${kind} head; Zoho will refuse it here`;
 };

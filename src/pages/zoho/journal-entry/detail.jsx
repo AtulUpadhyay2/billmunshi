@@ -253,9 +253,14 @@ const ZohoJournalEntryDetail = () => {
   const isVendorRequired = !journalEntryForm.selectedVendor;
   const getLineItemsWithoutCOA = () =>
     journalLineItems.filter((item) => !item.chart_of_accounts_id);
+  // A line with no amount was dropped from the payload without a word,
+  // and the entry saved shorter than the page showed.
+  const getLineItemsWithoutAmount = () =>
+    journalLineItems.filter((item) => !(parseFloat(item.amount) > 0));
   const hasValidationErrors = () =>
     isVendorRequired ||
     getLineItemsWithoutCOA().length > 0 ||
+    getLineItemsWithoutAmount().length > 0 ||
     journalLineItems.length === 0;
 
   // The blocking list, spelled out. The banner and the Verify button's
@@ -265,6 +270,11 @@ const ZohoJournalEntryDetail = () => {
     if (isVendorRequired) errors.push("Select a vendor");
     if (journalLineItems.length === 0) {
       errors.push("Add at least one journal line item");
+    }
+    if (getLineItemsWithoutAmount().length > 0) {
+      errors.push(
+        `Enter an amount for ${getLineItemsWithoutAmount().length} line${getLineItemsWithoutAmount().length > 1 ? "s" : ""}`,
+      );
     }
     if (getLineItemsWithoutCOA().length > 0) {
       errors.push(
@@ -914,12 +924,15 @@ const ZohoJournalEntryDetail = () => {
     }
 
     // Prepare items for verification
-    const validLineItems = journalLineItems.filter(
-      (item) =>
-        item.chart_of_accounts_id && item.amount && parseFloat(item.amount) > 0,
-    );
+    // Every line goes. Filtering the incomplete ones out here saved the
+    // entry short and said nothing.
+    const validLineItems = journalLineItems;
 
-    if (validLineItems.length === 0) {
+    if (
+      journalLineItems.length === 0 ||
+      getLineItemsWithoutCOA().length > 0 ||
+      getLineItemsWithoutAmount().length > 0
+    ) {
       setErrorAlert({
         show: true,
         message:
@@ -1097,6 +1110,23 @@ const ZohoJournalEntryDetail = () => {
   return (
     <div className="space-y-3">
       {warningGate}
+      {errorAlert.show && (
+        <div className="flex items-start gap-3 p-4 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/60">
+          <Icon icon="heroicons:exclamation-triangle" className="text-rose-600 dark:text-rose-400 text-base shrink-0 mt-0.5" />
+          <div className="flex-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            <p className="font-semibold text-rose-800 dark:text-rose-300">Verification error</p>
+            <p className="mt-1 text-xs whitespace-pre-line">{errorAlert.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorAlert({ show: false, message: "" })}
+            className="shrink-0 text-rose-500 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+            aria-label="Dismiss alert"
+          >
+            <Icon icon="heroicons:x-mark" className="text-lg" />
+          </button>
+        </div>
+      )}
       {unsavedPrompt}
       {/* Page header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">

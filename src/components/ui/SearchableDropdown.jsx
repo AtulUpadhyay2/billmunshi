@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from "react";
+import React, { useState, useRef, useEffect, useId, useMemo } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -78,6 +78,9 @@ const SearchableDropdown = ({
 }) => {
   const sizeStyle = SIZE_STYLES[size] || SIZE_STYLES.md;
   const [isOpen, setIsOpen] = useState(false);
+  // The option list is rendered in a portal, so a screen reader has no
+  // structural link from the trigger to it without these ids.
+  const listId = `${useId()}-options`;
   const [searchTerm, setSearchTerm] = useState("");
   // Viewport coordinates for the portalled panel.
   const [coords, setCoords] = useState(null);
@@ -253,6 +256,9 @@ const SearchableDropdown = ({
         type="button"
         onClick={handleToggle}
         disabled={disabled || loading}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listId : undefined}
         className={`${triggerSkin || TRIGGER} ${
           triggerSkin
             ? ""
@@ -338,6 +344,7 @@ const SearchableDropdown = ({
                   onChange={(e) => setSearchTerm(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
                   className="w-full h-8 pl-7 pr-2 text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
                 <div className="absolute inset-y-0 left-0 flex items-center pl-2 pointer-events-none">
@@ -359,7 +366,11 @@ const SearchableDropdown = ({
             </div>
 
             {/* Options List */}
-            <div className="max-h-55 overflow-y-auto p-1">
+            <div
+              id={listId}
+              role="listbox"
+              className="max-h-55 overflow-y-auto p-1"
+            >
               {filteredOptions.length === 0 ? (
                 <div className="px-2 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
                   {searchTerm
@@ -378,6 +389,8 @@ const SearchableDropdown = ({
                     <button
                       key={optionValue || index}
                       type="button"
+                      role="option"
+                      aria-selected={isSelected}
                       onClick={() => handleOptionSelect(option)}
                       className={`w-full px-2 py-1.5 rounded-md text-xs text-left transition-colors focus:outline-none ${
                         isSelected
