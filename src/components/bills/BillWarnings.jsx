@@ -52,12 +52,19 @@ const Chip = ({ tone, icon, label, title, onClick }) => (
 export function useBillWarnings(bill) {
   const billId = bill?.id;
   const [, bump] = useState(0);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => !proceeded.has(bill?.id));
   const [matchesOpen, setMatchesOpen] = useState(false);
 
-  // Next/Back swap the bill without remounting the page.
+  // Next/Back swap the bill without remounting the page, so the dialog
+  // has to be reset here rather than on mount.
+  //
+  // It used to reopen unconditionally, which re-asked about a bill the
+  // operator had already proceeded on every single time they came back
+  // to it — walk Next then Back and the same dialog is in the way
+  // again, over a chip that is already saying the same thing. The
+  // answer is remembered for the tab; honour it.
   useEffect(() => {
-    setOpen(true);
+    setOpen(!proceeded.has(billId));
     setMatchesOpen(false);
   }, [billId]);
 

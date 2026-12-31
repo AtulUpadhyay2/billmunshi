@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import HorizontalScrollArea from "@/components/HorizontalScrollArea";
+import { headFirst, headMismatch } from "@/utils/gstLedgerHead";
 import { useBillWarnings } from "@/components/bills/BillWarnings";
 import ActivityPanel from "@/components/bills/ActivityPanel";
 import ApprovalPanel from "@/components/bills/ApprovalPanel";
@@ -5544,24 +5545,45 @@ const TallySalesBillDetail = () => {
                     </div>
                   );
 
-                  const taxPick = (bucket, taxType, options) => (
-                    <SearchableDropdown
-                      options={options}
-                      value={bucket[`${taxType}_ledger_id`] || null}
-                      onChange={(id) =>
-                        handleSummaryTaxLedgerChange(bucket.rate, taxType, id)
-                      }
-                      onClear={() =>
-                        handleSummaryTaxLedgerChange(bucket.rate, taxType, null)
-                      }
-                      placeholder={`${taxType.toUpperCase()} ledger`}
-                      searchPlaceholder={`Search ${taxType.toUpperCase()} ledgers…`}
-                      optionLabelKey="name"
-                      optionValueKey="id"
-                      disabled={isLocked}
-                      size="sm"
-                    />
-                  );
+                  // One GST group now holds CGST, SGST and IGST, so
+                  // every head is picked from the same list and an IGST
+                  // amount could be filed on a ledger named "CGST". The
+                  // matching names come first, and a pick that plainly
+                  // contradicts its head says so — without removing an
+                  // option or blocking the save, because an
+                  // organisation may name its ledgers anything.
+                  const taxPick = (bucket, taxType, options) => {
+                    const mismatch = headMismatch(
+                      options,
+                      bucket[`${taxType}_ledger_id`] || null,
+                      taxType,
+                    );
+                    return (
+                      <div className="min-w-0">
+                        <SearchableDropdown
+                          options={headFirst(options, taxType)}
+                          value={bucket[`${taxType}_ledger_id`] || null}
+                          onChange={(id) =>
+                            handleSummaryTaxLedgerChange(bucket.rate, taxType, id)
+                          }
+                          onClear={() =>
+                            handleSummaryTaxLedgerChange(bucket.rate, taxType, null)
+                          }
+                          placeholder={`${taxType.toUpperCase()} ledger`}
+                          searchPlaceholder={`Search ${taxType.toUpperCase()} ledgers…`}
+                          optionLabelKey="name"
+                          optionValueKey="id"
+                          disabled={isLocked}
+                          size="sm"
+                        />
+                        {mismatch && (
+                          <span className="block mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                            {mismatch}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  };
 
                   const diff = billTotalMatch.diff;
                   const agrees = billTotalMatch.isMatch;
